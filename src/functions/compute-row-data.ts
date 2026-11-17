@@ -566,6 +566,7 @@ function buildRenderMarkers(frames: InstancedFrameInfo[]): RenderMarker[] {
         selectable: point.selectable,
         layerBand: point.layerBand,
         muted: point.muted,
+        mapped: point.mapped,
         stamp: frame.stamp,
         value: numericValue,
       });

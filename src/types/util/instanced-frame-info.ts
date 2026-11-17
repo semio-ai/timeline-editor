@@ -11,7 +11,7 @@ export interface InstancedFrameInfo {
   /** Normalized stamp for this frame. */
   stamp: number;
   /** Points contributing to this frame, including track/instance metadata. */
-  points: (SourceRowData & { id: string; value: RawValue })[];
+  points: (SourceRowData & { id: string; value: RawValue; mapped?: boolean })[];
   /**
    * Transition info for the frame. Incoming handles apply to the segment
    * before this frame; outgoing handles apply to the segment after it.

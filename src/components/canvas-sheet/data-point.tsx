@@ -108,6 +108,7 @@ export const DataPoint = memo(function DataPoint({
           selectable: marker.selectable,
           layerBand: marker.layerBand ?? LayerBand.Background,
           muted: marker.muted ?? false,
+          mapped: marker.mapped ?? false,
           type: valueType,
           value: marker.value as RawValue,
         };
@@ -337,9 +338,15 @@ export const DataPoint = memo(function DataPoint({
     lockedLineColor,
   ]);
 
+  // A marker whose every key is mapped from another level draws hollow: the
+  // track colour as a rim around the row's own background. One driving key
+  // among them makes it solid, since the marker then holds an authored value.
+  const allMapped = combinedForegroundPoints.length > 0 && combinedForegroundPoints.every((p) => p.mapped);
+  const hollowFill = theme === Theme.Dark ? "#202020" : "#FFFFFF";
   const baseBackdropColor = useMemo(() => {
+    if (allMapped) return baseColor;
     return computeOklabMix(baseColor, theme === Theme.Dark ? "#202020" : "#EFEFEF", 0.7);
-  }, [baseColor, theme]);
+  }, [allMapped, baseColor, theme]);
   const hoverColor = useMemo(() => {
     return computeOklabMix(baseColor, theme === Theme.Dark ? "#FFFFFF" : "#000000", 0.4);
   }, [baseColor, theme]);
@@ -354,7 +361,11 @@ export const DataPoint = memo(function DataPoint({
   const fillIndex = useMotionValue(getFillIndex(isHovered, isSelected, isReference));
   const backdropIndex = useMotionValue(getBackdropIndex(isSelected, isReference));
 
-  const fillColor = useTransform(fillIndex, [0, 0.5, 1], [baseColor, hoverColor, selectionColor]);
+  const fillColor = useTransform(
+    fillIndex,
+    [0, 0.5, 1],
+    allMapped ? [hollowFill, hoverColor, selectionColor] : [baseColor, hoverColor, selectionColor],
+  );
 
   const backdropColor = useTransform(
     backdropIndex,
