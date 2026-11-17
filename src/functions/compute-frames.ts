@@ -95,6 +95,7 @@ export function computeFrames(
             id: previewPoint.id,
             type: typeof value as "number" | "string" | "boolean",
             value,
+            mapped: previewPoint.mapped,
             trackId: targetTrackId,
           });
         }
@@ -129,6 +130,7 @@ export function computeFrames(
               id: previewPoint.id,
               value,
               type: typeof value as "number" | "string" | "boolean",
+              mapped: previewPoint.mapped,
               trackId: targetTrackId,
             },
           ],

@@ -86,6 +86,12 @@ export interface Keypoint<DataType extends RawValue> {
   stamp: number;
   value: DataType;
   transitions?: TransitionInfo;
+  /**
+   * The value is computed from a key at another level of control rather than
+   * authored here. It is drawn hollow, so a reader can tell the keys that
+   * drive a pose from the ones that follow from them.
+   */
+  mapped?: boolean;
 }
 
 // These positions are based on common easing functions using cubic-bezier curves
