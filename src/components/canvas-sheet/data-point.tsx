@@ -1,4 +1,13 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, memo, useState, useCallback, useContext } from "react";
+import {
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  memo,
+  useState,
+  useCallback,
+  useContext,
+} from "react";
 import { useShallow } from "zustand/shallow";
 import { useThree, type ThreeEvent } from "@react-three/fiber";
 import { Instance, Line, PositionMesh, useCursor } from "@react-three/drei";
@@ -27,6 +36,8 @@ import {
 import { AnimationContext } from "../../context";
 import { usePlayer } from "../../hooks/use-player";
 import { buildKeyMenuItems } from "./context-menus";
+import { fadeColor } from "./host-curve";
+import { inSpans } from "../../host-curves";
 
 const BG_MULTIPLIER = 1.2;
 type PointerGestureEvent = ThreeEvent<MouseEvent>;
@@ -44,6 +55,8 @@ export interface DataPointProps {
   renderMorphProgress?: MotionValue<number>;
   xTransform?: (stamp: number) => number;
   colorOverride?: string;
+  /** Spans where the row's keys are not what plays; a key in one is drawn faded. */
+  unused?: [number, number][];
 }
 
 export const DataPoint = memo(function DataPoint({
@@ -56,7 +69,8 @@ export const DataPoint = memo(function DataPoint({
   verticalAxisRange,
   renderMorphProgress,
   xTransform,
-  colorOverride,
+  colorOverride: colorOverrideProp,
+  unused,
 }: DataPointProps) {
   // Get fresh data from store
   const data = useAnimationStore(
@@ -310,6 +324,12 @@ export const DataPoint = memo(function DataPoint({
   const baseColorFromTracks = useColors(highestPriorityIds);
   const lockedLineColor = useColors(lockedLineIds);
 
+  // A key where the row's keys are not what plays is drawn faded, as its curve is.
+  const colorOverride =
+    colorOverrideProp ??
+    (inSpans(unused, stamp)
+      ? fadeColor(allForegroundMuted ? DEFAULT_COLOR : baseColorFromTracks, theme)
+      : undefined);
   const baseColor = colorOverride ?? (allForegroundMuted ? DEFAULT_COLOR : baseColorFromTracks);
 
   // Line color resolution:
@@ -341,7 +361,8 @@ export const DataPoint = memo(function DataPoint({
   // A marker whose every key is mapped from another level draws hollow: the
   // track colour as a rim around the row's own background. One driving key
   // among them makes it solid, since the marker then holds an authored value.
-  const allMapped = combinedForegroundPoints.length > 0 && combinedForegroundPoints.every((p) => p.mapped);
+  const allMapped =
+    combinedForegroundPoints.length > 0 && combinedForegroundPoints.every((p) => p.mapped);
   const hollowFill = theme === Theme.Dark ? "#202020" : "#FFFFFF";
   const baseBackdropColor = useMemo(() => {
     if (allMapped) return baseColor;
@@ -385,10 +406,7 @@ export const DataPoint = memo(function DataPoint({
 
   // Key-specific context menu — pass this marker's track IDs for "Select All in Track"
   const animationStore = useContext(AnimationContext);
-  const markerTrackKeys = useMemo(
-    () => [...new Set(points.map((p) => p.trackId))],
-    [points],
-  );
+  const markerTrackKeys = useMemo(() => [...new Set(points.map((p) => p.trackId))], [points]);
   const { onContextMenu: keyContextMenu } = useCanvasContextMenu({
     items: (ctx) => buildKeyMenuItems(ctx, animationStore, markerTrackKeys),
   });
@@ -584,7 +602,16 @@ export const DataPoint = memo(function DataPoint({
         event.metaKey || event.ctrlKey,
       );
     },
-    [clickMarker, dragHandlers, isSelected, markerId, playing, points.length, selectionPoints, sourceRowId],
+    [
+      clickMarker,
+      dragHandlers,
+      isSelected,
+      markerId,
+      playing,
+      points.length,
+      selectionPoints,
+      sourceRowId,
+    ],
   );
 
   const handlePointerCancel = useCallback(

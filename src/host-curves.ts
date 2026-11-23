@@ -1,0 +1,42 @@
+import { useSyncExternalStore } from "react";
+
+/**
+ * What a host computes for one row, beyond the row's own keys.
+ *
+ * - `trace`: [stamp, value] pairs, drawn as the row's curve. A row that holds
+ *   no keys of its own, such as the values a robot was actually sent, is
+ *   drawn from its trace alone.
+ * - `unused`: stamp spans where the row's own keys are not what plays, across
+ *   which the row's curve and keys are drawn faded.
+ */
+export interface HostCurve {
+  trace?: [number, number][];
+  unused?: [number, number][];
+}
+
+let curves: ReadonlyMap<string, HostCurve> = new Map();
+const listeners = new Set<() => void>();
+
+/** Replaces every row's host curve, keyed by source row id. */
+export function setHostCurves(next: ReadonlyMap<string, HostCurve>): void {
+  curves = next;
+  for (const listener of listeners) listener();
+}
+
+const subscribe = (listener: () => void) => {
+  listeners.add(listener);
+  return () => listeners.delete(listener);
+};
+
+export function useHostCurve(rowId: string | undefined): HostCurve | undefined {
+  return useSyncExternalStore(
+    subscribe,
+    () => (rowId ? curves.get(rowId) : undefined),
+    () => undefined,
+  );
+}
+
+/** Whether `stamp` falls in one of `spans`. */
+export function inSpans(spans: readonly [number, number][] | undefined, stamp: number): boolean {
+  return !!spans?.some(([from, to]) => stamp >= from && stamp <= to);
+}

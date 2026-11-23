@@ -47,8 +47,8 @@ import { DataPoint } from "./data-point";
 import { FrustumBackground } from "./frustum-background";
 import { ViolationRenderer } from "./violation-renderer";
 import { TransitionSegment } from "./transition-segment";
-import { GhostCurveRenderer } from "./ghost-curve";
-import { useGhostCurve } from "../../ghost-curves";
+import { FadedSpans, TraceLine } from "./host-curve";
+import { useHostCurve } from "../../host-curves";
 import { BezierHandles } from "./bezier-handles";
 import { buildTrackMenuItems } from "./context-menus";
 
@@ -67,6 +67,7 @@ const DataPointsRenderer = memo(function DataPointsRenderer({
   height = 36,
   colorOverride,
   holdCountDuringDrag = false,
+  unused,
 }: {
   sourceRow: SourceRow;
   selectionFrames: SelectionFrame[];
@@ -80,6 +81,8 @@ const DataPointsRenderer = memo(function DataPointsRenderer({
   height?: number;
   colorOverride?: string;
   holdCountDuringDrag?: boolean;
+  /** Spans where the row's keys are not what plays; keys in them are drawn faded. */
+  unused?: [number, number][];
 }) {
   const instanceCount = selectionFrames.length * 2;
   const stableCountRef = useRef(instanceCount);
@@ -148,6 +151,7 @@ const DataPointsRenderer = memo(function DataPointsRenderer({
           verticalBounds={verticalBounds}
           verticalAxisRange={verticalAxisRange}
           colorOverride={colorOverride}
+          unused={unused}
         />
       ))}
     </Instances>
@@ -515,19 +519,19 @@ export const DataRenderer = memo(function DataRenderer({
     return { ...computedData.verticalBounds, visualOffset: 0, visualScale: 1 };
   }, [computedData, viewId, height]);
 
-  const ghost = useGhostCurve(sourceRow?.id);
-  // A ghost shares its row's vertical scale, widened to hold the ghost's own
-  // values, so the dashed line and the row's own curve stay comparable.
+  const host = useHostCurve(sourceRow?.id);
+  // A row with a trace takes its vertical scale from the trace, since it has
+  // no keys of its own to take one from.
   const effectiveVerticalBounds = useMemo(() => {
-    if (!ghost || ghost.points.length === 0) return { min: axisRange.min, max: axisRange.max };
-    let min = axisRange.min;
-    let max = axisRange.max;
-    for (const [, value] of ghost.points) {
+    if (!host?.trace?.length) return { min: axisRange.min, max: axisRange.max };
+    let min = Infinity;
+    let max = -Infinity;
+    for (const [, value] of host.trace) {
       if (value < min) min = value;
       if (value > max) max = value;
     }
     return { min, max };
-  }, [axisRange.max, axisRange.min, ghost]);
+  }, [axisRange.max, axisRange.min, host]);
 
   if (!sourceRow || !computedData) return null;
 
@@ -571,6 +575,7 @@ export const DataRenderer = memo(function DataRenderer({
             height={height - 1}
             colorOverride={rowMuted ? DEFAULT_COLOR : undefined}
             holdCountDuringDrag={hasActiveDrag}
+            unused={host?.unused}
           />
 
           {/* Render transition segments */}
@@ -596,16 +601,30 @@ export const DataRenderer = memo(function DataRenderer({
               </Fragment>
             );
           })}
-          {ghost && (
-            <GhostCurveRenderer
-              ghost={ghost}
+          {host?.trace && (
+            <TraceLine
+              trace={host.trace}
+              xTransform={xTransform}
               trackRender={renderMode}
               height={height - 1}
               verticalBounds={effectiveVerticalBounds}
               verticalAxisRange={axisRange}
-              xTransform={xTransform}
-              color={resolvedSegmentColor}
               layer={transitionLayer}
+              color={color}
+            />
+          )}
+          {host?.unused && (
+            <FadedSpans
+              unused={host.unused}
+              segments={computedData.render?.segments ?? []}
+              renderSampleCache={renderSampleCache}
+              xTransform={xTransform}
+              trackRender={renderMode}
+              height={height - 1}
+              verticalBounds={effectiveVerticalBounds}
+              verticalAxisRange={axisRange}
+              layer={transitionLayer}
+              color={resolvedSegmentColor}
               theme={theme}
             />
           )}
