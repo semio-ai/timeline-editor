@@ -47,6 +47,8 @@ import { DataPoint } from "./data-point";
 import { FrustumBackground } from "./frustum-background";
 import { ViolationRenderer } from "./violation-renderer";
 import { TransitionSegment } from "./transition-segment";
+import { GhostCurveRenderer } from "./ghost-curve";
+import { useGhostCurve } from "../../ghost-curves";
 import { BezierHandles } from "./bezier-handles";
 import { buildTrackMenuItems } from "./context-menus";
 
@@ -513,10 +515,19 @@ export const DataRenderer = memo(function DataRenderer({
     return { ...computedData.verticalBounds, visualOffset: 0, visualScale: 1 };
   }, [computedData, viewId, height]);
 
-  const effectiveVerticalBounds = useMemo(
-    () => ({ min: axisRange.min, max: axisRange.max }),
-    [axisRange.max, axisRange.min],
-  );
+  const ghost = useGhostCurve(sourceRow?.id);
+  // A ghost shares its row's vertical scale, widened to hold the ghost's own
+  // values, so the dashed line and the row's own curve stay comparable.
+  const effectiveVerticalBounds = useMemo(() => {
+    if (!ghost || ghost.points.length === 0) return { min: axisRange.min, max: axisRange.max };
+    let min = axisRange.min;
+    let max = axisRange.max;
+    for (const [, value] of ghost.points) {
+      if (value < min) min = value;
+      if (value > max) max = value;
+    }
+    return { min, max };
+  }, [axisRange.max, axisRange.min, ghost]);
 
   if (!sourceRow || !computedData) return null;
 
@@ -585,6 +596,19 @@ export const DataRenderer = memo(function DataRenderer({
               </Fragment>
             );
           })}
+          {ghost && (
+            <GhostCurveRenderer
+              ghost={ghost}
+              trackRender={renderMode}
+              height={height - 1}
+              verticalBounds={effectiveVerticalBounds}
+              verticalAxisRange={axisRange}
+              xTransform={xTransform}
+              color={resolvedSegmentColor}
+              layer={transitionLayer}
+              theme={theme}
+            />
+          )}
           {rowHandlesEligible && handlesDelayReady && renderHandles.length > 0 && (
             <BezierHandles
               handles={renderHandles}

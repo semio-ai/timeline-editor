@@ -41,6 +41,7 @@ export { animationIconRegistry, type AnimationIconName } from "./icons/registry"
 
 export * from "./functions";
 export * from "./keybindings";
+export { setGhostCurves, type GhostCurve } from "./ghost-curves";
 export * from "./test-fixtures";
 
 // The values store of @semio/data, re-exported for hosts that import it from here.
