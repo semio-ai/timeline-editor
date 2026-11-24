@@ -522,11 +522,14 @@ export const DataRenderer = memo(function DataRenderer({
   const host = useHostCurve(sourceRow?.id);
   // A row with a trace takes its vertical scale from the trace, since it has
   // no keys of its own to take one from.
+  // A trace row is scaled to its trace; a row with values that follow
+  // another level is scaled to cover its keys and those values both.
   const effectiveVerticalBounds = useMemo(() => {
-    if (!host?.trace?.length) return { min: axisRange.min, max: axisRange.max };
-    let min = Infinity;
-    let max = -Infinity;
-    for (const [, value] of host.trace) {
+    const extra = host?.trace?.length ? host.trace : host?.follow;
+    if (!extra?.length) return { min: axisRange.min, max: axisRange.max };
+    let min = host?.trace?.length ? Infinity : axisRange.min;
+    let max = host?.trace?.length ? -Infinity : axisRange.max;
+    for (const [, value] of extra) {
       if (value < min) min = value;
       if (value > max) max = value;
     }
@@ -616,6 +619,7 @@ export const DataRenderer = memo(function DataRenderer({
           {host?.unused && (
             <FadedSpans
               unused={host.unused}
+              follow={host.follow}
               segments={computedData.render?.segments ?? []}
               renderSampleCache={renderSampleCache}
               xTransform={xTransform}

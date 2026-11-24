@@ -8,10 +8,13 @@ import { useSyncExternalStore } from "react";
  *   drawn from its trace alone.
  * - `unused`: stamp spans where the row's own keys are not what plays, across
  *   which the row's curve and keys are drawn faded.
+ * - `follow`: [stamp, value] pairs for what does play in the unused spans,
+ *   drawn there, faded, in place of the row's own curve.
  */
 export interface HostCurve {
   trace?: [number, number][];
   unused?: [number, number][];
+  follow?: [number, number][];
 }
 
 let curves: ReadonlyMap<string, HostCurve> = new Map();

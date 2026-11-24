@@ -19,8 +19,8 @@ const showsValues = (render: TrackRender) =>
   render === TrackRender.Preview || render === TrackRender.Spline;
 
 /** A track colour faded toward the row's ground, as a row's unused spans are drawn. */
-export const fadeColor = (color: string, theme?: Theme.Light | Theme.Dark) =>
-  computeOklabMix(color, theme === Theme.Dark ? "#202020" : "#EFEFEF", 0.7);
+export const fadeColor = (color: string, theme?: Theme.Light | Theme.Dark, amount = 0.7) =>
+  computeOklabMix(color, theme === Theme.Dark ? "#202020" : "#EFEFEF", amount);
 
 interface ScaleProps {
   trackRender: TrackRender;
@@ -72,7 +72,9 @@ export const TraceLine = memo(function TraceLine({
 
 /**
  * Redraws a row's own curve, faded, across the spans where its keys are not
- * what plays, over the curve the row already draws.
+ * what plays, over the curve the row already draws. Given `follow`, the
+ * values that do play there, the row's own curve is all but hidden in those
+ * spans and `follow` is drawn over it, faded, in the value views.
  */
 export const FadedSpans = memo(function FadedSpans({
   unused,
@@ -86,8 +88,10 @@ export const FadedSpans = memo(function FadedSpans({
   layer,
   color,
   theme,
+  follow,
 }: ScaleProps & {
   unused: [number, number][];
+  follow?: [number, number][];
   segments: RenderSegment[];
   renderSampleCache?: RenderSampleCache;
   xTransform: (stamp: number) => number;
@@ -133,11 +137,26 @@ export const FadedSpans = memo(function FadedSpans({
     }
     return out.filter((r) => r.length > 1);
   }, [unused, segments, renderSampleCache, trackRender, xTransform, renderScaleY, z]);
-  const faded = fadeColor(color, theme);
+  const followRuns = useMemo(() => {
+    if (!follow || !showsValues(trackRender)) return [];
+    return unused
+      .map(([from, to]) =>
+        follow
+          .filter(([stamp]) => stamp >= from && stamp <= to)
+          .map(([stamp, v]) => [xTransform(stamp), renderScaleY(v), z + ROW_DEPTH_EPSILON * 0.05] as [number, number, number]),
+      )
+      .filter((r) => r.length > 1);
+  }, [follow, unused, trackRender, xTransform, renderScaleY, z]);
+  const shown = followRuns.length > 0;
+  const faded = fadeColor(color, theme, shown ? 0.9 : 0.7);
+  const following = fadeColor(color, theme, 0.45);
   return (
     <>
       {runs.map((points, i) => (
         <Line key={i} points={points} color={faded} lineWidth={3} raycast={() => null} />
+      ))}
+      {followRuns.map((points, i) => (
+        <Line key={`f${i}`} points={points} color={following} lineWidth={2} raycast={() => null} />
       ))}
     </>
   );
