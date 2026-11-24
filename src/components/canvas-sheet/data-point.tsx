@@ -14,7 +14,7 @@ import { Instance, Line, PositionMesh, useCursor } from "@react-three/drei";
 import * as THREE from "three";
 import { RawValue } from "@semio/data";
 import { closestFrame } from "@semio/utils";
-import { Theme, useCanvasContextMenu } from "@semio/ui";
+import { Theme, useCanvasContextMenu, useTooltipAnchor, useTooltipTrigger } from "@semio/ui";
 import { useMotionValue, useMotionValueEvent, useSpring, useTransform } from "motion/react";
 import type { MotionValue } from "motion";
 import { RenderMarker, TrackRender, LayerBand, VerticalAxisRange } from "../../types";
@@ -37,7 +37,7 @@ import { AnimationContext } from "../../context";
 import { usePlayer } from "../../hooks/use-player";
 import { buildKeyMenuItems } from "./context-menus";
 import { fadeColor } from "./host-curve";
-import { inSpans } from "../../host-curves";
+import { inSpans, noteAt, useHostCurve } from "../../host-curves";
 
 const BG_MULTIPLIER = 1.2;
 type PointerGestureEvent = ThreeEvent<MouseEvent>;
@@ -190,6 +190,7 @@ export const DataPoint = memo(function DataPoint({
   }, [selectionState.reference, sourceRowId, markerId]);
 
   const [isHovered, setIsHovered] = useState(false);
+  const note = noteAt(useHostCurve(sourceRowId)?.notes, effectiveSelectionFrame?.stamp ?? NaN);
   const altPressed = useAltKeyPressed();
 
   const isSpline = trackRender === TrackRender.Spline;
@@ -714,6 +715,14 @@ export const DataPoint = memo(function DataPoint({
           />
         </>
       )}
+      {note && shouldShowHexagon && (
+        <KeyNote
+          id={`key-note-${sourceRowId}-${markerId}`}
+          text={note}
+          position={[renderStamp, resolvedYPosition, fillDepth]}
+          showing={isHovered && !playing}
+        />
+      )}
       {/* Render a vertical line at the stamp */}
       <Line
         ref={lineRef as any}
@@ -730,6 +739,44 @@ export const DataPoint = memo(function DataPoint({
     </group>
   );
 });
+
+/**
+ * The host's note on a key, shown above it while the pointer rests there. The
+ * anchor is a small box at the key that takes no pointer, so the tooltip sits
+ * on the key rather than on its row-high line.
+ */
+function KeyNote({
+  id,
+  text,
+  position,
+  showing,
+}: {
+  id: string;
+  text: string;
+  position: [number, number, number];
+  showing: boolean;
+}) {
+  const content = useMemo(
+    // Inline, so the breaks hold whatever stylesheet the host page builds.
+    () => (
+      <div data-key-note style={{ whiteSpace: "pre-line", maxWidth: "18rem", fontSize: 12, lineHeight: 1.4 }}>
+        {text}
+      </div>
+    ),
+    [text],
+  );
+  const { ref, anchorId } = useTooltipAnchor({ id, content, side: "top" });
+  const { show, hide } = useTooltipTrigger(anchorId, { showDelay: 350 });
+  useEffect(() => {
+    if (showing) show();
+    else hide();
+  }, [showing, show, hide]);
+  return (
+    <mesh ref={ref as any} position={position} visible={false} raycast={() => null}>
+      <boxGeometry args={[8, 8, 0.01]} />
+    </mesh>
+  );
+}
 
 const RENDERS_WITH_LINES = [TrackRender.Preview, TrackRender.Transition];
 
