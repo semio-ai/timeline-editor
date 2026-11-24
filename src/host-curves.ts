@@ -10,10 +10,10 @@ import { useSyncExternalStore } from "react";
  *   which the row's curve and keys are drawn faded.
  * - `follow`: [stamp, value] pairs for what does play in the unused spans,
  *   drawn there, faded, in place of the row's own curve.
- * - `notes`: [stamp, text] pairs describing the row's key at that stamp, shown
- *   in a tooltip while the pointer rests on the key. Lines in the text are
- *   kept. What a key means beyond its value is the host's to say, so the
- *   timeline shows the text as given.
+ * - `notes`: [stamp, text] pairs, a short note on the row's key at that stamp,
+ *   shown in a tooltip while the pointer rests on the key. What a key means
+ *   beyond its value is the host's to say, so the timeline shows the text as
+ *   given; a key with no note has no tooltip.
  */
 export interface HostCurve {
   trace?: [number, number][];

@@ -757,9 +757,10 @@ function KeyNote({
   showing: boolean;
 }) {
   const content = useMemo(
-    // Inline, so the breaks hold whatever stylesheet the host page builds.
+    // Inline, with the padding the UI package's own tooltip has, so it holds
+    // whatever stylesheet the host page builds.
     () => (
-      <div data-key-note style={{ whiteSpace: "pre-line", maxWidth: "18rem", fontSize: 12, lineHeight: 1.4 }}>
+      <div data-key-note style={{ whiteSpace: "pre-line", maxWidth: "18rem", padding: "2px 8px" }}>
         {text}
       </div>
     ),
