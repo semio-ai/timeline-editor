@@ -1,5 +1,6 @@
 export * from "./data/animation";
 export type * from "./data/interpolator";
+export type * from "./data/meta-curve";
 export * from "./data/keypoint";
 export type * from "./data/namespace";
 export type * from "./data/recorded-track";

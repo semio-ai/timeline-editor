@@ -173,6 +173,18 @@ deltas keep their units. The component and drag-start inference judge pairing in
 screen units; `handlePointerDelta` and `handlesWithinSnapTolerance` provide the pure
 math exercised by action-level round-trip tests.
 
+## Meta curves
+
+`metaCurves` holds values the host derived from tracks, by track id
+(`MetaCurve`: `timesMs` and `values` in the track's clip-local time). The host
+writes it with `setState`; the editor only reads it. A single-track row in
+spline mode draws its track's entry as a line on the row's value axis, through
+the row's instance transform (`MetaCurveLine`).
+
+A host that derives on edits follows `tracks`: a keyframe or handle drag holds
+its preview in `dragState` and writes `tracks` once, when it is committed, so a
+drag changes `tracks` on release only and a cancelled drag not at all.
+
 ## Testing Notes
 
 - Prefer action-level and function-level coverage for gesture-heavy behavior.
