@@ -25,6 +25,8 @@ import type {
   Namespace,
   DerivedSnapshot,
   TransitionInfo,
+  TrackKey,
+  Violation,
 } from "./types";
 import { StandardTransitionType, TransitionDirective, TransitionPairing } from "./types";
 import type { SelectionState } from "./types/util/selection-state";
@@ -223,6 +225,14 @@ export interface AnimationData {
    * entry draws none.
    */
   metaCurves?: Record<string, MetaCurve>;
+  /**
+   * Violations a host computed, by track key (`namespace/instance/track`,
+   * `buildTrackKey`). A key present here, even with no violation, is a track
+   * the host checks: the editor runs none of its own checks there and shows
+   * the host's violations, for the stored tracks and for a drag's preview
+   * alike, so the host keeps it in step with both. The editor only reads it.
+   */
+  hostViolations?: Partial<Record<TrackKey, Violation[]>>;
   /**
    * Duration of the playback region, in milliseconds.
    */

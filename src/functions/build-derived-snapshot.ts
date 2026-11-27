@@ -31,6 +31,8 @@ export interface BuildDerivedSnapshotInputs {
   selectionState: SelectionState;
   /** Evaluates each track's curve; without it no track has one. */
   trackEvaluator?: TrackEvaluator;
+  /** The host's violations of the tracks it checks (`AnimationData.hostViolations`). */
+  hostViolations?: Partial<Record<TrackKey, Violation[]>>;
   version?: number;
 }
 
@@ -85,18 +87,21 @@ export function buildDerivedSnapshot(inputs: BuildDerivedSnapshotInputs): Derive
         const canonicalCurve = compiledCurve ?? noCurve;
         const animDuration = resolveAnimationDuration(animation, inputs.tracks);
         const canonicalDerivative = compiledCurve?.velocity ?? noCurve;
-        // An uncompiled curve has no values to check.
-        const canonicalViolations = !compiledCurve
-          ? []
-          : computeInstanceTrackViolations(
-              compiledCurve,
-              animDuration,
-              instance.settings.timescale,
-              trackId,
-              namespace.id,
-              instance.id,
-              animatable,
-            );
+        // A track the host checks shows the host's violations; an
+        // uncompiled curve has no values to check.
+        const canonicalViolations =
+          inputs.hostViolations?.[trackKey] ??
+          (!compiledCurve
+            ? []
+            : computeInstanceTrackViolations(
+                compiledCurve,
+                animDuration,
+                instance.settings.timescale,
+                trackId,
+                namespace.id,
+                instance.id,
+                animatable,
+              ));
 
         derivedTracks[trackKey] = {
           canonical: {
@@ -141,6 +146,7 @@ export function buildDerivedSnapshot(inputs: BuildDerivedSnapshotInputs): Derive
         animations: inputs.animations,
         namespaces: inputs.namespaces,
         trackEvaluator: inputs.trackEvaluator,
+        hostViolations: inputs.hostViolations,
       },
       dragPreviewCache,
       renderSampleCache,
@@ -169,17 +175,19 @@ export function buildDerivedSnapshot(inputs: BuildDerivedSnapshotInputs): Derive
         previewTrack as unknown as SimpleTrack,
         inputs.trackEvaluator,
       );
-      const previewViolations = !previewCurve
-        ? []
-        : computeInstanceTrackViolations(
-            previewCurve,
-            resolveAnimationDuration(context.animation, inputs.tracks),
-            context.instance.settings.timescale,
-            view.trackId,
-            context.namespaceId,
-            context.instance.id,
-            context.animatable,
-          );
+      const previewViolations =
+        inputs.hostViolations?.[trackKey] ??
+        (!previewCurve
+          ? []
+          : computeInstanceTrackViolations(
+              previewCurve,
+              resolveAnimationDuration(context.animation, inputs.tracks),
+              context.instance.settings.timescale,
+              view.trackId,
+              context.namespaceId,
+              context.instance.id,
+              context.animatable,
+            ));
       target.preview = {
         track: previewTrack,
         curve: previewCurve ?? noCurve,

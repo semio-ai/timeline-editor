@@ -185,6 +185,21 @@ A host that derives on edits follows `tracks`: a keyframe or handle drag holds
 its preview in `dragState` and writes `tracks` once, when it is committed, so a
 drag changes `tracks` on release only and a cancelled drag not at all.
 
+## Host violations
+
+`hostViolations` holds violations a host computed, by track key
+(`namespace/instance/track`, `buildTrackKey`). A key present there, even with
+an empty list, is a track the host checks: the editor runs none of its own
+checks on it and shows the host's violations, in the stored tracks and in a
+drag's preview alike. The host keeps the field in step with both: with the
+tracks when an edit is committed, and with the drag's preview tracks while a
+drag is in progress. Every other track keeps the editor's own checks (bounds,
+velocity, rate).
+
+The kinds only a host reports are `Acceleration`, `Jerk` and `Torque`. A host
+violation can carry its `detail`: the worst value in its range, when it
+occurs, and the limit it broke.
+
 ## Testing Notes
 
 - Prefer action-level and function-level coverage for gesture-heavy behavior.

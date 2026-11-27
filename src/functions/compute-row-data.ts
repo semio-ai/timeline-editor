@@ -61,6 +61,8 @@ interface RowComputationContext {
   namespaces: Record<string, Namespace>;
   /** Evaluates the curves the row draws and its drag preview's violations. */
   trackEvaluator?: TrackEvaluator;
+  /** The host's violations of the tracks it checks (`AnimationData.hostViolations`). */
+  hostViolations?: Partial<Record<TrackKey, Violation[]>>;
 }
 
 export interface DragPreviewCache {
@@ -470,18 +472,23 @@ export function computeRowData(
         return;
       }
       const curve = trackCurve(previewTrack as unknown as SimpleTrack, context.trackEvaluator);
-      // An uncompiled curve has no values to check.
-      const previewViolations = !curve
-        ? []
-        : computeInstanceTrackViolations(
-            curve,
-            resolveAnimationDuration(animation, tracks),
-            instance.settings.timescale,
-            track.id,
-            entry.namespaceId,
-            entry.instanceId,
-            animatable,
-          );
+      // A track the host checks shows the host's violations; an uncompiled
+      // curve has no values to check.
+      const hostViolations =
+        context.hostViolations?.[buildTrackKey(entry.namespaceId, entry.instanceId, track.id)];
+      const previewViolations =
+        hostViolations ??
+        (!curve
+          ? []
+          : computeInstanceTrackViolations(
+              curve,
+              resolveAnimationDuration(animation, tracks),
+              instance.settings.timescale,
+              track.id,
+              entry.namespaceId,
+              entry.instanceId,
+              animatable,
+            ));
       const existing = effectiveViolations[entry.trackId] ?? [];
       const withoutDraggedInstance = usePreview
         ? existing.filter(

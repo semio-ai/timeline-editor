@@ -28,13 +28,18 @@ const axes = (animatables: Record<string, AnimatableValue> | undefined) =>
 
 describe("the per-axis split", () => {
   it("copies velocity, acceleration and jerk to each axis when normalizing tracks", () => {
-    const { animatables } = normalizeTrackData({ tracks: { t: track }, animatables: { vector: vector() } });
+    const { animatables } = normalizeTrackData({
+      tracks: { t: track },
+      animatables: { vector: vector() },
+    });
     const split = axes(animatables);
     expect(split).toHaveLength(2);
     for (const axis of split) {
       expect(axis.constraints).toMatchObject({ velocity: 3, acceleration: 30, jerk: 300 });
     }
-    expect(split.map((axis) => (axis.constraints as { max?: number }).max).sort()).toEqual([1, 2]);
+    expect(
+      split.map((axis) => (axis.constraints as { max?: number }).max ?? 0).sort((a, b) => a - b),
+    ).toEqual([1, 2]);
   });
 
   it("copies velocity, acceleration and jerk to each axis when migrating a stored animation", () => {

@@ -103,6 +103,7 @@ function ViolationDescription({
         {violationType === ViolationType.Velocity && <span>Velocity Limit</span>}
         {violationType === ViolationType.Acceleration && <span>Acceleration Limit</span>}
         {violationType === ViolationType.Jerk && <span>Jerk Limit</span>}
+        {violationType === ViolationType.Torque && <span>Torque Limit</span>}
         {violationType === ViolationType.Rate && <span>Rate Limit</span>}
       </div>
       <div
@@ -133,6 +134,11 @@ function ViolationDescription({
         {violationType === ViolationType.Jerk && (
           <span className="text-xs">
             Acceleration is changing faster than allowed by jerk limits
+          </span>
+        )}
+        {violationType === ViolationType.Torque && (
+          <span className="text-xs">
+            The joint needs more torque or force than its actuator delivers
           </span>
         )}
         {violationType === ViolationType.Rate && (
