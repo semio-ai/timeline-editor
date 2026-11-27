@@ -17,11 +17,7 @@ export interface ViolationPanelProps {
   selectedTrackIds?: ReadonlySet<string>;
 }
 
-export function ViolationPanel({
-  segment,
-  violations,
-  selectedTrackIds,
-}: ViolationPanelProps) {
+export function ViolationPanel({ segment, violations, selectedTrackIds }: ViolationPanelProps) {
   const displayedViolationIds = useMemo(() => {
     if (!selectedTrackIds) return segment.violations;
     return segment.violations.filter((vid) => {
@@ -105,6 +101,8 @@ function ViolationDescription({
         {violationType === ViolationType.Upper && <span>Upper Limit</span>}
         {violationType === ViolationType.Lower && <span>Lower Limit</span>}
         {violationType === ViolationType.Velocity && <span>Velocity Limit</span>}
+        {violationType === ViolationType.Acceleration && <span>Acceleration Limit</span>}
+        {violationType === ViolationType.Jerk && <span>Jerk Limit</span>}
         {violationType === ViolationType.Rate && <span>Rate Limit</span>}
       </div>
       <div
@@ -126,6 +124,16 @@ function ViolationDescription({
         )}
         {violationType === ViolationType.Velocity && (
           <span className="text-xs">Value is changing faster than allowed by velocity limits</span>
+        )}
+        {violationType === ViolationType.Acceleration && (
+          <span className="text-xs">
+            Value is speeding up or slowing down faster than allowed by acceleration limits
+          </span>
+        )}
+        {violationType === ViolationType.Jerk && (
+          <span className="text-xs">
+            Acceleration is changing faster than allowed by jerk limits
+          </span>
         )}
         {violationType === ViolationType.Rate && (
           <span className="text-xs">Value is updating faster than allowed by rate limits</span>

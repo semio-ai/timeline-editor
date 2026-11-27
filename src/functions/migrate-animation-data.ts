@@ -122,7 +122,13 @@ function buildDerivedAnimatable(
   }
 
   const constraints = base.constraints as
-    | { min?: number | (number | null)[]; max?: number | (number | null)[]; velocity?: number }
+    | {
+        min?: number | (number | null)[];
+        max?: number | (number | null)[];
+        velocity?: number;
+        acceleration?: number;
+        jerk?: number;
+      }
     | undefined;
 
   const constraintMin = Array.isArray(constraints?.min)
@@ -132,7 +138,8 @@ function buildDerivedAnimatable(
     ? (constraints?.max?.[axisIndex] ?? undefined)
     : (constraints?.max as number | undefined);
 
-  const velocity = (constraints as { velocity?: number } | undefined)?.velocity;
+  // Each axis moves under the whole value's rate limits.
+  const { velocity, acceleration, jerk } = constraints ?? {};
   return {
     id: derivedId,
     name: `${base.name ?? derivedId} ${axis.toUpperCase()}`,
@@ -142,6 +149,8 @@ function buildDerivedAnimatable(
       min: typeof constraintMin === "number" ? constraintMin : undefined,
       max: typeof constraintMax === "number" ? constraintMax : undefined,
       velocity,
+      acceleration,
+      jerk,
     },
     pub: base.pub
       ? {

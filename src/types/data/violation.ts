@@ -20,11 +20,18 @@ export interface Violation {
  * Violation categories:
  * - Upper/Lower: value exceeds configured bounds.
  * - Velocity: derivative exceeds allowed range.
+ * - Acceleration: second derivative exceeds allowed range.
+ * - Jerk: third derivative exceeds allowed range.
  * - Rate: enumerated value changes too frequently.
+ *
+ * The editor checks Upper, Lower, Velocity and Rate itself; Acceleration and
+ * Jerk come from the host.
  */
 export enum ViolationType {
   Upper = "upper",
   Lower = "lower",
   Velocity = "velocity",
+  Acceleration = "acceleration",
+  Jerk = "jerk",
   Rate = "rate",
 }
