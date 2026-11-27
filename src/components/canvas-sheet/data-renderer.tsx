@@ -47,6 +47,7 @@ import { FrustumBackground } from "./frustum-background";
 import { ViolationRenderer } from "./violation-renderer";
 import { TransitionSegment } from "./transition-segment";
 import { BezierHandles } from "./bezier-handles";
+import { MetaCurveLine } from "./meta-curve-line";
 import { buildTrackMenuItems } from "./context-menus";
 
 const HANDLE_REVEAL_DELAY_MS = 120;
@@ -584,6 +585,17 @@ export const DataRenderer = memo(function DataRenderer({
               </Fragment>
             );
           })}
+          {renderMode === TrackRender.Spline && sourceRow.data.length === 1 && (
+            <MetaCurveLine
+              trackId={sourceRow.data[0].trackId}
+              xTransform={xTransform}
+              height={height - 1}
+              verticalBounds={effectiveVerticalBounds}
+              verticalAxisRange={axisRange}
+              color={resolvedSegmentColor}
+              layer={transitionLayer}
+            />
+          )}
           {rowHandlesEligible && handlesDelayReady && renderHandles.length > 0 && (
             <BezierHandles
               handles={renderHandles}

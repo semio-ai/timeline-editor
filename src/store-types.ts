@@ -30,6 +30,7 @@ import { StandardTransitionType, TransitionDirective, TransitionPairing } from "
 import type { SelectionState } from "./types/util/selection-state";
 import type { SimpleKeypoint, SimpleRawValue, SimpleTrack } from "./types/data/simple-track";
 import type { TrackEvaluator } from "./functions/track-curve";
+import type { MetaCurve } from "./types/data/meta-curve";
 
 export { TransitionDirective };
 
@@ -215,6 +216,13 @@ export interface AnimationData {
    * after flattening composite animatables into per-component records.
    */
   tracks: Record<string, SimpleTrack>;
+  /**
+   * Values the host derived from tracks, by track id, each drawn over its
+   * track's row in spline mode. The host writes it with `setState` and keeps
+   * it in step with `tracks`; the editor only reads it, and a track with no
+   * entry draws none.
+   */
+  metaCurves?: Record<string, MetaCurve>;
   /**
    * Duration of the playback region, in milliseconds.
    */
