@@ -185,6 +185,34 @@ A host that derives on edits follows `tracks`: a keyframe or handle drag holds
 its preview in `dragState` and writes `tracks` once, when it is committed, so a
 drag changes `tracks` on release only and a cancelled drag not at all.
 
+## Host violations
+
+`hostViolations` holds violations a host computed, by track key
+(`namespace/instance/track`, `buildTrackKey`). A key present there, even with
+an empty list, is a track the host checks: the editor runs none of its own
+checks on it and shows the host's violations, in the stored tracks and in a
+drag's preview alike. The host keeps the field in step with both: with the
+tracks when an edit is committed, and with the drag's preview tracks while a
+drag is in progress. Every other track keeps the editor's own checks (bounds,
+velocity, rate).
+
+The kinds only a host reports are `Acceleration`, `Jerk` and `Torque`. A host
+violation can carry its `detail`: the worst value in its range, when it
+occurs, and the limit it broke.
+
+## Violation ids
+
+A violation keeps its id while it moves, so a reader holding one — the
+inspector's selection — keeps holding it while a key is dragged. When a track
+is checked again, each violation takes the id of the previous one of the same
+instance, track and kind whose range it overlaps (`withStableIds`), and is the
+very same object when nothing about it changed; a drag's preview keeps the ids
+of the stored track's violations it continues. The derived orchestrator keeps
+each track's last check (`ViolationCache`) and reuses it while the track's
+curve, duration, timescale and animatable are unchanged, so a rebuild for a
+selection or a view checks nothing again. A host gives its own violations
+stable ids with the same `withStableIds`.
+
 ## Testing Notes
 
 - Prefer action-level and function-level coverage for gesture-heavy behavior.

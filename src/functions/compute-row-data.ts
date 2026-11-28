@@ -41,6 +41,7 @@ import { computeFrames } from "./compute-frames";
 import { resolveAnimationDuration } from "./compute-animation-extent";
 import { trackCurve, type TrackEvaluator, type TrackCurve } from "./track-curve";
 import { computeInstanceTrackViolations } from "./compute-track-violations";
+import { withStableIds } from "./stable-violation-ids";
 import { buildRenderParamsFromControlPoints } from "./compute-transition-params";
 import { resolveSegmentControlPoints } from "./resolve-segment-control-points";
 import { coerceNumericValue, extractFrameNumericValue } from "./segment-value-utils";
@@ -61,6 +62,8 @@ interface RowComputationContext {
   namespaces: Record<string, Namespace>;
   /** Evaluates the curves the row draws and its drag preview's violations. */
   trackEvaluator?: TrackEvaluator;
+  /** The host's violations of the tracks it checks (`AnimationData.hostViolations`). */
+  hostViolations?: Partial<Record<TrackKey, Violation[]>>;
 }
 
 export interface DragPreviewCache {
@@ -470,19 +473,32 @@ export function computeRowData(
         return;
       }
       const curve = trackCurve(previewTrack as unknown as SimpleTrack, context.trackEvaluator);
-      // An uncompiled curve has no values to check.
-      const previewViolations = !curve
-        ? []
-        : computeInstanceTrackViolations(
-            curve,
-            resolveAnimationDuration(animation, tracks),
-            instance.settings.timescale,
-            track.id,
-            entry.namespaceId,
-            entry.instanceId,
-            animatable,
-          );
+      // A track the host checks shows the host's violations; an uncompiled
+      // curve has no values to check.
+      const hostViolations =
+        context.hostViolations?.[buildTrackKey(entry.namespaceId, entry.instanceId, track.id)];
       const existing = effectiveViolations[entry.trackId] ?? [];
+      // A preview's violation keeps the id of the stored track's it continues.
+      const previewViolations =
+        hostViolations ??
+        (!curve
+          ? []
+          : withStableIds(
+              existing.filter(
+                (violation) =>
+                  violation.instanceId === entry.instanceId &&
+                  violation.namespace === entry.namespaceId,
+              ),
+              computeInstanceTrackViolations(
+                curve,
+                resolveAnimationDuration(animation, tracks),
+                instance.settings.timescale,
+                track.id,
+                entry.namespaceId,
+                entry.instanceId,
+                animatable,
+              ),
+            ));
       const withoutDraggedInstance = usePreview
         ? existing.filter(
             (violation) =>

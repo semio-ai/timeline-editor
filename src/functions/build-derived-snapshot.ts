@@ -19,7 +19,27 @@ import { computeInstanceTrackViolations } from "./compute-track-violations";
 import { computeRowData } from "./compute-row-data";
 import { resolveDraggedTrackIds } from "./resolve-dragged-track-ids";
 import { resolveAnimationDuration } from "./compute-animation-extent";
-import { trackCurve, type TrackEvaluator } from "./track-curve";
+import { trackCurve, type TrackCurve, type TrackEvaluator } from "./track-curve";
+import { withStableIds } from "./stable-violation-ids";
+
+/**
+ * Each track's last checked violations, by track key, with what they were
+ * checked from. A track whose curve, duration, timescale and animatable are
+ * unchanged reuses them, so a rebuild that changes none of those (a selection,
+ * a view) checks nothing again; one that changes any checks again and keeps
+ * the ids of the violations it continues (`withStableIds`). The derived
+ * orchestrator keeps one for its store.
+ */
+export type ViolationCache = Map<
+  TrackKey,
+  {
+    curve: TrackCurve;
+    duration: number;
+    timescale: number | undefined;
+    animatable: AnimatableValue;
+    violations: Violation[];
+  }
+>;
 
 export interface BuildDerivedSnapshotInputs {
   tracks: Record<string, Track<RawValue>>;
@@ -31,6 +51,10 @@ export interface BuildDerivedSnapshotInputs {
   selectionState: SelectionState;
   /** Evaluates each track's curve; without it no track has one. */
   trackEvaluator?: TrackEvaluator;
+  /** The host's violations of the tracks it checks (`AnimationData.hostViolations`). */
+  hostViolations?: Partial<Record<TrackKey, Violation[]>>;
+  /** The violations of the last build, reused and updated by this one. */
+  violationCache?: ViolationCache;
   version?: number;
 }
 
@@ -41,6 +65,8 @@ export function buildDerivedSnapshot(inputs: BuildDerivedSnapshotInputs): Derive
   const { namespaces, animations, tracks, animatables } = inputs;
 
   const derivedTracks: Record<TrackKey, DerivedTrackSnapshot> = {};
+  // The tracks this build checked, so the cache forgets the others.
+  const checkedKeys = new Set<TrackKey>();
   const canonicalViolationsByTrackKey: Record<TrackKey, Violation[]> = {};
   const trackContextByKey = new Map<
     TrackKey,
@@ -85,10 +111,29 @@ export function buildDerivedSnapshot(inputs: BuildDerivedSnapshotInputs): Derive
         const canonicalCurve = compiledCurve ?? noCurve;
         const animDuration = resolveAnimationDuration(animation, inputs.tracks);
         const canonicalDerivative = compiledCurve?.velocity ?? noCurve;
-        // An uncompiled curve has no values to check.
-        const canonicalViolations = !compiledCurve
-          ? []
-          : computeInstanceTrackViolations(
+        // A track the host checks shows the host's violations; an
+        // uncompiled curve has no values to check; a track checked from the
+        // same curve, duration, timescale and animatable keeps its last check.
+        const cached = inputs.violationCache?.get(trackKey);
+        checkedKeys.add(trackKey);
+        let canonicalViolations: Violation[];
+        const hosted = inputs.hostViolations?.[trackKey];
+        if (hosted) {
+          canonicalViolations = hosted;
+        } else if (!compiledCurve) {
+          canonicalViolations = [];
+        } else if (
+          cached &&
+          cached.curve === compiledCurve &&
+          cached.duration === animDuration &&
+          cached.timescale === instance.settings.timescale &&
+          cached.animatable === animatable
+        ) {
+          canonicalViolations = cached.violations;
+        } else {
+          canonicalViolations = withStableIds(
+            cached?.violations,
+            computeInstanceTrackViolations(
               compiledCurve,
               animDuration,
               instance.settings.timescale,
@@ -96,7 +141,16 @@ export function buildDerivedSnapshot(inputs: BuildDerivedSnapshotInputs): Derive
               namespace.id,
               instance.id,
               animatable,
-            );
+            ),
+          );
+          inputs.violationCache?.set(trackKey, {
+            curve: compiledCurve,
+            duration: animDuration,
+            timescale: instance.settings.timescale,
+            animatable,
+            violations: canonicalViolations,
+          });
+        }
 
         derivedTracks[trackKey] = {
           canonical: {
@@ -141,6 +195,7 @@ export function buildDerivedSnapshot(inputs: BuildDerivedSnapshotInputs): Derive
         animations: inputs.animations,
         namespaces: inputs.namespaces,
         trackEvaluator: inputs.trackEvaluator,
+        hostViolations: inputs.hostViolations,
       },
       dragPreviewCache,
       renderSampleCache,
@@ -169,17 +224,23 @@ export function buildDerivedSnapshot(inputs: BuildDerivedSnapshotInputs): Derive
         previewTrack as unknown as SimpleTrack,
         inputs.trackEvaluator,
       );
-      const previewViolations = !previewCurve
-        ? []
-        : computeInstanceTrackViolations(
-            previewCurve,
-            resolveAnimationDuration(context.animation, inputs.tracks),
-            context.instance.settings.timescale,
-            view.trackId,
-            context.namespaceId,
-            context.instance.id,
-            context.animatable,
-          );
+      // A preview's violation keeps the id of the stored track's it continues.
+      const previewViolations =
+        inputs.hostViolations?.[trackKey] ??
+        (!previewCurve
+          ? []
+          : withStableIds(
+              canonicalViolationsByTrackKey[trackKey],
+              computeInstanceTrackViolations(
+                previewCurve,
+                resolveAnimationDuration(context.animation, inputs.tracks),
+                context.instance.settings.timescale,
+                view.trackId,
+                context.namespaceId,
+                context.instance.id,
+                context.animatable,
+              ),
+            ));
       target.preview = {
         track: previewTrack,
         curve: previewCurve ?? noCurve,
