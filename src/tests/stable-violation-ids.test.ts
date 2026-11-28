@@ -65,4 +65,23 @@ describe("withStableIds", () => {
     expect(after[0].id).toBe("a");
     expect(after[0].detail?.peak).toBe(5);
   });
+
+  it("keeps an entity's own violation by its subject", () => {
+    const held = (id: string, subject: string, start: number): Violation => ({
+      id,
+      stampRange: { start, end: start + 200 },
+      type: ViolationType.Torque,
+      namespace: "ns",
+      subject,
+    });
+    const before = [
+      held("shoulder", "shoulder_lift_joint", 100),
+      held("elbow", "elbow_joint", 100),
+    ];
+    const after = withStableIds(before, [
+      held("x", "elbow_joint", 150),
+      held("y", "shoulder_lift_joint", 150),
+    ]);
+    expect(after.map((v) => v.id)).toEqual(["elbow", "shoulder"]);
+  });
 });

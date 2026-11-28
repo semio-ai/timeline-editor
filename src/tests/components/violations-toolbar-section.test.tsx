@@ -2,7 +2,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { AnimationContext } from "../../context";
-import { createTestAnimationStore } from "../../test-fixtures/animation-store-factory";
+import {
+  NAMESPACE_IDS,
+  createTestAnimationStore,
+} from "../../test-fixtures/animation-store-factory";
+import { entityRowId } from "../../functions";
 import { ViolationsToolbarSection } from "../../components/toolbar/violations-toolbar-section";
 import { ViolationSalience, ViolationVisibility } from "../../store-types";
 import { ViolationType, type Violation } from "../../types";
@@ -98,6 +102,41 @@ describe("the violations block's count", () => {
     });
     // The selection rebuilds the derived snapshot; the rows go back after it.
     store.setState({ derivedSnapshot: storeWith(violations).getState().derivedSnapshot });
+    renderWith(store);
+    expect(count().textContent).toBe("2");
+  });
+
+  it("counts an entity's own violations, naming the entity, and under a selection only with its row", () => {
+    const held: Violation = {
+      id: "held",
+      stampRange: { start: 0, end: 100 },
+      type: ViolationType.Torque,
+      namespace: NAMESPACE_IDS.ALPHA,
+      subject: "shoulder_lift_joint",
+    };
+    const violations = [violation("v1", "t1"), violation("v2", "t2"), held];
+    const store = storeWith(violations);
+    renderWith(store);
+    expect(count().textContent).toBe("3");
+    expect(count().getAttribute("aria-label")).toContain(
+      "3 violations on 2 tracks and Namespace Alpha",
+    );
+    cleanup();
+    const select = (anchorRowId: string) => {
+      store.setState((state) => ({
+        selectionState: {
+          ...state.selectionState,
+          keypoints: new Map([["t1", new Set<string>()]]),
+          reference: { ...state.selectionState.reference, rowId: anchorRowId } as never,
+        },
+      }));
+      store.setState({ derivedSnapshot: storeWith(violations).getState().derivedSnapshot });
+    };
+    select("ns/i/t1");
+    renderWith(store);
+    expect(count().textContent).toBe("1");
+    cleanup();
+    select(entityRowId(NAMESPACE_IDS.ALPHA));
     renderWith(store);
     expect(count().textContent).toBe("2");
   });

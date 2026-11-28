@@ -2,8 +2,8 @@ import type { Violation } from "../types";
 
 /**
  * `next`, each violation keeping the identity of the one it continues in
- * `previous`: the first violation there of the same instance, track and kind
- * whose stamp range overlaps its own, in `previous`' order, that no earlier
+ * `previous`: the first violation there of the same instance, track (or, for
+ * an entity's own, subject) and kind whose stamp range overlaps its own, in `previous`' order, that no earlier
  * violation of `next` took. A matched violation takes that one's `id`, and is
  * that very object when nothing else about it changed; an unmatched one keeps
  * its own `id`. When every violation is unchanged and none is added or gone,
@@ -25,6 +25,7 @@ export function withStableIds(
         !taken.has(candidate) &&
         candidate.type === violation.type &&
         candidate.trackId === violation.trackId &&
+        candidate.subject === violation.subject &&
         candidate.instanceId === violation.instanceId &&
         candidate.namespace === violation.namespace &&
         candidate.stampRange.start <= violation.stampRange.end &&
@@ -43,6 +44,7 @@ function sameExceptId(a: Violation, b: Violation): boolean {
   return (
     a.type === b.type &&
     a.trackId === b.trackId &&
+    a.subject === b.subject &&
     a.namespace === b.namespace &&
     a.instanceId === b.instanceId &&
     a.stampRange.start === b.stampRange.start &&

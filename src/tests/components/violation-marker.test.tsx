@@ -5,6 +5,7 @@ import { AnimationContext } from "../../context";
 import { createTestAnimationStore } from "../../test-fixtures/animation-store-factory";
 import { ViolationMarker } from "../../components/controls/violation-marker";
 import { ViolationVisibility } from "../../store-types";
+import { entityRowId } from "../../functions";
 import { ViolationType, type Violation } from "../../types";
 import type { AnimationStore } from "../../store";
 
@@ -102,5 +103,38 @@ describe("a track row's violation marker", () => {
     });
     renderMarker(store);
     expect(marker()).not.toBeNull();
+  });
+
+  it("counts an entity's own violation under Selected Tracks only while the entity's row is selected", () => {
+    const held: Violation = {
+      id: "held",
+      stampRange: { start: 0, end: 100 },
+      type: ViolationType.Torque,
+      namespace: "ns",
+      subject: "shoulder_lift_joint",
+    };
+    const store = storeWith([violation("a", ViolationType.Velocity), held]);
+    store.getState().setPreferences({ violationVisibility: ViolationVisibility.Selection });
+    const select = (anchorRowId: string) => {
+      store.setState((state) => ({
+        selectionState: {
+          ...state.selectionState,
+          keypoints: new Map([["t1", new Set<string>()]]),
+          reference: { ...state.selectionState.reference, rowId: anchorRowId } as never,
+        },
+      }));
+      // The selection rebuilds the derived snapshot; the rows go back after it.
+      store.setState({
+        derivedSnapshot: storeWith([violation("a", ViolationType.Velocity), held]).getState()
+          .derivedSnapshot,
+      });
+    };
+    select("ns/i/t1");
+    renderMarker(store);
+    expect(marker()?.getAttribute("aria-label")).toBe("1 violation: Velocity Limit");
+    cleanup();
+    select(entityRowId("ns"));
+    renderMarker(store);
+    expect(marker()?.getAttribute("aria-label")).toBe("2 violations: Velocity Limit, Torque Limit");
   });
 });

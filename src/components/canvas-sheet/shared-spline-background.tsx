@@ -4,6 +4,7 @@ import { Theme } from "@semio/ui";
 import { uniq } from "lodash";
 import { useAnimationStore, useColors, useLocalGlobalTransformLookup } from "../../hooks";
 import { Z } from "../../constants";
+import { violationSelection, type ViolationSelection } from "../../functions/violation-types";
 import { AnimationData, ViolationVisibility } from "../../store-types";
 import { FrustumBackground } from "./frustum-background";
 import { ViolationRenderer } from "./violation-renderer";
@@ -35,15 +36,15 @@ export const SharedSplineBackground = memo(function SharedSplineBackground({
         state.preferences.violationVisibility ?? ViolationVisibility.Visible,
     ),
   );
-  const selectedKeypoints = useAnimationStore(
-    useShallow((state: AnimationData) => state.selectionState.keypoints),
+  const selectionState = useAnimationStore(
+    useShallow((state: AnimationData) => state.selectionState),
   );
-  const violationSelectedTrackIds = useMemo<ReadonlySet<string> | undefined>(
+  const violationSelectionShown = useMemo<ViolationSelection | undefined>(
     () =>
       violationVisibility === ViolationVisibility.Selection
-        ? new Set(selectedKeypoints.keys())
+        ? violationSelection(selectionState)
         : undefined,
-    [violationVisibility, selectedKeypoints],
+    [violationVisibility, selectionState],
   );
   const trackIds = uniq(sourceRow?.data.map((d) => d.trackId) || []);
   const localGlobalTransformLookup = useLocalGlobalTransformLookup();
@@ -82,7 +83,7 @@ export const SharedSplineBackground = memo(function SharedSplineBackground({
           trackY
           xTransform={xTransform}
           sourceRowId={sourceRowId}
-          selectedTrackIds={violationSelectedTrackIds}
+          selection={violationSelectionShown}
         />
       )}
 

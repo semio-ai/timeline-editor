@@ -53,6 +53,8 @@ export interface BuildDerivedSnapshotInputs {
   trackEvaluator?: TrackEvaluator;
   /** The host's violations of the tracks it checks (`AnimationData.hostViolations`). */
   hostViolations?: Partial<Record<TrackKey, Violation[]>>;
+  /** The host's violations of entities as a whole (`AnimationData.hostEntityViolations`). */
+  hostEntityViolations?: Partial<Record<string, Violation[]>>;
   /** The violations of the last build, reused and updated by this one. */
   violationCache?: ViolationCache;
   version?: number;
@@ -196,6 +198,7 @@ export function buildDerivedSnapshot(inputs: BuildDerivedSnapshotInputs): Derive
         namespaces: inputs.namespaces,
         trackEvaluator: inputs.trackEvaluator,
         hostViolations: inputs.hostViolations,
+        hostEntityViolations: inputs.hostEntityViolations,
       },
       dragPreviewCache,
       renderSampleCache,

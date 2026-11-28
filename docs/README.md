@@ -200,6 +200,25 @@ The kinds only a host reports are `Acceleration`, `Jerk` and `Torque`. A host
 violation can carry its `detail`: the worst value in its range, when it
 occurs, and the limit it broke.
 
+`hostEntityViolations` holds violations of an entity as a whole, by namespace
+id, where no track applies: a robot's joint that no track moves breaking its
+torque limit while another instance moves the robot. Such a violation names no
+track or instance, names what broke in `subject`, and its stamps are the
+timeline's own rather than an instance's. A namespace present there is an
+entity the host checks as a whole, and it always has its entity's row, even as
+the only entity, so its own violations have somewhere to sit and its rows keep
+their place as violations come and go. They show on the entity's row and the
+timeline's row, in the popover under their subject's name, and in
+`violationEntries` under the entity's row. Selected Tracks shows them only
+while the entity's row is the selection's anchor (`violationSelection`): an
+animation's tracks keep their ids on every entity it plays on, so the anchor,
+not the selected tracks, tells which entity is selected.
+
+A row draws its bands in its own time: its one instance's, or the timeline's
+when it holds several instances or is an entity's row. Each violation is
+placed through the timeline (`violationWorldRange`) into the row's time, so a
+band on a row over several instances sits where its instance plays it.
+
 ## Violation ids
 
 A violation keeps its id while it moves, so a reader holding one — the

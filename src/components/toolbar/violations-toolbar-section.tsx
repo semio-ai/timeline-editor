@@ -16,8 +16,10 @@ import { ViolationSalience, ViolationVisibility } from "../../store-types";
 import {
   TRACK_VIOLATION_TYPES,
   VIOLATION_TYPE_LABELS,
+  selectsAny,
   shownViolations,
   violationCountLabel,
+  violationSelection,
 } from "../../functions/violation-types";
 import { ToolbarTooltipButton } from "./toolbar-tooltip-button";
 import { TOOLBAR_DENSITY } from "./toolbar-density";
@@ -45,7 +47,9 @@ const COUNT_DEFAULT_COLOR = "var(--color-neutral-500)";
  *
  * The count counts the selected tracks' violations, in their colour, as the
  * handle block takes it, or every violation in the default grey with no track
- * selected; hidden kinds are left out. Three monospaced characters are
+ * selected; hidden kinds are left out. An entity's own violations count while
+ * its row is selected (`violationSelection`), and its tooltip names the
+ * entity beside the tracks. Three monospaced characters are
  * reserved so the toolbar never shifts, and counts past 99 read `99+`.
  *
  * A kind the host could not check (`uncheckedViolationTypes`) is marked as not
@@ -55,7 +59,8 @@ const COUNT_DEFAULT_COLOR = "var(--color-neutral-500)";
 export const ViolationsToolbarSection = memo(function ViolationsToolbarSection() {
   const {
     rows,
-    keypointSelection,
+    namespaces,
+    selectionState,
     visibility,
     salience,
     hiddenTypes,
@@ -66,7 +71,8 @@ export const ViolationsToolbarSection = memo(function ViolationsToolbarSection()
   } = useAnimationStore(
     useShallow((state) => ({
       rows: state.derivedSnapshot?.rows,
-      keypointSelection: state.selectionState.keypoints,
+      namespaces: state.namespaces,
+      selectionState: state.selectionState,
       visibility: state.preferences.violationVisibility ?? ViolationVisibility.Visible,
       salience: state.preferences.violationSalience ?? ViolationSalience.Medium,
       hiddenTypes: state.preferences.hiddenViolationTypes,
@@ -77,25 +83,44 @@ export const ViolationsToolbarSection = memo(function ViolationsToolbarSection()
     })),
   );
 
-  const selectedTrackIds = useMemo(() => [...keypointSelection.keys()], [keypointSelection]);
-  const hasSelection = selectedTrackIds.length > 0;
+  const selection = useMemo(() => violationSelection(selectionState), [selectionState]);
+  const selectedTrackIds = useMemo(() => [...selection.trackIds], [selection]);
+  const hasSelection = selectsAny(selection);
   const hidden = useMemo(() => new Set(hiddenTypes ?? []), [hiddenTypes]);
   const counted = useMemo(
-    () => shownViolations(rows, hidden, hasSelection ? new Set(selectedTrackIds) : undefined),
-    [rows, hidden, hasSelection, selectedTrackIds],
+    () => shownViolations(rows, hidden, hasSelection ? selection : undefined),
+    [rows, hidden, hasSelection, selection],
   );
   const selectionColor = useColors(selectedTrackIds);
   const color = hasSelection ? selectionColor : COUNT_DEFAULT_COLOR;
 
-  const trackCount = new Set(counted.map((violation) => violation.trackId)).size;
+  const trackCount = new Set(
+    counted.flatMap((violation) => (violation.trackId === undefined ? [] : [violation.trackId])),
+  ).size;
+  // An entity's own violations are on the entity, named as its row is.
+  const entityNames = [
+    ...new Set(
+      counted
+        .filter((violation) => violation.trackId === undefined)
+        .map((violation) => namespaces[violation.namespace]?.name ?? violation.namespace),
+    ),
+  ];
+  const where = hasSelection
+    ? ["the selected tracks"]
+    : [
+        ...(trackCount > 0
+          ? [`${trackCount.toString()} ${trackCount === 1 ? "track" : "tracks"}`]
+          : []),
+        ...entityNames,
+      ];
   const summary =
     counted.length === 0
       ? hasSelection
         ? "No violations on the selected tracks"
         : "No violations"
       : `${counted.length.toString()} ${counted.length === 1 ? "violation" : "violations"} on ${
-          hasSelection ? "the selected" : trackCount.toString()
-        } ${trackCount === 1 && !hasSelection ? "track" : "tracks"}`;
+          where.length > 1 ? `${where.slice(0, -1).join(", ")} and ${where.at(-1)!}` : where[0]
+        }`;
   const countTooltip = `${summary}. ${listOpen ? "Close" : "Open"} the violation list`;
 
   const typeOptions = TRACK_VIOLATION_TYPES.map((type) => {
