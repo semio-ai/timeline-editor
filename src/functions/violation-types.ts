@@ -1,3 +1,4 @@
+import { stampToVisualTime, type TimeDisplay } from "@semio/ui";
 import { ViolationType, type DerivedSnapshot, type Violation, type ViolationSet } from "../types";
 
 /** Each kind of violation's name, as the toolbar and the violation panel say it. */
@@ -90,4 +91,18 @@ export function shownViolationSegments(
       return trackId !== undefined && selectedTrackIds.has(trackId);
     }),
   );
+}
+
+/**
+ * A violation's interval as the timeline labels time (`timeDisplay`), the
+ * start and end joined by an en dash: `12f–30f` in frames. Stamps are
+ * milliseconds.
+ */
+export function violationTimeRange(
+  stampRange: { start: number; end: number },
+  framerate: number,
+  timeDisplay: TimeDisplay,
+): string {
+  const at = (stamp: number) => stampToVisualTime(stamp, 0, framerate, timeDisplay);
+  return `${at(stampRange.start)}–${at(stampRange.end)}`;
 }

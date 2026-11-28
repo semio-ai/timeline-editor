@@ -254,10 +254,18 @@ export interface AnimationData {
    */
   uncheckedViolationTypes?: Partial<Record<ViolationType, string[]>>;
   /**
-   * Whether the host's violation list is open. The toolbar's violation count
-   * opens and closes it; the host shows the list.
+   * Whether the host's violation inspector is open. The toolbar's violation
+   * count opens and closes it; the host shows it, as the violation list or,
+   * with `inspectedViolationId` set, one violation's detail.
    */
   violationListOpen?: boolean;
+  /**
+   * The violation the host's inspector shows in detail, by its id — stable
+   * across edits that keep its interval overlapping (`withStableIds`). The
+   * timeline's popover opens one with Show Details and shows it as selected.
+   * An id no current violation has is the host's to show as nothing selected.
+   */
+  inspectedViolationId?: string;
   /**
    * Duration of the playback region, in milliseconds.
    */
@@ -864,8 +872,16 @@ export interface AnimationActions {
    * @param preferences - The preferences to set.
    */
   setPreferences: (preferences: AnimationPreferencesPatch) => void;
-  /** Opens or closes the host's violation list (`violationListOpen`). */
+  /**
+   * Opens or closes the host's violation inspector (`violationListOpen`).
+   * Closing it also lets go of the violation it showed in detail.
+   */
   setViolationListOpen: (open: boolean) => void;
+  /**
+   * Shows a violation's detail in the host's inspector, opening it, or, given
+   * `undefined`, goes back to the list (`inspectedViolationId`).
+   */
+  inspectViolation: (violationId: string | undefined) => void;
   /**
    * Update the duration of an animation.
    * @param animationId - The ID of the animation.
