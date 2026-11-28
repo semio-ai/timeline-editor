@@ -7,6 +7,7 @@ import type {
 } from "../store-types";
 import { DerivedSnapshot } from "../types";
 import { buildDerivedSnapshot } from "../functions";
+import type { ViolationCache } from "../functions/build-derived-snapshot";
 import { logDerivedEvent } from "../utils/derived-debug";
 import { projectRowVerticalAxes } from "./update-view-vertical-axes";
 
@@ -25,7 +26,11 @@ interface DerivedInputs {
   hostViolations: AnimationData["hostViolations"];
 }
 
-function computeDerivedState(inputs: DerivedInputs, versionHint: number): DerivedSnapshot {
+function computeDerivedState(
+  inputs: DerivedInputs,
+  versionHint: number,
+  violationCache: ViolationCache,
+): DerivedSnapshot {
   const snapshot = buildDerivedSnapshot({
     tracks: inputs.tracks,
     namespaces: inputs.namespaces,
@@ -36,6 +41,7 @@ function computeDerivedState(inputs: DerivedInputs, versionHint: number): Derive
     selectionState: inputs.selectionState,
     trackEvaluator: inputs.trackEvaluator,
     hostViolations: inputs.hostViolations,
+    violationCache,
     version: versionHint,
   });
 
@@ -68,6 +74,9 @@ export function initDerivedOrchestrator(
   get: AnimationStoreGetter,
 ): () => void {
   let latestSnapshot: DerivedSnapshot | undefined;
+  // Each track's last check, so a rebuild that changes no track checks none
+  // again and a violation keeps its id across rebuilds.
+  const violationCache: ViolationCache = new Map();
 
   const currentState = get();
 
@@ -88,7 +97,7 @@ export function initDerivedOrchestrator(
 
   const maybeApplyDerived = (inputs: DerivedInputs) => {
     const versionHint = (latestSnapshot?.version ?? currentState.derivedSnapshot?.version ?? 0) + 1;
-    const snapshot = computeDerivedState(inputs, versionHint);
+    const snapshot = computeDerivedState(inputs, versionHint, violationCache);
     latestSnapshot = snapshot;
 
     logDerivedEvent("derivedOrchestrator", "snapshot", () => ({

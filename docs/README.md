@@ -200,6 +200,19 @@ The kinds only a host reports are `Acceleration`, `Jerk` and `Torque`. A host
 violation can carry its `detail`: the worst value in its range, when it
 occurs, and the limit it broke.
 
+## Violation ids
+
+A violation keeps its id while it moves, so a reader holding one — the
+inspector's selection — keeps holding it while a key is dragged. When a track
+is checked again, each violation takes the id of the previous one of the same
+instance, track and kind whose range it overlaps (`withStableIds`), and is the
+very same object when nothing about it changed; a drag's preview keeps the ids
+of the stored track's violations it continues. The derived orchestrator keeps
+each track's last check (`ViolationCache`) and reuses it while the track's
+curve, duration, timescale and animatable are unchanged, so a rebuild for a
+selection or a view checks nothing again. A host gives its own violations
+stable ids with the same `withStableIds`.
+
 ## Testing Notes
 
 - Prefer action-level and function-level coverage for gesture-heavy behavior.
