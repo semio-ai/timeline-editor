@@ -190,6 +190,18 @@ describe("the violation popover's rows", () => {
     expect(held?.textContent).toContain("Torque Limit");
     // Its stamps are the timeline's: no instance places them.
     expect(held?.textContent).toContain("30f–45f");
+    // It has no track, so no track's colour.
+    expect(held?.innerHTML).not.toContain(SHOULDER_COLOR);
+    expect(held?.innerHTML).not.toContain(ELBOW_COLOR);
+  });
+
+  it("heads a band over a track and a robot's own violation as several, in the default colour", () => {
+    renderPanel(storeWithTracks(), [TWO_TRACKS[0], own("v-held", "elbow_joint", 0, 500)]);
+    const header = screen.getByText("MultipleTracks").closest<HTMLElement>("[style]")!;
+    const style = header.getAttribute("style") ?? "";
+    // The shoulder's colour, as the browser spells it either way.
+    expect(style).not.toContain(SHOULDER_COLOR);
+    expect(style).not.toContain("229, 72, 77");
   });
 
   it("names each subject on its row, though they are one entity's", () => {
