@@ -36,6 +36,9 @@ export * from "./utils/track-key";
 
 export { SIDEBAR_WIDTH } from "./constants/layout";
 
+// The track type glyph the track list draws, for a host listing tracks beside it.
+export { DataIcon } from "./components/data-icon";
+
 export * from "./icons/glyphs";
 export { animationIconRegistry, type AnimationIconName } from "./icons/registry";
 
