@@ -11,6 +11,7 @@ import {
   VIOLATION_PANEL_VISIBLE_ROWS,
 } from "../../components/violation-panel";
 import { ViolationType, type Violation, type ViolationSegment } from "../../types";
+import type { ViolationSelection } from "../../functions/violation-types";
 import type { AnimationStore } from "../../store";
 
 /**
@@ -84,7 +85,20 @@ function storeWithTracks(): AnimationStore {
   return store;
 }
 
-function renderPanel(store: AnimationStore, violations: Violation[]) {
+/** A robot's own violation: on its namespace, naming a joint, on the timeline's clock. */
+const own = (id: string, subject: string, start: number, end: number): Violation => ({
+  id,
+  stampRange: { start, end },
+  type: ViolationType.Torque,
+  namespace: "ns",
+  subject,
+});
+
+function renderPanel(
+  store: AnimationStore,
+  violations: Violation[],
+  selection?: ViolationSelection,
+) {
   const segment: ViolationSegment = {
     id: "segment",
     stampRange: { start: 0, end: 2000 },
@@ -97,6 +111,7 @@ function renderPanel(store: AnimationStore, violations: Violation[]) {
           <ViolationPanel
             segment={segment}
             violations={Object.fromEntries(violations.map((v) => [v.id, v]))}
+            selection={selection}
           />
         </NameContextProvider>
       </ColorContextProvider>
@@ -158,6 +173,46 @@ describe("the violation popover's rows", () => {
       expect.not.stringContaining("Shoulder"),
     ]);
     expect(rowNamed("Upper Limit")).toBeTruthy();
+  });
+
+  it("names an entity's own violation by its subject, on the timeline's clock as it is", () => {
+    const store = storeWithTracks();
+    store.setState({
+      namespaces: {
+        ns: {
+          id: "ns",
+          animationInstances: { i: { id: "i", settings: { offset: 1000, timescale: 2 } } },
+        },
+      } as never,
+    });
+    renderPanel(store, [...TWO_TRACKS, own("v-held", "shoulder_lift_joint", 1000, 1500)]);
+    const held = rowNamed("shoulder_lift_joint");
+    expect(held?.textContent).toContain("Torque Limit");
+    // Its stamps are the timeline's: no instance places them.
+    expect(held?.textContent).toContain("30f–45f");
+  });
+
+  it("names each subject on its row, though they are one entity's", () => {
+    renderPanel(storeWithTracks(), [
+      own("a", "shoulder_lift_joint", 0, 500),
+      own("b", "elbow_joint", 0, 500),
+    ]);
+    expect(rowNamed("shoulder_lift_joint")?.textContent).toContain("Torque Limit");
+    expect(rowNamed("elbow_joint")?.textContent).toContain("Torque Limit");
+  });
+
+  it("lists an entity's own violations under Selected Tracks only while its row is selected", () => {
+    const violations = [...TWO_TRACKS, own("v-held", "shoulder_lift_joint", 1000, 1500)];
+    renderPanel(storeWithTracks(), violations, { trackIds: new Set(["t1"]), entities: new Set() });
+    expect(rows()).toHaveLength(1);
+    expect(rowNamed("shoulder_lift_joint")).toBeUndefined();
+    cleanup();
+    renderPanel(storeWithTracks(), violations, {
+      trackIds: new Set(["t1", "t2"]),
+      entities: new Set(["ns"]),
+    });
+    expect(rows()).toHaveLength(3);
+    expect(rowNamed("shoulder_lift_joint")).toBeTruthy();
   });
 
   it("opens a violation in the inspector from Show Details", () => {

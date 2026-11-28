@@ -34,6 +34,9 @@ import type { ProjectedTrackView, SelectionCleanup, TrackDiffOp } from "../types
 import type { SimpleTrack } from "../types/data/simple-track";
 import { computeDragDiffOps } from "./drag-diff-ops";
 import { computeViolationSet } from "./compute-violation-set";
+import { entityRowId } from "./entity-row";
+import { violationWorldRange } from "./violation-types";
+import { parseFilteredSourceRowId } from "./view-filtered-source-row";
 import { computeTransitionSegments } from "./compute-transition-segments";
 import { computeFilledInterpGaps } from "./compute-filled-interp-gaps";
 import { computeVerticalBounds } from "./compute-vertical-bounds";
@@ -64,6 +67,8 @@ interface RowComputationContext {
   trackEvaluator?: TrackEvaluator;
   /** The host's violations of the tracks it checks (`AnimationData.hostViolations`). */
   hostViolations?: Partial<Record<TrackKey, Violation[]>>;
+  /** The host's violations of entities as a whole (`AnimationData.hostEntityViolations`). */
+  hostEntityViolations?: Partial<Record<string, Violation[]>>;
 }
 
 export interface DragPreviewCache {
@@ -128,7 +133,10 @@ export function computeRowData(
     }
 
     const scopedViolations = trackViolations.filter((violation) => {
-      if (instanceIds.size > 0 && !instanceIds.has(violation.instanceId)) {
+      if (
+        instanceIds.size > 0 &&
+        (violation.instanceId === undefined || !instanceIds.has(violation.instanceId))
+      ) {
         return false;
       }
       if (namespaceIds.size > 0 && !namespaceIds.has(violation.namespace)) {
@@ -143,6 +151,15 @@ export function computeRowData(
 
     return acc;
   }, {});
+  // An entity's own violations sit on its row, and on the timeline's row,
+  // which holds every track.
+  const baseRowId = parseFilteredSourceRowId(sourceRow.id)?.rowId ?? sourceRow.id;
+  if (sourceRow.sourceType === "entity" || baseRowId === "global") {
+    namespaceIds.forEach((namespaceId) => {
+      const own = context?.hostEntityViolations?.[namespaceId];
+      if (own && own.length > 0) filteredViolations[entityRowId(namespaceId)] = own;
+    });
+  }
   const relevantTracks = pick(tracks, trackIds);
   // INVARIANT: verticalBounds must be computed from canonical tracks, not preview tracks.
   // During drag, this keeps the rendering scale stable and prevents feedback loops
@@ -510,8 +527,16 @@ export function computeRowData(
     });
   }
 
+  // The row draws in its own time: its one instance's, or the timeline's when
+  // it holds several or none. A violation's stamps are its instance's, or the
+  // timeline's for an entity's own, so each is placed through the timeline.
   const violationSet = computeViolationSet(
     shouldPreviewViolations ? effectiveViolations : filteredViolations,
+    (violation) => {
+      const world = violationWorldRange(violation, context?.namespaces ?? {});
+      const toRow = (stamp: number) => (stamp - rowTransform.offsetX) / rowTransform.scaleX;
+      return { start: toRow(world.start), end: toRow(world.end) };
+    },
   );
 
   const renderMarkers = buildRenderMarkers(markerFramesWithPairing);

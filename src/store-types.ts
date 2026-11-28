@@ -249,6 +249,16 @@ export interface AnimationData {
    */
   hostViolations?: Partial<Record<TrackKey, Violation[]>>;
   /**
+   * Violations a host computed of an entity as a whole, by namespace id: where
+   * no track applies, as when a robot's joint no track moves breaks its torque
+   * limit (see {@link Violation}). Each names its `subject` and no track, in
+   * the timeline's time. A namespace present here, even with no violation, is
+   * an entity the host checks as a whole: the timeline always shows its
+   * entity's row, where these violations sit, so its rows keep their place as
+   * violations come and go. The editor only reads it.
+   */
+  hostEntityViolations?: Partial<Record<string, Violation[]>>;
+  /**
    * The kinds of violation the host could not check, each with why: torque on
    * a robot whose GLB gives no masses, say. The toolbar's Types menu marks
    * each as not checked, with its reasons. The editor only reads it.

@@ -30,8 +30,11 @@ import {
 import { getIconCode, getSemanticLabelForIconCode } from "../functions";
 import {
   VIOLATION_TYPE_LABELS,
+  inViolationSelection,
+  violationSubjectKey,
   violationTimeRange,
   violationWorldRange,
+  type ViolationSelection,
 } from "../functions/violation-types";
 import { DataIcon } from "./data-icon";
 
@@ -44,12 +47,12 @@ export interface ViolationPanelProps {
   segment: ViolationSegment;
   violations: Record<string, Violation>;
   /**
-   * When provided, only violations whose trackId is in this set are surfaced
-   * in the panel (header tracks, count, and the rows). Used by the "Selected
-   * tracks only" violation visibility mode so a group-row popover doesn't list
-   * violations from non-selected children.
+   * When provided, only the violations the selection covers are surfaced in
+   * the panel (header, count, and the rows). Used by the Selected Tracks
+   * visibility so a group-row popover doesn't list violations from
+   * non-selected children.
    */
-  selectedTrackIds?: ReadonlySet<string>;
+  selection?: ViolationSelection;
 }
 
 interface ViolationRow {
@@ -90,45 +93,60 @@ export function ViolationPopover({
 }
 
 /**
- * The popover a violation band opens on the timeline: a header naming the
- * tracks and counting their violations, then one listing row per violation —
- * the track's type glyph in its colour, its name, its frames on the
- * timeline's clock (`violationWorldRange`), and Show Details, which opens it
- * in the host's inspector (`inspectViolation`). The
- * violation the inspector shows is the selected row, and selecting a row opens
- * it too. Five rows show before the list scrolls.
+ * The popover a violation band opens on the timeline: a header naming what
+ * broke a limit and counting its violations, then one listing row per
+ * violation — the track's type glyph in its colour, its name, its frames on
+ * the timeline's clock (`violationWorldRange`), and Show Details, which opens
+ * it in the host's inspector (`inspectViolation`). The violation the
+ * inspector shows is the selected row, and selecting a row opens it too. Five
+ * rows show before the list scrolls.
  *
- * A track breaking one kind of limit several times inside the segment is one
- * row per instance, its first interval. With a single track the header names
- * it, so each row names the kind alone.
+ * What broke is a track, or for an entity's own violation its `subject` (a
+ * robot's joint), named as the host names it, in the default colour. One
+ * breaking one kind of limit several times inside the segment is one row per
+ * instance, its first interval. With a single one the header names it, so
+ * each row names the kind alone.
  *
  * It reads the editor's store, so it renders inside the store's provider: a
  * band's tooltip draws {@link ViolationPopover}, which provides it.
  */
-export function ViolationPanel({ segment, violations, selectedTrackIds }: ViolationPanelProps) {
+export function ViolationPanel({ segment, violations, selection }: ViolationPanelProps) {
   const displayedViolationIds = useMemo(() => {
-    if (!selectedTrackIds) return segment.violations;
+    if (!selection) return segment.violations;
     return segment.violations.filter((vid) => {
-      const trackId = violations[vid]?.trackId;
-      return trackId !== undefined && selectedTrackIds.has(trackId);
+      const violation = violations[vid];
+      return violation !== undefined && inViolationSelection(violation, selection);
     });
-  }, [segment, violations, selectedTrackIds]);
+  }, [segment, violations, selection]);
 
-  const uniqueTracks: string[] = useMemo(() => {
-    return uniq(displayedViolationIds.map((violationId) => violations[violationId].trackId));
-  }, [displayedViolationIds, violations]);
+  const displayed = useMemo(
+    () => displayedViolationIds.map((violationId) => violations[violationId]).filter(Boolean),
+    [displayedViolationIds, violations],
+  );
+  const subjects = useMemo(() => uniq(displayed.map(violationSubjectKey)), [displayed]);
+  const uniqueTracks = useMemo(
+    () =>
+      uniq(
+        displayed.flatMap((violation) =>
+          violation.trackId === undefined ? [] : [violation.trackId],
+        ),
+      ),
+    [displayed],
+  );
+  const entityOwn = displayed.filter((violation) => violation.trackId === undefined);
 
   const collapsedViolations = useMemo(
     () =>
       displayedViolationIds.reduce<Violation[]>((list, vid) => {
         const violation = violations[vid];
         if (!violation) return list;
-        // One row per track, kind and instance: each instance's violation is
-        // its own, with its own interval and its own id to inspect.
+        // One row per track (or subject), kind and instance: each instance's
+        // violation is its own, with its own interval and its own id to
+        // inspect.
         const existing = list.find(
           (item) =>
             item.type === violation.type &&
-            item.trackId === violation.trackId &&
+            violationSubjectKey(item) === violationSubjectKey(violation) &&
             item.instanceId === violation.instanceId &&
             item.namespace === violation.namespace,
         );
@@ -138,8 +156,16 @@ export function ViolationPanel({ segment, violations, selectedTrackIds }: Violat
     [displayedViolationIds, violations],
   );
 
-  const name = useNames(uniqueTracks, "MultipleTracks");
-  const color = useColors(uniqueTracks);
+  // An entity's own violation is named by its subject and takes the default
+  // colour, so a header over one alongside a track names several.
+  const trackName = useNames(uniqueTracks, "MultipleTracks");
+  const color = useColors(entityOwn.length > 0 ? [] : uniqueTracks);
+  const name =
+    entityOwn.length === 0
+      ? trackName
+      : subjects.length === 1
+        ? (entityOwn[0].subject ?? trackName)
+        : "MultipleTracks";
 
   return (
     <div className="w-72 flex-col">
@@ -158,7 +184,7 @@ export function ViolationPanel({ segment, violations, selectedTrackIds }: Violat
           {displayedViolationIds.length}
         </div>
       </div>
-      <ViolationRows violations={collapsedViolations} onlyTrack={uniqueTracks.length <= 1} />
+      <ViolationRows violations={collapsedViolations} onlyTrack={subjects.length <= 1} />
     </div>
   );
 }
@@ -182,12 +208,17 @@ function ViolationRows({ violations, onlyTrack }: { violations: Violation[]; onl
   const rows = useMemo<ViolationRow[]>(
     () =>
       violations.map((violation) => {
-        const animatable = animatables[tracks[violation.trackId]?.animatableId ?? ""];
+        const { trackId } = violation;
+        const animatable =
+          trackId === undefined ? undefined : animatables[tracks[trackId]?.animatableId ?? ""];
         return {
           violation,
-          track: names[violation.trackId] || names.default,
+          track:
+            trackId === undefined
+              ? (violation.subject ?? names.default)
+              : names[trackId] || names.default,
           kind: VIOLATION_TYPE_LABELS[violation.type] ?? violation.type,
-          color: colors[violation.trackId] || colors.default,
+          color: (trackId === undefined ? undefined : colors[trackId]) || colors.default,
           iconCode: animatable ? getIconCode(animatable.type, animatable.pub?.units) : "none",
           frames: violationTimeRange(
             violationWorldRange(violation, namespaces),

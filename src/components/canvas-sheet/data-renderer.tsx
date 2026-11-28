@@ -25,6 +25,8 @@ import {
   buildFilteredSourceRowId,
   filterHandlesByVisibility,
   shouldRowShowHandles,
+  violationSelection,
+  type ViolationSelection,
 } from "../../functions";
 import {
   LayerBand,
@@ -212,12 +214,12 @@ export const DataRenderer = memo(function DataRenderer({
       (state: StoreState) => state.preferences.violationVisibility ?? ViolationVisibility.Visible,
     ),
   );
-  const violationSelectedTrackIds = useMemo<ReadonlySet<string> | undefined>(
+  const violationSelectionShown = useMemo<ViolationSelection | undefined>(
     () =>
       violationVisibility === ViolationVisibility.Selection
-        ? new Set(selectionState.keypoints.keys())
+        ? violationSelection(selectionState)
         : undefined,
-    [violationVisibility, selectionState.keypoints],
+    [violationVisibility, selectionState],
   );
   const hasActiveDrag = useAnimationStore(
     useShallow((state: StoreState) => Boolean(state.dragState)),
@@ -625,7 +627,7 @@ export const DataRenderer = memo(function DataRenderer({
               layer={transitionLayer}
               xTransform={xTransform}
               sourceRowId={sourceRowId}
-              selectedTrackIds={violationSelectedTrackIds}
+              selection={violationSelectionShown}
             />
           )}
         </>

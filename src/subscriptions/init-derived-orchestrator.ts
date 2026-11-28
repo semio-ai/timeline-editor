@@ -24,6 +24,7 @@ interface DerivedInputs {
   sourceRowIdsByView: AnimationData["sourceRowIdsByView"];
   trackEvaluator: AnimationData["trackEvaluator"];
   hostViolations: AnimationData["hostViolations"];
+  hostEntityViolations: AnimationData["hostEntityViolations"];
 }
 
 function computeDerivedState(
@@ -41,6 +42,7 @@ function computeDerivedState(
     selectionState: inputs.selectionState,
     trackEvaluator: inputs.trackEvaluator,
     hostViolations: inputs.hostViolations,
+    hostEntityViolations: inputs.hostEntityViolations,
     violationCache,
     version: versionHint,
   });
@@ -93,6 +95,7 @@ export function initDerivedOrchestrator(
     sourceRowIdsByView: currentState.sourceRowIdsByView,
     trackEvaluator: currentState.trackEvaluator,
     hostViolations: currentState.hostViolations,
+    hostEntityViolations: currentState.hostEntityViolations,
   };
 
   const maybeApplyDerived = (inputs: DerivedInputs) => {
@@ -123,6 +126,7 @@ export function initDerivedOrchestrator(
       sourceRowIdsByView: state.sourceRowIdsByView,
       trackEvaluator: state.trackEvaluator,
       hostViolations: state.hostViolations,
+      hostEntityViolations: state.hostEntityViolations,
     }),
     (inputs) => {
       maybeApplyDerived(inputs);

@@ -2,38 +2,54 @@ import type { AnimatableValue, RawValue } from "@semio/data";
 import { DEFAULT_COLOR } from "../constants";
 import type { AnimationData } from "../store-types";
 import { ViolationType, type DerivedTrackSnapshot, type TrackKey, type Violation } from "../types";
-import { violationWorldRange } from "./violation-types";
+import { entityRowId } from "./entity-row";
+import { violationSubjectKey, violationWorldRange } from "./violation-types";
 
 /** One level of the track list's hierarchy, as an entry's path names it. */
 export interface ViolationPathStep {
-  /** The track list's row id, or `track:<key>` for a track the list has no row for. */
+  /**
+   * The track list's row id; `track:<key>` for a track the list has no row
+   * for; or for an entity's own subject, its key (`entitySubjectKey`).
+   */
   id: string;
   name: string;
   /** Its place in the track list, for ordering groups as the list orders its rows. */
   order: number;
 }
 
-/** A violation as a host's inspector lists it, with what it needs to show and reach it. */
+/**
+ * A violation as a host's inspector lists it, with what it needs to show and
+ * reach it. An entity's own violation (`Violation.subject`) is listed under
+ * its entity's row, under its subject's name.
+ */
 export interface ViolationEntry {
   violation: Violation;
-  trackKey: TrackKey;
+  /** Its track's key; none for an entity's own violation. */
+  trackKey?: TrackKey;
+  /**
+   * What it is about, as one key: its track's key, or for an entity's own
+   * violation its subject's (`entitySubjectKey`).
+   */
+  key: string;
   /**
    * The track's own row in the track list — the smallest row holding the
-   * track — which Go To and Filter by Track select; `null` when no row holds it.
+   * track — or the entity's row for an entity's own violation, which Go To
+   * and Filter by Track select; `null` when no row holds it.
    */
   rowId: string | null;
   /**
-   * The track list's hierarchy from its top down to the track, whose last step
-   * is the track under its own name: the groups a By Track tree nests it in.
+   * The track list's hierarchy from its top down to what broke, whose last
+   * step is the track, or an entity's subject, under its own name: the groups
+   * a By Track tree nests it in.
    */
   path: ViolationPathStep[];
-  /** The track's name. */
+  /** The track's name, or an entity's subject. */
   name: string;
   /** The namespace's name, when the editor holds several namespaces. */
   context?: string;
-  /** The track's type glyph (`DataIcon`). */
+  /** The track's type glyph (`DataIcon`); none for an entity's subject. */
   iconCode: string;
-  /** The track's colour. */
+  /** The track's colour, or the default for an entity's subject. */
   color: string;
   /** The interval on the timeline's clock (`violationWorldRange`). */
   range: { start: number; end: number };
@@ -48,12 +64,14 @@ export type ViolationEntryState = Pick<
   | "namespaces"
   | "instancedTrackSources"
   | "sourceRowIds"
+  | "hostEntityViolations"
 >;
 
 /**
- * Every violation the editor holds on its stored tracks, for a host's
- * inspector: the canonical violations of each track, leaving out the kinds in
- * `hiddenTypes`, in timeline order — by start, then by track name.
+ * Every violation the editor holds on its stored tracks, and every entity's
+ * own (`hostEntityViolations`), for a host's inspector: the canonical
+ * violations of each track, leaving out the kinds in `hiddenTypes`, in
+ * timeline order — by start, then by name.
  *
  * On a track the editor checks, a drag's preview is not listed. On a track the
  * host checks, the canonical violations are the host's latest
@@ -100,15 +118,17 @@ export function violationEntries(
   ][]) {
     for (const violation of derived.canonical.violations) {
       if (hiddenTypes.has(violation.type)) continue;
-      const track = state.tracks[violation.trackId];
+      const track = violation.trackId === undefined ? undefined : state.tracks[violation.trackId];
       const animatableId = derived.metadata?.animatableId ?? track?.animatableId;
       const animatable = animatableId ? state.animatables[animatableId] : undefined;
       // The track list's own fallbacks, so a track reads the same in both.
-      const name = track?.name || animatable?.name || track?.animatableId || violation.trackId;
+      const name =
+        track?.name || animatable?.name || track?.animatableId || violation.trackId || key;
       const rowId = rowOf.get(key)?.rowId ?? null;
       entries.push({
         violation,
         trackKey: key,
+        key,
         rowId,
         path:
           rowId === null
@@ -118,6 +138,32 @@ export function violationEntries(
         context: severalNamespaces ? state.namespaces[violation.namespace]?.name : undefined,
         iconCode: (rowId && sources[rowId]?.data[0]?.iconCode) || "none",
         color: track?.settings?.color || animatable?.pub?.color || DEFAULT_COLOR,
+        range: violationWorldRange(violation, state.namespaces),
+      });
+    }
+  }
+  for (const [namespaceId, own] of Object.entries(state.hostEntityViolations ?? {})) {
+    const namespace = state.namespaces[namespaceId];
+    if (!namespace || !own) continue;
+    const entityRow = entityRowId(namespaceId);
+    const rowId = sources[entityRow] ? entityRow : null;
+    const entityName = namespace.name || namespaceId;
+    const entityPath = rowId === null ? [] : pathOf(rowId, entityName);
+    // A subject sorts right after its entity's row, ahead of its tracks.
+    const subjectOrder = (order.get(entityRow) ?? Number.MAX_SAFE_INTEGER - 1) + 0.5;
+    for (const violation of own) {
+      if (hiddenTypes.has(violation.type)) continue;
+      const key = violationSubjectKey(violation);
+      const name = violation.subject || entityName;
+      entries.push({
+        violation,
+        key,
+        rowId,
+        path: [...entityPath, { id: key, name, order: subjectOrder }],
+        name,
+        context: severalNamespaces ? entityName : undefined,
+        iconCode: "none",
+        color: DEFAULT_COLOR,
         range: violationWorldRange(violation, state.namespaces),
       });
     }
