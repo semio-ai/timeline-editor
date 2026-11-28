@@ -1,4 +1,12 @@
-import { ViolationType, type DerivedSnapshot, type Violation, type ViolationSet } from "../types";
+import { stampToVisualTime, type TimeDisplay } from "@semio/ui";
+import {
+  ViolationType,
+  type DerivedSnapshot,
+  type Namespace,
+  type Violation,
+  type ViolationSet,
+} from "../types";
+import { computeWorldStamp } from "./compute-instance-time";
 
 /** Each kind of violation's name, as the toolbar and the violation panel say it. */
 export const VIOLATION_TYPE_LABELS: Record<ViolationType, string> = {
@@ -91,3 +99,49 @@ export function shownViolationSegments(
     }),
   );
 }
+
+/**
+ * A violation's interval as the timeline labels time (`timeDisplay`), the
+ * start and end joined by an en dash: `12f–30f` in frames. Stamps are
+ * milliseconds.
+ */
+export function violationTimeRange(
+  stampRange: { start: number; end: number },
+  framerate: number,
+  timeDisplay: TimeDisplay,
+): string {
+  const at = (stamp: number) => stampToVisualTime(stamp, 0, framerate, timeDisplay);
+  return `${at(stampRange.start)}–${at(stampRange.end)}`;
+}
+
+/**
+ * A violation's interval on the timeline's own clock, where the ruler and the
+ * playhead read. A violation's stamps are its animation's, so its instance's
+ * offset and timescale place it (`computeWorldStamp`); an instance no
+ * namespace holds leaves the stamps as they are.
+ */
+export function violationWorldRange(
+  violation: Violation,
+  namespaces: Record<string, Namespace>,
+): { start: number; end: number } {
+  const settings =
+    namespaces[violation.namespace]?.animationInstances[violation.instanceId]?.settings;
+  if (!settings) return violation.stampRange;
+  const { timescale, offset } = settings;
+  return {
+    start: computeWorldStamp(violation.stampRange.start, timescale, offset),
+    end: computeWorldStamp(violation.stampRange.end, timescale, offset),
+  };
+}
+
+/** What each kind of violation means, in a sentence, for a host's detail of one. */
+export const VIOLATION_TYPE_SUMMARIES: Record<ViolationType, string> = {
+  [ViolationType.Upper]: "The value goes above its upper bound.",
+  [ViolationType.Lower]: "The value goes below its lower bound.",
+  [ViolationType.Velocity]: "The value changes faster than its velocity limit allows.",
+  [ViolationType.Acceleration]:
+    "The value speeds up or slows down faster than its acceleration limit allows.",
+  [ViolationType.Jerk]: "The acceleration changes faster than its jerk limit allows.",
+  [ViolationType.Torque]: "The joint needs more torque or force than its actuator delivers.",
+  [ViolationType.Rate]: "The value updates more often than its rate limit allows.",
+};
