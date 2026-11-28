@@ -27,6 +27,7 @@ import type {
   TransitionInfo,
   TrackKey,
   Violation,
+  ViolationType,
 } from "./types";
 import { StandardTransitionType, TransitionDirective, TransitionPairing } from "./types";
 import type { SelectionState } from "./types/util/selection-state";
@@ -171,6 +172,17 @@ export enum ViolationVisibility {
 }
 
 /**
+ * How strongly violation bands draw. Medium is the plain band; Low fades it;
+ * High strengthens it, edges it, and moves a track colour too close to the
+ * background away from it in lightness.
+ */
+export enum ViolationSalience {
+  High = "high",
+  Medium = "medium",
+  Low = "low",
+}
+
+/**
  * Controls which controls appear in the right-side strip of each track row.
  * - KeySkip: Skip-back, keypoint add/remove, skip-forward (default).
  * - Properties: Visibility, mute, lock toggles.
@@ -184,6 +196,8 @@ export interface AnimationPreferencesPatch {
   controlStripMode?: ControlStripMode;
   handleVisibility?: HandleVisibility;
   violationVisibility?: ViolationVisibility;
+  violationSalience?: ViolationSalience;
+  hiddenViolationTypes?: ViolationType[];
   newKeyDefaults?: {
     transitions?: Partial<NewKeyTransitionPreferences>;
   };
@@ -234,6 +248,17 @@ export interface AnimationData {
    */
   hostViolations?: Partial<Record<TrackKey, Violation[]>>;
   /**
+   * The kinds of violation the host could not check, each with why: torque on
+   * a robot whose GLB gives no masses, say. The toolbar's Types menu marks
+   * each as not checked, with its reasons. The editor only reads it.
+   */
+  uncheckedViolationTypes?: Partial<Record<ViolationType, string[]>>;
+  /**
+   * Whether the host's violation list is open. The toolbar's violation count
+   * opens and closes it; the host shows the list.
+   */
+  violationListOpen?: boolean;
+  /**
    * Duration of the playback region, in milliseconds.
    */
   duration: number;
@@ -277,6 +302,14 @@ export interface AnimationData {
     handleVisibility: HandleVisibility;
     /** Controls when violation overlays are rendered. */
     violationVisibility: ViolationVisibility;
+    /** How strongly violation bands draw; Medium when unset. */
+    violationSalience?: ViolationSalience;
+    /**
+     * The kinds of violation the timeline leaves out — of its bands, its
+     * violation count and its track markers; none when unset. A kind added
+     * later shows until someone hides it.
+     */
+    hiddenViolationTypes?: ViolationType[];
   };
   animatables: Record<string, AnimatableValue>;
 
@@ -831,6 +864,8 @@ export interface AnimationActions {
    * @param preferences - The preferences to set.
    */
   setPreferences: (preferences: AnimationPreferencesPatch) => void;
+  /** Opens or closes the host's violation list (`violationListOpen`). */
+  setViolationListOpen: (open: boolean) => void;
   /**
    * Update the duration of an animation.
    * @param animationId - The ID of the animation.

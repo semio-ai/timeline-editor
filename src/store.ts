@@ -684,6 +684,7 @@ export const AnimationSlice = (
       setAnimationReadonlyAction(set, get, animationId, readonly),
     setPreferences: (preferences: AnimationPreferencesPatch) =>
       setPreferencesAction(set, preferences),
+    setViolationListOpen: (open: boolean) => set({ violationListOpen: open }),
 
     // Drag actions - ID-based with instance validation
     startDrag: (input: DragStartInput) => {

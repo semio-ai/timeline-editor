@@ -1,0 +1,93 @@
+import { ViolationType, type DerivedSnapshot, type Violation, type ViolationSet } from "../types";
+
+/** Each kind of violation's name, as the toolbar and the violation panel say it. */
+export const VIOLATION_TYPE_LABELS: Record<ViolationType, string> = {
+  [ViolationType.Upper]: "Upper Limit",
+  [ViolationType.Lower]: "Lower Limit",
+  [ViolationType.Velocity]: "Velocity Limit",
+  [ViolationType.Acceleration]: "Acceleration Limit",
+  [ViolationType.Jerk]: "Jerk Limit",
+  [ViolationType.Torque]: "Torque Limit",
+  [ViolationType.Rate]: "Rate Limit",
+};
+
+/**
+ * The kinds a track's values can break, in the order the toolbar's Types menu
+ * lists them: the bounds, then the rates of change in rising order, then the
+ * force, then the enumerated values' rate.
+ */
+export const TRACK_VIOLATION_TYPES: readonly ViolationType[] = [
+  ViolationType.Upper,
+  ViolationType.Lower,
+  ViolationType.Velocity,
+  ViolationType.Acceleration,
+  ViolationType.Jerk,
+  ViolationType.Torque,
+  ViolationType.Rate,
+];
+
+/** The most the toolbar's count shows; anything above reads as `99+`. */
+export const MAX_SHOWN_VIOLATION_COUNT = 99;
+
+/**
+ * The violations the timeline shows, once each: every row's, of no hidden
+ * kind, and, when tracks are selected, only theirs. A violation a row holds
+ * for several of its instances is one violation per instance, as each is its
+ * own id.
+ */
+export function shownViolations(
+  rows: DerivedSnapshot["rows"] | undefined,
+  hiddenTypes: ReadonlySet<ViolationType>,
+  selectedTrackIds?: ReadonlySet<string>,
+): Violation[] {
+  const byId = new Map<string, Violation>();
+  for (const row of Object.values(rows ?? {})) {
+    for (const violation of Object.values(row.computed.violationSet.violations)) {
+      if (hiddenTypes.has(violation.type)) continue;
+      if (selectedTrackIds && !selectedTrackIds.has(violation.trackId)) continue;
+      byId.set(violation.id, violation);
+    }
+  }
+  return [...byId.values()];
+}
+
+/** A count as the toolbar shows it in its three characters: `99+` past 99. */
+export function violationCountLabel(count: number): string {
+  return count > MAX_SHOWN_VIOLATION_COUNT
+    ? `${MAX_SHOWN_VIOLATION_COUNT.toString()}+`
+    : count.toString();
+}
+
+/**
+ * The segments of a row's violation set the timeline draws: each keeps only
+ * the violations of kinds the timeline shows, one left with none is dropped —
+ * so its band, its colour and its popover leave hidden kinds out — and, with
+ * `selectedTrackIds`, only segments with a violation of a selected track stay.
+ */
+export function shownViolationSegments(
+  violationSet: ViolationSet,
+  hiddenTypes: ReadonlySet<ViolationType>,
+  selectedTrackIds?: ReadonlySet<string>,
+): ViolationSet["segments"] {
+  const shown =
+    hiddenTypes.size === 0
+      ? violationSet.segments
+      : violationSet.segments
+          .map((segment) => {
+            const kept = segment.violations.filter((vid) => {
+              const type = violationSet.violations[vid]?.type;
+              return type === undefined || !hiddenTypes.has(type);
+            });
+            return kept.length === segment.violations.length
+              ? segment
+              : { ...segment, violations: kept };
+          })
+          .filter((segment) => segment.violations.length > 0);
+  if (!selectedTrackIds) return shown;
+  return shown.filter((segment) =>
+    segment.violations.some((vid) => {
+      const trackId = violationSet.violations[vid]?.trackId;
+      return trackId !== undefined && selectedTrackIds.has(trackId);
+    }),
+  );
+}
