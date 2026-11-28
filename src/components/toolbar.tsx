@@ -24,7 +24,7 @@ export const Toolbar = memo(function Toolbar({ viewId, hostItems }: ToolbarProps
       <ViewToolbarSection viewId={viewId} />
       <KeyToolbarSection />
       <ViolationsToolbarSection />
-      <ViewportToolbarSection />
+      <ViewportToolbarSection viewId={viewId} />
       {hostItems !== undefined && (
         <div data-testid="toolbar-host-items" className="flex shrink-0 items-center gap-2">
           {hostItems}
