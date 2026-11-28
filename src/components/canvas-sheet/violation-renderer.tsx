@@ -6,7 +6,7 @@ import { useAnimationStore, useColors, useDiagonalMaterial } from "../../hooks";
 import { LayerBand, Violation, ViolationSet } from "../../types";
 import { ViolationPopover } from "../violation-panel";
 import { AnimationContext } from "../../context";
-import { shownViolationSegments } from "../../functions/violation-types";
+import { VIOLATION_BAND_NAME, shownViolationSegments } from "../../functions/violation-types";
 import {
   BAND_FILL_OPACITY,
   BAND_STRIPE_OPACITY,
@@ -135,6 +135,15 @@ const ViolationSegment = memo(function ViolationSegment({
     globalOpacityMV,
   });
 
+  const bandData = useMemo(
+    () => ({
+      violationTypes: [...new Set(segment.violations.map((id) => violations[id]?.type))].filter(
+        Boolean,
+      ),
+    }),
+    [segment.violations, violations],
+  );
+
   // Geometry: width = end - start, centered at (start + end)/2
   const start = segment.stampRange.start;
   const end = segment.stampRange.end;
@@ -148,6 +157,8 @@ const ViolationSegment = memo(function ViolationSegment({
     <>
       <mesh
         ref={meshRef as any}
+        name={VIOLATION_BAND_NAME}
+        userData={bandData}
         position={[x, y, Z.Violations]}
         material={diagonalMaterial as any}
         onClick={(e) => {
