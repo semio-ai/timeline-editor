@@ -133,3 +133,15 @@ export function violationWorldRange(
     end: computeWorldStamp(violation.stampRange.end, timescale, offset),
   };
 }
+
+/** What each kind of violation means, in a sentence, for a host's detail of one. */
+export const VIOLATION_TYPE_SUMMARIES: Record<ViolationType, string> = {
+  [ViolationType.Upper]: "The value goes above its upper bound.",
+  [ViolationType.Lower]: "The value goes below its lower bound.",
+  [ViolationType.Velocity]: "The value changes faster than its velocity limit allows.",
+  [ViolationType.Acceleration]:
+    "The value speeds up or slows down faster than its acceleration limit allows.",
+  [ViolationType.Jerk]: "The acceleration changes faster than its jerk limit allows.",
+  [ViolationType.Torque]: "The joint needs more torque or force than its actuator delivers.",
+  [ViolationType.Rate]: "The value updates more often than its rate limit allows.",
+};
