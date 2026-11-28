@@ -14,6 +14,9 @@ vi.mock("../../components/toolbar/key-toolbar-section", () => ({
 vi.mock("../../components/toolbar/viewport-toolbar-section", () => ({
   ViewportToolbarSection: () => <div data-testid="viewport-section" />,
 }));
+vi.mock("../../components/toolbar/violations-toolbar-section", () => ({
+  ViolationsToolbarSection: () => <div data-testid="violations-section" />,
+}));
 
 afterEach(cleanup);
 

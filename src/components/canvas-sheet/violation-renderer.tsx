@@ -5,6 +5,7 @@ import { MotionValue, useSpring } from "motion/react";
 import { useAnimationStore, useColors, useDiagonalMaterial } from "../../hooks";
 import { LayerBand, Violation, ViolationSet } from "../../types";
 import { ViolationPanel } from "../violation-panel";
+import { shownViolationSegments } from "../../functions/violation-types";
 import { Z } from "../../constants";
 
 // Renders a single violation segment as a mesh
@@ -89,8 +90,7 @@ const ViolationSegment = memo(function ViolationSegment({
           segment.violations
             .filter((id) => violations[id].instanceId === activeAnimationId)
             .filter(
-              (id) =>
-                !selectedTrackIds || selectedTrackIds.has(violations[id].trackId as string),
+              (id) => !selectedTrackIds || selectedTrackIds.has(violations[id].trackId as string),
             )
             .map((id) => violations[id].trackId as string),
         ),
@@ -185,15 +185,14 @@ export const ViolationRenderer = memo(function ViolationRenderer({
     return () => clearTimeout(t);
   }, [globalOpacityMV]);
 
-  const visibleSegments = useMemo(() => {
-    if (!selectedTrackIds) return violationSet.segments;
-    return violationSet.segments.filter((segment) =>
-      segment.violations.some((vid) => {
-        const trackId = violationSet.violations[vid]?.trackId;
-        return trackId !== undefined && selectedTrackIds.has(trackId);
-      }),
-    );
-  }, [violationSet, selectedTrackIds]);
+  const hiddenTypes = useAnimationStore(
+    useShallow((state) => state.preferences.hiddenViolationTypes),
+  );
+
+  const visibleSegments = useMemo(
+    () => shownViolationSegments(violationSet, new Set(hiddenTypes ?? []), selectedTrackIds),
+    [violationSet, selectedTrackIds, hiddenTypes],
+  );
 
   return (
     <>

@@ -2,11 +2,7 @@ import { memo } from "react";
 import { Popover, Select, Size, type SelectOption } from "@semio/ui";
 import { useShallow } from "zustand/shallow";
 import { useAnimationStore } from "../../hooks";
-import {
-  ControlStripMode,
-  HandleVisibility,
-  ViolationVisibility,
-} from "../../store-types";
+import { ControlStripMode, HandleVisibility } from "../../store-types";
 import type { AnimationData, AnimationActions } from "../../store-types";
 import { ToolbarTooltipButton } from "./toolbar-tooltip-button";
 
@@ -33,19 +29,6 @@ const CONTROL_STRIP_DESCRIPTIONS: Record<ControlStripMode, string> = {
   [ControlStripMode.Properties]: "Track rows show visibility, mute, and lock toggles.",
 };
 
-const VIOLATION_VISIBILITY_OPTIONS: SelectOption[] = [
-  { value: ViolationVisibility.Visible, label: "Show all" },
-  { value: ViolationVisibility.Selection, label: "Selected tracks only" },
-  { value: ViolationVisibility.Hidden, label: "Hide all" },
-];
-
-const VIOLATION_VISIBILITY_DESCRIPTIONS: Record<ViolationVisibility, string> = {
-  [ViolationVisibility.Visible]: "Violations are shown on every track.",
-  [ViolationVisibility.Selection]:
-    "Violations are shown only on tracks with selected keypoints.",
-  [ViolationVisibility.Hidden]: "Violations are hidden from view.",
-};
-
 /**
  * Settings popover for animation editor preferences.
  * Placed in the toolbar next to the fit-to-content button.
@@ -59,12 +42,6 @@ export const SettingsPopover = memo(function SettingsPopover() {
   );
   const controlStripMode = useAnimationStore(
     useShallow((state: AnimationData) => state.preferences.controlStripMode),
-  );
-  const violationVisibility = useAnimationStore(
-    useShallow(
-      (state: AnimationData) =>
-        state.preferences.violationVisibility ?? ViolationVisibility.Visible,
-    ),
   );
   const setPreferences = useAnimationStore(
     useShallow((state: AnimationActions) => state.setPreferences),
@@ -89,7 +66,9 @@ export const SettingsPopover = memo(function SettingsPopover() {
 
         {/* Handle Visibility */}
         <div className="flex flex-col gap-1">
-          <span className="text-xs font-medium text-neutral-800 dark:text-neutral-200">Handle Visibility</span>
+          <span className="text-xs font-medium text-neutral-800 dark:text-neutral-200">
+            Handle Visibility
+          </span>
           <Select
             size={Size.Sm}
             value={handleVisibility}
@@ -101,23 +80,11 @@ export const SettingsPopover = memo(function SettingsPopover() {
           </p>
         </div>
 
-        {/* Violation Visibility */}
-        <div className="flex flex-col gap-1">
-          <span className="text-xs font-medium text-neutral-800 dark:text-neutral-200">Violation Visibility</span>
-          <Select
-            size={Size.Sm}
-            value={violationVisibility}
-            options={VIOLATION_VISIBILITY_OPTIONS}
-            onChange={(v) => setPreferences({ violationVisibility: v as ViolationVisibility })}
-          />
-          <p className="text-xs text-neutral-500 dark:text-neutral-400">
-            {VIOLATION_VISIBILITY_DESCRIPTIONS[violationVisibility]}
-          </p>
-        </div>
-
         {/* Control Strip Mode */}
         <div className="flex flex-col gap-1">
-          <span className="text-xs font-medium text-neutral-800 dark:text-neutral-200">Track Controls</span>
+          <span className="text-xs font-medium text-neutral-800 dark:text-neutral-200">
+            Track Controls
+          </span>
           <Select
             size={Size.Sm}
             value={controlStripMode}

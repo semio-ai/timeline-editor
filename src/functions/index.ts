@@ -16,6 +16,7 @@ export * from "./compute-tree-options-from-sources";
 export * from "./compute-vertical-bounds";
 export * from "./compute-violation-set";
 export * from "./stable-violation-ids";
+export * from "./violation-types";
 export * from "./compute-visible-source-tracks";
 export * from "./create-linear-scale";
 export * from "./raw-value-math";
