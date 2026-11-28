@@ -147,6 +147,29 @@ describe("the inspector's violation entries", () => {
     expect(violationEntries(s)[0].context).toBe("UR3");
   });
 
+  it("breaks a tie in start by track name", () => {
+    const entries = violationEntries(
+      state({
+        [KEY_TILT]: derived([violation("t", "tilt", ViolationType.Upper, 100, 200)]),
+        [KEY_PAN]: derived([violation("p", "pan", ViolationType.Upper, 100, 200)]),
+      }),
+    );
+    expect(entries.map((entry) => entry.name)).toEqual(["Pan", "Tilt"]);
+  });
+
+  it("takes a track's row from the track list only, past a smaller row the list no longer has", () => {
+    const s = state({ [KEY_PAN]: derived([violation("p", "pan", ViolationType.Upper, 0, 10)]) });
+    // A row the snapshot still holds, as small as the track's own and met first,
+    // though the track list has dropped it.
+    s.derivedSnapshot!.rows = {
+      stale: { id: "stale", trackKeys: [KEY_PAN], computed: {} },
+      ...s.derivedSnapshot!.rows,
+    } as never;
+    const [entry] = violationEntries(s);
+    expect(entry.rowId).toBe("pan-row");
+    expect(entry.path.map((step) => step.name)).toEqual(["Robot", "Arm", "Pan"]);
+  });
+
   it("gives a track no row holds a path of its own and no row to select", () => {
     const s = state({});
     s.derivedSnapshot!.tracks["ns/i/hidden" as TrackKey] = derived([
@@ -211,6 +234,62 @@ describe("a violation's measure", () => {
       bounds,
     );
     expect(velocity).toMatchObject({ peak: -3, limit: 2 });
+  });
+
+  it("reads an upper bound's peak by value and a lower one's too, whatever their signs", () => {
+    const negative = {
+      id: "n",
+      name: "N",
+      type: "number",
+      constraints: { min: -2, max: -1 },
+    } as never;
+    // Rising from -1 to -0.5: past a negative upper bound, by 0.5.
+    const rising = derived([], (stamp) => -1 + stamp / 200);
+    const upper = measureViolation(
+      violation("u", "pan", ViolationType.Upper, 0, 100),
+      rising,
+      negative,
+    );
+    expect(upper.peak).toBeCloseTo(-0.5);
+    expect(violationOvershoot(ViolationType.Upper, upper)).toEqual({
+      amount: expect.closeTo(0.5) as number,
+      percent: expect.closeTo(50) as number,
+    });
+    // Falling from 3 to 1.5 under a positive lower bound of 2.
+    const positive = {
+      id: "p",
+      name: "P",
+      type: "number",
+      constraints: { min: 2, max: 4 },
+    } as never;
+    const falling = derived([], (stamp) => 3 - (stamp / 100) * 1.5);
+    const lower = measureViolation(
+      violation("l", "pan", ViolationType.Lower, 0, 100),
+      falling,
+      positive,
+    );
+    expect(lower.peak).toBeCloseTo(1.5);
+  });
+
+  it("reads a velocity on the timeline's clock, by the instance's timescale", () => {
+    const twice = {
+      ...derived(
+        [],
+        () => 0,
+        () => 0.75,
+      ),
+      metadata: { animatableId: "a", duration: 1000, timescale: 2, offset: 0 },
+    };
+    const measure = measureViolation(
+      violation("v", "pan", ViolationType.Velocity, 0, 100),
+      twice,
+      bounds,
+    );
+    // 0.75 a second of the animation, played at twice the speed: 1.5 a second.
+    expect(measure.peak).toBeCloseTo(1.5);
+    expect(
+      violationSeries(violation("v", "pan", ViolationType.Velocity, 0, 100), twice)?.(50),
+    ).toBe(1.5);
   });
 
   it("has no series and no limit for a kind the curve cannot give", () => {

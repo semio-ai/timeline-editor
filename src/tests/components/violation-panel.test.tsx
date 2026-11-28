@@ -5,7 +5,11 @@ import { TimeDisplay } from "@semio/ui";
 import { AnimationContext } from "../../context";
 import { ColorContextProvider, NameContextProvider } from "../../hooks";
 import { createTestAnimationStore } from "../../test-fixtures/animation-store-factory";
-import { ViolationPanel, VIOLATION_PANEL_VISIBLE_ROWS } from "../../components/violation-panel";
+import {
+  ViolationPanel,
+  ViolationPopover,
+  VIOLATION_PANEL_VISIBLE_ROWS,
+} from "../../components/violation-panel";
 import { ViolationType, type Violation, type ViolationSegment } from "../../types";
 import type { AnimationStore } from "../../store";
 
@@ -201,6 +205,56 @@ describe("the violation popover's rows", () => {
     const list = screen.getByLabelText("Violations here");
     const scroller = list.closest<HTMLElement>("[style*='max-height']");
     expect(scroller?.style.maxHeight).toBe(`${(VIOLATION_PANEL_VISIBLE_ROWS * 36).toString()}px`);
+  });
+});
+
+describe("the popover as a band's tooltip draws it", () => {
+  const segmentOf = (violations: Violation[]): ViolationSegment => ({
+    id: "segment",
+    stampRange: { start: 0, end: 2000 },
+    violations: violations.map((v) => v.id),
+  });
+
+  it("renders outside the editor's providers, as an app-wide tooltip host draws it", () => {
+    // Studio's tooltip host sits above every pane's store: nothing here provides one.
+    const store = storeWithTracks();
+    render(
+      <ViolationPopover
+        store={store}
+        segment={segmentOf(TWO_TRACKS)}
+        violations={Object.fromEntries(TWO_TRACKS.map((v) => [v.id, v]))}
+      />,
+    );
+    expect(rowNamed("Shoulder")?.textContent).toContain("Velocity Limit");
+    fireEvent.click(
+      within(rowNamed("Elbow")!).getByRole("button", { name: "Show details in the inspector" }),
+    );
+    expect(store.getState().inspectedViolationId).toBe("v-elbow");
+  });
+
+  it("is needed: the bare panel cannot render there", () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    expect(() =>
+      render(
+        <ViolationPanel
+          segment={segmentOf(TWO_TRACKS)}
+          violations={Object.fromEntries(TWO_TRACKS.map((v) => [v.id, v]))}
+        />,
+      ),
+    ).toThrow(/Missing AnimationProvider/);
+  });
+
+  it("lists a track's violation once per instance, each with its own id", () => {
+    const store = storeWithTracks();
+    const first = violation("i1-v", "t1", ViolationType.Velocity, 0, 500);
+    const second = {
+      ...violation("i2-v", "t1", ViolationType.Velocity, 100, 600),
+      instanceId: "i2",
+    };
+    renderPanel(store, [first, second]);
+    expect(rows()).toHaveLength(2);
+    fireEvent.click(rows()[1]);
+    expect(store.getState().inspectedViolationId).toBe("i2-v");
   });
 });
 

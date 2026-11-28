@@ -16,7 +16,17 @@ import {
 import { uniq } from "lodash";
 import { useShallow } from "zustand/shallow";
 import { Violation, ViolationSegment } from "../types";
-import { ColorContext, useAnimationStore, useColors, useNameLookup, useNames } from "../hooks";
+import { AnimationContext } from "../context";
+import type { AnimationStore } from "../store";
+import {
+  ColorContext,
+  ColorContextProvider,
+  NameContextProvider,
+  useAnimationStore,
+  useColors,
+  useNameLookup,
+  useNames,
+} from "../hooks";
 import { getIconCode, getSemanticLabelForIconCode } from "../functions";
 import {
   VIOLATION_TYPE_LABELS,
@@ -57,6 +67,29 @@ const resolveRowVisual: ResolveRowVisual<ViolationRow> = (state, row) => ({
 });
 
 /**
+ * The violation popover as a band's tooltip draws it. Don't render
+ * {@link ViolationPanel} as tooltip content directly: the host drawing a
+ * tooltip can sit outside the editor's providers — Studio keeps one host for
+ * its whole app, above every pane's store — and the panel reads the store, so
+ * it would throw there. The band hands over the store it reads, and this
+ * provides it, with the names and colours derived from it, around the panel.
+ */
+export function ViolationPopover({
+  store,
+  ...panel
+}: ViolationPanelProps & { store: AnimationStore }) {
+  return (
+    <AnimationContext.Provider value={store}>
+      <ColorContextProvider>
+        <NameContextProvider>
+          <ViolationPanel {...panel} />
+        </NameContextProvider>
+      </ColorContextProvider>
+    </AnimationContext.Provider>
+  );
+}
+
+/**
  * The popover a violation band opens on the timeline: a header naming the
  * tracks and counting their violations, then one listing row per violation —
  * the track's type glyph in its colour, its name, its frames on the
@@ -66,8 +99,11 @@ const resolveRowVisual: ResolveRowVisual<ViolationRow> = (state, row) => ({
  * it too. Five rows show before the list scrolls.
  *
  * A track breaking one kind of limit several times inside the segment is one
- * row, its first interval. With a single track the header names it, so each
- * row names the kind alone.
+ * row per instance, its first interval. With a single track the header names
+ * it, so each row names the kind alone.
+ *
+ * It reads the editor's store, so it renders inside the store's provider: a
+ * band's tooltip draws {@link ViolationPopover}, which provides it.
  */
 export function ViolationPanel({ segment, violations, selectedTrackIds }: ViolationPanelProps) {
   const displayedViolationIds = useMemo(() => {
@@ -87,8 +123,14 @@ export function ViolationPanel({ segment, violations, selectedTrackIds }: Violat
       displayedViolationIds.reduce<Violation[]>((list, vid) => {
         const violation = violations[vid];
         if (!violation) return list;
+        // One row per track, kind and instance: each instance's violation is
+        // its own, with its own interval and its own id to inspect.
         const existing = list.find(
-          (item) => item.type === violation.type && item.trackId === violation.trackId,
+          (item) =>
+            item.type === violation.type &&
+            item.trackId === violation.trackId &&
+            item.instanceId === violation.instanceId &&
+            item.namespace === violation.namespace,
         );
         if (!existing) list.push(violation);
         return list;

@@ -1,10 +1,11 @@
-import { memo, useState, useEffect, useMemo } from "react";
+import { memo, useContext, useState, useEffect, useMemo } from "react";
 import { useShallow } from "zustand/shallow";
 import { Theme, useTooltipAnchor } from "@semio/ui";
 import { MotionValue, useSpring } from "motion/react";
 import { useAnimationStore, useColors, useDiagonalMaterial } from "../../hooks";
 import { LayerBand, Violation, ViolationSet } from "../../types";
-import { ViolationPanel } from "../violation-panel";
+import { ViolationPopover } from "../violation-panel";
+import { AnimationContext } from "../../context";
 import { shownViolationSegments } from "../../functions/violation-types";
 import {
   BAND_FILL_OPACITY,
@@ -56,17 +57,22 @@ const ViolationSegment = memo(function ViolationSegment({
   // Unique per source row + segment, so the same violation in different rows gets separate anchors
   const tooltipId = `violation-${sourceRowId}-${segment.id}`;
 
+  // The tooltip host can draw the popover outside the store's provider, so
+  // the popover is handed the store this band reads (`ViolationPopover`).
+  const store = useContext(AnimationContext);
   // Memoize panel JSX so unrelated re-renders (hover toggles) don't churn
   // useTooltipAnchor's content-update effect.
   const tooltipContent = useMemo(
-    () => (
-      <ViolationPanel
-        segment={segment}
-        violations={violations}
-        selectedTrackIds={selectedTrackIds}
-      />
-    ),
-    [segment, violations, selectedTrackIds],
+    () =>
+      store ? (
+        <ViolationPopover
+          store={store}
+          segment={segment}
+          violations={violations}
+          selectedTrackIds={selectedTrackIds}
+        />
+      ) : null,
+    [store, segment, violations, selectedTrackIds],
   );
 
   // 3D overlay setup — click to reveal violation details.

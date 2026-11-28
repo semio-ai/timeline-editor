@@ -52,9 +52,12 @@ export type ViolationEntryState = Pick<
 
 /**
  * Every violation the editor holds on its stored tracks, for a host's
- * inspector: the canonical violations of each track (a drag's preview is not
- * listed), leaving out the kinds in `hiddenTypes`, in timeline order — by
- * start, then by track name.
+ * inspector: the canonical violations of each track, leaving out the kinds in
+ * `hiddenTypes`, in timeline order — by start, then by track name.
+ *
+ * On a track the editor checks, a drag's preview is not listed. On a track the
+ * host checks, the canonical violations are the host's latest
+ * (`hostViolations`), which during a drag are the preview's.
  */
 export function violationEntries(
   state: ViolationEntryState,
@@ -100,7 +103,8 @@ export function violationEntries(
       const track = state.tracks[violation.trackId];
       const animatableId = derived.metadata?.animatableId ?? track?.animatableId;
       const animatable = animatableId ? state.animatables[animatableId] : undefined;
-      const name = track?.name || animatable?.name || violation.trackId;
+      // The track list's own fallbacks, so a track reads the same in both.
+      const name = track?.name || animatable?.name || track?.animatableId || violation.trackId;
       const rowId = rowOf.get(key)?.rowId ?? null;
       entries.push({
         violation,
@@ -137,6 +141,11 @@ const MEASURE_SAMPLES = 48;
  * stamps, for a kind the editor checks from its curve: the value for a bound,
  * the rate of change for a velocity. `undefined` for a kind the curve cannot
  * give — a host's acceleration, jerk or torque, and an enumerated track's rate.
+ *
+ * A velocity is the rate on the timeline's clock, as the editor checks it: the
+ * curve's rate in its own time, times the instance's timescale. Read in the
+ * curve's own time alone, an instance played at twice the speed would chart
+ * under a limit it breaks.
  */
 export function violationSeries(
   violation: Violation,
@@ -149,8 +158,13 @@ export function violationSeries(
     case ViolationType.Upper:
     case ViolationType.Lower:
       return (stamp) => numeric(derived.canonical.curve(stamp));
-    case ViolationType.Velocity:
-      return (stamp) => numeric(derived.canonical.derivative(stamp));
+    case ViolationType.Velocity: {
+      const timescale = Math.abs(derived.metadata?.timescale ?? 1);
+      return (stamp) => {
+        const rate = numeric(derived.canonical.derivative(stamp));
+        return rate === undefined ? undefined : rate * timescale;
+      };
+    }
     default:
       return undefined;
   }
@@ -180,8 +194,14 @@ export function measureViolation(
           : undefined;
   const series = violationSeries(violation, derived);
   if (!series) return { limit };
+  // A bound's peak is its furthest value past it, whatever the bound's sign;
+  // a rate's limit is a magnitude, so its peak is its largest size.
   const worse = (a: number, b: number) =>
-    violation.type === ViolationType.Lower ? b < a : Math.abs(b) > Math.abs(a);
+    violation.type === ViolationType.Upper
+      ? b > a
+      : violation.type === ViolationType.Lower
+        ? b < a
+        : Math.abs(b) > Math.abs(a);
   const { start, end } = violation.stampRange;
   let peak: number | undefined;
   let peakStamp: number | undefined;
