@@ -1,5 +1,12 @@
 import { stampToVisualTime, type TimeDisplay } from "@semio/ui";
-import { ViolationType, type DerivedSnapshot, type Violation, type ViolationSet } from "../types";
+import {
+  ViolationType,
+  type DerivedSnapshot,
+  type Namespace,
+  type Violation,
+  type ViolationSet,
+} from "../types";
+import { computeWorldStamp } from "./compute-instance-time";
 
 /** Each kind of violation's name, as the toolbar and the violation panel say it. */
 export const VIOLATION_TYPE_LABELS: Record<ViolationType, string> = {
@@ -105,4 +112,24 @@ export function violationTimeRange(
 ): string {
   const at = (stamp: number) => stampToVisualTime(stamp, 0, framerate, timeDisplay);
   return `${at(stampRange.start)}–${at(stampRange.end)}`;
+}
+
+/**
+ * A violation's interval on the timeline's own clock, where the ruler and the
+ * playhead read. A violation's stamps are its animation's, so its instance's
+ * offset and timescale place it (`computeWorldStamp`); an instance no
+ * namespace holds leaves the stamps as they are.
+ */
+export function violationWorldRange(
+  violation: Violation,
+  namespaces: Record<string, Namespace>,
+): { start: number; end: number } {
+  const settings =
+    namespaces[violation.namespace]?.animationInstances[violation.instanceId]?.settings;
+  if (!settings) return violation.stampRange;
+  const { timescale, offset } = settings;
+  return {
+    start: computeWorldStamp(violation.stampRange.start, timescale, offset),
+    end: computeWorldStamp(violation.stampRange.end, timescale, offset),
+  };
 }

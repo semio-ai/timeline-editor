@@ -122,6 +122,21 @@ describe("the violation popover's rows", () => {
     expect(elbow?.innerHTML).toContain(ELBOW_COLOR);
   });
 
+  it("places the frames on the timeline's clock, by the instance's offset and timescale", () => {
+    const store = storeWithTracks();
+    store.setState({
+      namespaces: {
+        ns: {
+          id: "ns",
+          animationInstances: { i: { id: "i", settings: { offset: 1000, timescale: 2 } } },
+        },
+      } as never,
+    });
+    renderPanel(store, TWO_TRACKS);
+    // 0–500 ms of the animation, played at twice the speed from 1 s: 1000–1250 ms.
+    expect(rowNamed("Shoulder")?.textContent).toContain("30f–38f");
+  });
+
   it("labels the frames as the timeline labels time", () => {
     const store = storeWithTracks();
     store.setState({ timeDisplay: TimeDisplay.Seconds });

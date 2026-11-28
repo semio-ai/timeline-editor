@@ -18,7 +18,11 @@ import { useShallow } from "zustand/shallow";
 import { Violation, ViolationSegment } from "../types";
 import { ColorContext, useAnimationStore, useColors, useNameLookup, useNames } from "../hooks";
 import { getIconCode, getSemanticLabelForIconCode } from "../functions";
-import { VIOLATION_TYPE_LABELS, violationTimeRange } from "../functions/violation-types";
+import {
+  VIOLATION_TYPE_LABELS,
+  violationTimeRange,
+  violationWorldRange,
+} from "../functions/violation-types";
 import { DataIcon } from "./data-icon";
 
 /** How many rows the popover shows before it scrolls. */
@@ -55,8 +59,9 @@ const resolveRowVisual: ResolveRowVisual<ViolationRow> = (state, row) => ({
 /**
  * The popover a violation band opens on the timeline: a header naming the
  * tracks and counting their violations, then one listing row per violation —
- * the track's type glyph in its colour, its name, its frames, and Show
- * Details, which opens it in the host's inspector (`inspectViolation`). The
+ * the track's type glyph in its colour, its name, its frames on the
+ * timeline's clock (`violationWorldRange`), and Show Details, which opens it
+ * in the host's inspector (`inspectViolation`). The
  * violation the inspector shows is the selected row, and selecting a row opens
  * it too. Five rows show before the list scrolls.
  *
@@ -119,11 +124,12 @@ export function ViolationPanel({ segment, violations, selectedTrackIds }: Violat
 function ViolationRows({ violations, onlyTrack }: { violations: Violation[]; onlyTrack: boolean }) {
   const colors = useContext(ColorContext);
   const names = useNameLookup();
-  const { tracks, animatables, framerate, timeDisplay, inspectedId, inspectViolation } =
+  const { tracks, animatables, namespaces, framerate, timeDisplay, inspectedId, inspectViolation } =
     useAnimationStore(
       useShallow((state) => ({
         tracks: state.tracks,
         animatables: state.animatables,
+        namespaces: state.namespaces,
         framerate: state.framerate,
         timeDisplay: state.timeDisplay,
         inspectedId: state.inspectedViolationId,
@@ -141,10 +147,14 @@ function ViolationRows({ violations, onlyTrack }: { violations: Violation[]; onl
           kind: VIOLATION_TYPE_LABELS[violation.type] ?? violation.type,
           color: colors[violation.trackId] || colors.default,
           iconCode: animatable ? getIconCode(animatable.type, animatable.pub?.units) : "none",
-          frames: violationTimeRange(violation.stampRange, framerate, timeDisplay),
+          frames: violationTimeRange(
+            violationWorldRange(violation, namespaces),
+            framerate,
+            timeDisplay,
+          ),
         };
       }),
-    [violations, animatables, tracks, names, colors, framerate, timeDisplay],
+    [violations, animatables, tracks, namespaces, names, colors, framerate, timeDisplay],
   );
 
   const columns = useMemo<ListColumn<ViolationRow>[]>(
