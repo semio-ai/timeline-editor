@@ -1,13 +1,5 @@
 import { memo, useCallback, useMemo, type ReactNode } from "react";
-import {
-  Button,
-  ContextMenu,
-  StaticIcon,
-  Size,
-  Dropdown,
-  TextField,
-  Tooltip,
-} from "@semio/ui";
+import { Button, ContextMenu, StaticIcon, Size, Dropdown, TextField, Tooltip } from "@semio/ui";
 import { uniq } from "lodash";
 import { clsx } from "clsx";
 import { useShallow } from "zustand/react/shallow";
@@ -41,6 +33,7 @@ import {
   useRowNotice,
   type TrackPropertiesStripProps,
 } from "./controls";
+import { ViolationMarker } from "./controls/violation-marker";
 import { TreeIconColumn } from "./controls/tree-connector";
 
 export interface TrackControlProps {
@@ -76,11 +69,7 @@ function InnerTrackControl({
 
   // Row-level store reads that the control itself (vs the menu) needs for
   // rendering, selection background, and active-instance focus.
-  const {
-    storeControlStripMode,
-    animatables,
-    emphasisRowId,
-  } = useAnimationStore(
+  const { storeControlStripMode, animatables, emphasisRowId } = useAnimationStore(
     useShallow((state: AnimationData) => ({
       storeControlStripMode: state.preferences.controlStripMode,
       animatables: state.animatables,
@@ -227,11 +216,7 @@ function InnerTrackControl({
   );
 
   return (
-    <ContextMenu
-      content={menuContent}
-      disabled={menuOpen}
-      onOpenChange={setMenuOpen}
-    >
+    <ContextMenu content={menuContent} disabled={menuOpen} onOpenChange={setMenuOpen}>
       <div
         className="relative w-full"
         onMouseEnter={() => setEmphasis(sourceRow.id)}
@@ -302,7 +287,14 @@ function InnerTrackControl({
             />
           }
           label={
-            <LabelWithNotice notice={shownNotice}>
+            <LabelWithNotice
+              notice={
+                <>
+                  {shownNotice}
+                  <ViolationMarker sourceRowId={sourceRow.id} trackIds={trackIds} color={color} />
+                </>
+              }
+            >
               <TextField
                 size={Size.Sm}
                 color={color}
