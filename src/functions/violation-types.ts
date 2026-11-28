@@ -34,6 +34,13 @@ export const TRACK_VIOLATION_TYPES: readonly ViolationType[] = [
   ViolationType.Rate,
 ];
 
+/**
+ * The name of every violation band's mesh in the timeline's scene, with the
+ * kinds of violation it draws as its `userData.violationTypes`: how a test of
+ * the rendered timeline finds the bands it draws.
+ */
+export const VIOLATION_BAND_NAME = "violation-band";
+
 /** The most the toolbar's count shows; anything above reads as `99+`. */
 export const MAX_SHOWN_VIOLATION_COUNT = 99;
 
