@@ -19,9 +19,11 @@ afterEach(() => {
   vi.clearAllMocks();
 });
 
-const drawWith = (metaCurves: Record<string, MetaCurve> | undefined) =>
+const drawWith = (metaCurves: Record<string, MetaCurve | MetaCurve[]> | undefined) =>
   render(
-    <AnimationContext.Provider value={createStore(() => ({ metaCurves })) as unknown as AnimationStore}>
+    <AnimationContext.Provider
+      value={createStore(() => ({ metaCurves })) as unknown as AnimationStore}
+    >
       <MetaCurveLine
         trackId="t"
         xTransform={(stamp) => stamp / 1000}
@@ -47,6 +49,27 @@ it("draws nothing for a track the host has no curve for", () => {
 it("draws nothing for a curve of fewer than two points", () => {
   drawWith({ t: curve([0], [0]) });
   expect(Line).not.toHaveBeenCalled();
+});
+
+it("draws each of several curves on a track, a dashed one dashed, skipping one too short", () => {
+  drawWith({
+    t: [
+      curve([0, 1000], [0, 1]),
+      { ...curve([0, 500, 1000], [1, 0, -1]), dashed: true },
+      curve([0], [0]),
+    ],
+  });
+  const drawn = vi
+    .mocked(Line)
+    .mock.calls.map(
+      ([props]) => props as { points: unknown[]; dashed?: boolean; dashSize?: number },
+    );
+  expect(drawn.map(({ points, dashed }) => [points.length, dashed])).toEqual([
+    [2, false],
+    [3, true],
+  ]);
+  expect(drawn[1].dashSize).toBeGreaterThan(0);
+  expect(drawn[0].dashSize).toBeUndefined();
 });
 
 it("draws the host's curve through the row's time transform and value axis", () => {

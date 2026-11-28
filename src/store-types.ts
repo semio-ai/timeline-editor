@@ -234,11 +234,12 @@ export interface AnimationData {
   tracks: Record<string, SimpleTrack>;
   /**
    * Values the host derived from tracks, by track id, each drawn over its
-   * track's row in spline mode. The host writes it with `setState` and keeps
+   * track's row in spline mode: one curve, or several, each told apart by its
+   * style (`MetaCurve.dashed`). The host writes it with `setState` and keeps
    * it in step with `tracks`; the editor only reads it, and a track with no
    * entry draws none.
    */
-  metaCurves?: Record<string, MetaCurve>;
+  metaCurves?: Record<string, MetaCurve | readonly MetaCurve[]>;
   /**
    * Violations a host computed, by track key (`namespace/instance/track`,
    * `buildTrackKey`). A key present here, even with no violation, is a track

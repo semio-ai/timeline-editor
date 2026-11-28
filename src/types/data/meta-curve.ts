@@ -7,4 +7,6 @@
 export interface MetaCurve {
   readonly timesMs: Float64Array;
   readonly values: Float64Array;
+  /** Drawn dashed, to tell it from another curve the host draws over the same track. */
+  readonly dashed?: boolean;
 }
