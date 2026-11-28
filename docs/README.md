@@ -202,7 +202,7 @@ occurs, and the limit it broke.
 
 `hostEntityViolations` holds violations of an entity as a whole, by namespace
 id, where no track applies: a robot's joint that no track moves breaking its
-torque limit while another instance moves the robot. Such a violation names no
+torque limit while the robot's other joints move. Such a violation names no
 track or instance, names what broke in `subject`, and its stamps are the
 timeline's own rather than an instance's. A namespace present there is an
 entity the host checks as a whole, and it always has its entity's row, even as

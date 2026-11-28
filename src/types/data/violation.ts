@@ -4,9 +4,10 @@
  * Most violations are a track's: they name its track and instance, and their
  * stamps are the instance's own. A host can also report a violation of an
  * entity as a whole (`AnimationData.hostEntityViolations`) where no track
- * applies — a robot's joint held still beyond its torque limit while another
- * instance moves the robot. Such a violation names no track or instance,
- * names what broke in `subject`, and its stamps are the timeline's own.
+ * applies — a robot's joint that no track moves, held beyond its torque limit
+ * while the robot's other joints move. Such a violation names no track or
+ * instance, names what broke in `subject`, and its stamps are the timeline's
+ * own.
  */
 export interface Violation {
   /** Unique violation id. */
