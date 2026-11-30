@@ -74,6 +74,8 @@ export interface AnimatableLeafControlProps extends AnimatableControlBaseProps {
    * Callback for direct/track-missing value edits.
    */
   onValueChange?: (value: RawValue | ((current: RawValue) => RawValue)) => void;
+  /** Allow an armed direct boolean control to be switched off during playback. */
+  allowDisarmDuringPlayback?: boolean;
   /**
    * Callback for adding a track when in track-missing mode.
    */
@@ -118,6 +120,7 @@ function AnimatableLeafControl({
   mode,
   valueLookupKey,
   onValueChange,
+  allowDisarmDuringPlayback = false,
   onAddTrack,
   label,
   onRename,
@@ -181,12 +184,13 @@ function AnimatableLeafControl({
   const resolvedColor = disabled || running ? DEFAULT_COLOR : color;
   const iconCode = animatable ? getIconCode(animatable.type, animatable.pub?.units) : "none";
 
+  const canDisarm = !disabled && running && allowDisarmDuringPlayback;
   const handleValueChange = useCallback(
     (value: RawValue | ((current: RawValue) => RawValue)) => {
-      if (disabled || running) return;
+      if (disabled || (running && !(canDisarm && value === false))) return;
       onValueChange?.(value);
     },
-    [disabled, onValueChange, running],
+    [canDisarm, disabled, onValueChange, running],
   );
 
   const displayLabel = useMemo(() => {
@@ -297,6 +301,7 @@ function AnimatableLeafControl({
               valueLookupKey={valueLookupKey}
               color={resolvedColor}
               disabled={editorDisabled}
+              canDisarm={canDisarm}
               onChange={handleValueChange}
             />
           }
@@ -662,6 +667,7 @@ interface DirectAnimatableEditorProps {
   valueLookupKey?: string;
   color: string;
   disabled: boolean;
+  canDisarm: boolean;
   onChange: (value: RawValue | ((current: RawValue) => RawValue)) => void;
 }
 
@@ -670,6 +676,7 @@ const DirectAnimatableEditor = memo(function DirectAnimatableEditor({
   valueLookupKey,
   color,
   disabled,
+  canDisarm,
   onChange,
 }: DirectAnimatableEditorProps) {
   const value = useKeyValue(valueLookupKey, animatable.default);
@@ -696,7 +703,7 @@ const DirectAnimatableEditor = memo(function DirectAnimatableEditor({
     return (
       <ToggleSquare
         value={value}
-        disabled={disabled}
+        disabled={disabled && !(canDisarm && value)}
         size={Size.Sm}
         onChange={(v) => onChange(v)}
       />
