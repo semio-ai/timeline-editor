@@ -38,7 +38,6 @@ import { usePlayer } from "../../hooks/use-player";
 import { inSpans, noteAt, useHostCurve } from "../../host-curves";
 import { buildKeyMenuItems } from "./context-menus";
 import { fadeColor } from "./host-curve";
-import { FollowerInstance } from "./follower-instances";
 
 const BG_MULTIPLIER = 1.2;
 type PointerGestureEvent = ThreeEvent<MouseEvent>;
@@ -123,7 +122,6 @@ export const DataPoint = memo(function DataPoint({
           selectable: marker.selectable,
           layerBand: marker.layerBand ?? LayerBand.Background,
           muted: marker.muted ?? false,
-          mapped: marker.mapped ?? false,
           type: valueType,
           value: marker.value as RawValue,
         };
@@ -360,14 +358,6 @@ export const DataPoint = memo(function DataPoint({
     lockedLineColor,
   ]);
 
-  // A marker whose every key is computed from another level (`mapped`) is a
-  // follower, drawn as a circle where a row's own keys are hexagons. One
-  // leader key among them makes it the hexagon, since the marker then holds
-  // a value of the row's own.
-  const allMapped =
-    combinedForegroundPoints.length > 0 && combinedForegroundPoints.every((p) => p.mapped);
-  // Both pools' instances are the same object; only their context differs.
-  const KeyInstance = allMapped ? (FollowerInstance as typeof Instance) : Instance;
   const baseBackdropColor = useMemo(() => {
     return computeOklabMix(baseColor, theme === Theme.Dark ? "#202020" : "#EFEFEF", 0.7);
   }, [baseColor, theme]);
@@ -692,7 +682,7 @@ export const DataPoint = memo(function DataPoint({
     >
       {shouldShowHexagon && (
         <>
-          <KeyInstance
+          <Instance
             ref={instanceRefFg}
             position={[renderStamp, resolvedYPosition, fillDepth]}
             rotation={[Math.PI / 2, 0, 0]}
@@ -702,7 +692,7 @@ export const DataPoint = memo(function DataPoint({
             color={fillColor.get()}
           />
           {/* Render a darker hexagon in the background */}
-          <KeyInstance
+          <Instance
             ref={instanceRefBg}
             position={[renderStamp, resolvedYPosition, backplateDepth]}
             rotation={[Math.PI / 2, 0, 0]}

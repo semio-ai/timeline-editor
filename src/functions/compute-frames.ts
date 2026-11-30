@@ -93,7 +93,6 @@ export function computeFrames(
           id: previewPoint.id,
           type: typeof value as "number" | "string" | "boolean",
           value,
-          mapped: previewPoint.mapped,
           trackId: emittedTrackId,
         });
         return;
@@ -107,7 +106,6 @@ export function computeFrames(
             ...sourceRowData,
             id: previewPoint.id,
             value,
-            mapped: previewPoint.mapped,
             type: typeof value as "number" | "string" | "boolean",
             trackId: emittedTrackId,
           },

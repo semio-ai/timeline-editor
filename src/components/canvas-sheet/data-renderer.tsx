@@ -45,11 +45,10 @@ import { DEFAULT_COLOR, RENDER_MORPH_SPRING, Z } from "../../constants";
 import { AnimationContext } from "../../context";
 import { useHostCurve } from "../../host-curves";
 import { DataPoint } from "./data-point";
-import { FOLLOWER_RADIUS, FollowerInstances } from "./follower-instances";
 import { FrustumBackground } from "./frustum-background";
 import { ViolationRenderer } from "./violation-renderer";
 import { TransitionSegment } from "./transition-segment";
-import { FadedSpans, TraceLine } from "./host-curve";
+import { FadedSpans, FollowerKeys, TraceLine } from "./host-curve";
 import { BezierHandles } from "./bezier-handles";
 import { buildTrackMenuItems } from "./context-menus";
 
@@ -138,33 +137,23 @@ const DataPointsRenderer = memo(function DataPointsRenderer({
       <cylinderGeometry args={[5, 5, 1, 6]} />
       <meshBasicMaterial toneMapped={false} />
 
-      {/* Follower markers draw from a circle pool of their own; see `FollowerInstances`. */}
-      <FollowerInstances
-        limit={Math.max(instanceCount, 1024)}
-        range={instanceCount}
-        frustumCulled={false}
-      >
-        <cylinderGeometry args={[FOLLOWER_RADIUS, FOLLOWER_RADIUS, 1, 32]} />
-        <meshBasicMaterial toneMapped={false} />
-
-        {/* Individual instances */}
-        {selectionFrames.map((frame) => (
-          <DataPoint
-            key={frame.id}
-            markerId={frame.id}
-            sourceRowId={sourceRow.id}
-            theme={theme}
-            trackRender={trackRender}
-            renderMorphProgress={renderMorphProgress}
-            xTransform={xTransform}
-            height={height}
-            verticalBounds={verticalBounds}
-            verticalAxisRange={verticalAxisRange}
-            colorOverride={colorOverride}
-            unused={unused}
-          />
-        ))}
-      </FollowerInstances>
+      {/* Individual instances */}
+      {selectionFrames.map((frame) => (
+        <DataPoint
+          key={frame.id}
+          markerId={frame.id}
+          sourceRowId={sourceRow.id}
+          theme={theme}
+          trackRender={trackRender}
+          renderMorphProgress={renderMorphProgress}
+          xTransform={xTransform}
+          height={height}
+          verticalBounds={verticalBounds}
+          verticalAxisRange={verticalAxisRange}
+          colorOverride={colorOverride}
+          unused={unused}
+        />
+      ))}
     </Instances>
   );
 });
@@ -627,6 +616,19 @@ export const DataRenderer = memo(function DataRenderer({
               color={color}
             />
           )}
+          {host?.followerKeys &&
+            (sourceRow.data.length === 1 || renderMode !== TrackRender.Spline) && (
+              <FollowerKeys
+                keys={host.followerKeys}
+                xTransform={xTransform}
+                trackRender={renderMode}
+                height={height - 1}
+                verticalBounds={effectiveVerticalBounds}
+                verticalAxisRange={axisRange}
+                color={rowMuted ? DEFAULT_COLOR : color}
+                theme={theme}
+              />
+            )}
           {host?.unused && (
             <FadedSpans
               unused={host.unused}

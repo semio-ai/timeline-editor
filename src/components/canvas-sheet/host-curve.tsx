@@ -8,11 +8,18 @@ import {
   TrackRender,
   VerticalAxisRange,
 } from "../../types";
-import { ROW_DEPTH_EPSILON } from "../../constants";
+import { LAYER_BAND_OFFSETS, ROW_DEPTH_EPSILON } from "../../constants";
 import { computeOklabMix, materializeSegmentSample } from "../../functions";
-import type { HostCurve } from "../../host-curves";
+import { useInvariantScaleX, useInvariantScaleY } from "../../hooks";
 import { computeRenderScale } from "./utils/render-scale";
 import { getLayerZ } from "./utils/layers";
+
+/**
+ * A follower key's radius: the hexagon's flat-to-flat half width, so the
+ * circle fits within the hexagon's bounds. The hexagon is a six-sided
+ * cylinder of radius 5 (centre to corner).
+ */
+const FOLLOWER_RADIUS = 5 * Math.cos(Math.PI / 6);
 
 /** Views that draw values on the vertical axis; the others draw each segment's shape. */
 const showsValues = (render: TrackRender) =>
@@ -143,7 +150,14 @@ export const FadedSpans = memo(function FadedSpans({
       .map(([from, to]) =>
         follow
           .filter(([stamp]) => stamp >= from && stamp <= to)
-          .map(([stamp, v]) => [xTransform(stamp), renderScaleY(v), z + ROW_DEPTH_EPSILON * 0.05] as [number, number, number]),
+          .map(
+            ([stamp, v]) =>
+              [xTransform(stamp), renderScaleY(v), z + ROW_DEPTH_EPSILON * 0.05] as [
+                number,
+                number,
+                number,
+              ],
+          ),
       )
       .filter((r) => r.length > 1);
   }, [follow, unused, trackRender, xTransform, renderScaleY, z]);
@@ -158,6 +172,71 @@ export const FadedSpans = memo(function FadedSpans({
       {followRuns.map((points, i) => (
         <Line key={`f${i}`} points={points} color={following} lineWidth={2} raycast={() => null} />
       ))}
+    </>
+  );
+});
+
+/**
+ * A host's follower keys on a row, drawn as circles where the row's own keys
+ * are hexagons: at their values in the value views, and on the row's centre
+ * line in the others. A key whose value is not finite is drawn only in the
+ * views that do not draw values. They are drawings only: the row holds no
+ * key there and none of them takes the pointer.
+ */
+export const FollowerKeys = memo(function FollowerKeys({
+  keys,
+  xTransform,
+  trackRender,
+  height,
+  verticalBounds,
+  verticalAxisRange,
+  color,
+  theme,
+}: Omit<ScaleProps, "layer"> & {
+  keys: [number, number][];
+  xTransform: (stamp: number) => number;
+  theme?: Theme.Light | Theme.Dark;
+}) {
+  const { renderScaleY } = useMemo(
+    () => computeRenderScale({ trackRender, height, verticalBounds, verticalAxisRange }),
+    [trackRender, height, verticalBounds, verticalAxisRange],
+  );
+  const scaleX = useInvariantScaleX();
+  const scaleY = useInvariantScaleY();
+  const values = showsValues(trackRender);
+  const z = LAYER_BAND_OFFSETS[LayerBand.ForegroundUnselected] + ROW_DEPTH_EPSILON * 0.2;
+  const backdrop = fadeColor(color, theme, 0.7);
+  return (
+    <>
+      {keys.map(([stamp, value]) => {
+        if (values && !Number.isFinite(value)) return null;
+        const at: [number, number, number] = [
+          xTransform(stamp),
+          values ? renderScaleY(value) : 0,
+          z,
+        ];
+        return (
+          <group key={stamp} position={at} raycast={() => null}>
+            <mesh
+              rotation={[Math.PI / 2, 0, 0]}
+              scale={[scaleX.get(), 1, scaleY.get()]}
+              raycast={() => null}
+            >
+              <cylinderGeometry args={[FOLLOWER_RADIUS, FOLLOWER_RADIUS, 1, 32]} />
+              <meshBasicMaterial color={color} toneMapped={false} />
+            </mesh>
+            <mesh
+              position={[0, 0, -ROW_DEPTH_EPSILON * 0.4]}
+              rotation={[Math.PI / 2, 0, 0]}
+              scale={[scaleX.get() * 1.2, 1, scaleY.get() * 1.2]}
+              raycast={() => null}
+            >
+              <cylinderGeometry args={[FOLLOWER_RADIUS, FOLLOWER_RADIUS, 1, 32]} />
+              <meshBasicMaterial color={backdrop} toneMapped={false} />
+            </mesh>
+          </group>
+        );
+      })}
     </>
   );
 });

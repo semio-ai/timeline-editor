@@ -113,8 +113,6 @@ export interface RenderMarker {
   layerBand?: LayerBand;
   /** Whether this marker's track is muted. */
   muted?: boolean;
-  /** Whether the key's value is mapped from another level; drawn hollow. */
-  mapped?: boolean;
   /** Normalized stamp for the marker. */
   stamp: number;
   /** Numeric value used for rendering (boolean maps to 0/1; string values are skipped). */
