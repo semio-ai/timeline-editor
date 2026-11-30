@@ -23,6 +23,8 @@ export interface KeyControlState {
   nextTime?: number;
   dashed: boolean;
   keyState: "none" | "partial" | "full";
+  /** Whether the row's glyph is the follower circle; see `KeysAtStamp.follows`. */
+  follows: boolean;
   currentFrame?: InstancedFrameInfo;
   targetEntries: SourceRow["data"];
   missingEntries: SourceRow["data"];
@@ -54,6 +56,22 @@ export interface KeysNow extends KeysAtStamp {
 /** The keys a row holds at one local stamp, and which of its tracks lack one. */
 export interface KeysAtStamp {
   keyState: "none" | "partial" | "full";
+  /**
+   * Whether the row's values here are computed from another level of control
+   * rather than keyed by the row itself, so its glyph is the follower circle
+   * rather than the hexagon.
+   *
+   * At a key: every key the row holds at the stamp is a follower (`mapped`).
+   * One leader key among them makes it the hexagon, as a key of the row's
+   * own. Followers still count as keys for `keyState`, so `partial` means
+   * only that some of the row's tracks hold no key here at all.
+   *
+   * Between keys, or before the first or after the last: every key the row
+   * holds at the nearest keyed stamp on each side that has one is a follower.
+   * Those are the keys the row's value here is judged from, so a leader key
+   * on either side makes it the hexagon.
+   */
+  follows: boolean;
   currentFrame?: InstancedFrameInfo;
   targetPoints: InstancedFrameInfo["points"];
   missingEntries: SourceRow["data"];
@@ -128,7 +146,40 @@ export function keysAtStamp(
       : missingEntries.length === 0
         ? "full"
         : "partial";
-  return { keyState, currentFrame, targetPoints, missingEntries };
+  const follows =
+    targetPoints.length > 0
+      ? targetPoints.every((point) => point.mapped)
+      : neighboursFollow(computed?.virtualFrames ?? [], localStamp, targetKeys);
+  return { keyState, follows, currentFrame, targetPoints, missingEntries };
+}
+
+/**
+ * Whether the row's keys at the nearest keyed stamp before `localStamp` and
+ * after it, each where one exists, are all followers. False when the row
+ * holds no keys at all.
+ */
+function neighboursFollow(
+  frames: readonly InstancedFrameInfo[],
+  localStamp: number,
+  targetKeys: ReadonlySet<string>,
+): boolean {
+  let before: InstancedFrameInfo["points"] | undefined;
+  let beforeStamp = -Infinity;
+  let after: InstancedFrameInfo["points"] | undefined;
+  let afterStamp = Infinity;
+  for (const frame of frames) {
+    const points = frame.points.filter((point) => targetKeys.has(entryKey(point)));
+    if (points.length === 0) continue;
+    if (frame.stamp < localStamp && frame.stamp > beforeStamp) {
+      before = points;
+      beforeStamp = frame.stamp;
+    } else if (frame.stamp > localStamp && frame.stamp < afterStamp) {
+      after = points;
+      afterStamp = frame.stamp;
+    }
+  }
+  const sides = [before, after].filter((side) => side !== undefined);
+  return sides.length > 0 && sides.every((side) => side.every((point) => point.mapped));
 }
 
 export function useKeyControlState(source: SourceRow): KeyControlState {
@@ -221,7 +272,7 @@ export function useKeyControlState(source: SourceRow): KeyControlState {
   const dashed = !prevEnabled || !nextEnabled;
 
   const targetEntries = useMemo(() => keyTargets(source.data), [source.data]);
-  const { keyState, currentFrame, targetPoints, missingEntries } = useMemo(
+  const { keyState, follows, currentFrame, targetPoints, missingEntries } = useMemo(
     () => keysAtStamp(computedData, localStamp, targetEntries),
     [computedData, localStamp, targetEntries],
   );
@@ -310,6 +361,7 @@ export function useKeyControlState(source: SourceRow): KeyControlState {
     nextTime,
     dashed,
     keyState,
+    follows,
     currentFrame,
     targetEntries,
     missingEntries,

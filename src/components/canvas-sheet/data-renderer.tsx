@@ -43,12 +43,13 @@ import {
 } from "../../store-types";
 import { DEFAULT_COLOR, RENDER_MORPH_SPRING, Z } from "../../constants";
 import { AnimationContext } from "../../context";
+import { useHostCurve } from "../../host-curves";
 import { DataPoint } from "./data-point";
+import { FOLLOWER_RADIUS, FollowerInstances } from "./follower-instances";
 import { FrustumBackground } from "./frustum-background";
 import { ViolationRenderer } from "./violation-renderer";
 import { TransitionSegment } from "./transition-segment";
 import { FadedSpans, TraceLine } from "./host-curve";
-import { useHostCurve } from "../../host-curves";
 import { BezierHandles } from "./bezier-handles";
 import { buildTrackMenuItems } from "./context-menus";
 
@@ -137,23 +138,33 @@ const DataPointsRenderer = memo(function DataPointsRenderer({
       <cylinderGeometry args={[5, 5, 1, 6]} />
       <meshBasicMaterial toneMapped={false} />
 
-      {/* Individual instances */}
-      {selectionFrames.map((frame) => (
-        <DataPoint
-          key={frame.id}
-          markerId={frame.id}
-          sourceRowId={sourceRow.id}
-          theme={theme}
-          trackRender={trackRender}
-          renderMorphProgress={renderMorphProgress}
-          xTransform={xTransform}
-          height={height}
-          verticalBounds={verticalBounds}
-          verticalAxisRange={verticalAxisRange}
-          colorOverride={colorOverride}
-          unused={unused}
-        />
-      ))}
+      {/* Follower markers draw from a circle pool of their own; see `FollowerInstances`. */}
+      <FollowerInstances
+        limit={Math.max(instanceCount, 1024)}
+        range={instanceCount}
+        frustumCulled={false}
+      >
+        <cylinderGeometry args={[FOLLOWER_RADIUS, FOLLOWER_RADIUS, 1, 32]} />
+        <meshBasicMaterial toneMapped={false} />
+
+        {/* Individual instances */}
+        {selectionFrames.map((frame) => (
+          <DataPoint
+            key={frame.id}
+            markerId={frame.id}
+            sourceRowId={sourceRow.id}
+            theme={theme}
+            trackRender={trackRender}
+            renderMorphProgress={renderMorphProgress}
+            xTransform={xTransform}
+            height={height}
+            verticalBounds={verticalBounds}
+            verticalAxisRange={verticalAxisRange}
+            colorOverride={colorOverride}
+            unused={unused}
+          />
+        ))}
+      </FollowerInstances>
     </Instances>
   );
 });

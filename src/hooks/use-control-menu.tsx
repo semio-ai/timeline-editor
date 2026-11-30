@@ -9,6 +9,7 @@ import type { AggregateState } from "../functions/three-way-aggregate";
 import type { AnimationActions, AnimationData } from "../store-types";
 import type { SourceRow } from "../types";
 import type { TrackPropertiesStripProps } from "../components/controls/track-properties-strip";
+import { followerKeyHandler } from "../host-keys";
 import { useActiveAnimationId } from "./use-active-animation-id";
 import { useAnimationStore } from "./use-animation-store";
 import { useKeyControlState } from "./use-key-control-state";
@@ -226,11 +227,37 @@ export function useControlMenu({
     removeKeypoints(targetPoints.map((p) => ({ trackId: p.trackId, keypointId: p.id })));
   }, [playing, allReadonly, keyStateNow, removeKeypoints]);
 
-  /** Removes the keys at the playhead when every track has one, and adds the missing ones otherwise. */
+  /**
+   * Removes the keys at the playhead when every track has one, and adds the
+   * missing ones otherwise. On a row that follows another level there, the
+   * host's follower handler, if it takes the click, acts instead.
+   */
   const handleToggleKeyframe = useCallback(() => {
-    if (keyStateNow().keyState === "full") handleRemoveKeyframe();
+    const now = keyStateNow();
+    if (now.follows && !playing && !allReadonly) {
+      const handled = followerKeyHandler()?.({
+        rowId: sourceRow.id,
+        entries: now.entries.map(({ trackId, namespaceId, instanceId }) => ({
+          trackId,
+          namespaceId,
+          instanceId,
+        })),
+        stamp: playerStore.getState().player.stamp,
+        atKey: now.targetPoints.length > 0,
+      });
+      if (handled) return;
+    }
+    if (now.keyState === "full") handleRemoveKeyframe();
     else handleAddKeyframe();
-  }, [keyStateNow, handleAddKeyframe, handleRemoveKeyframe]);
+  }, [
+    keyStateNow,
+    playing,
+    allReadonly,
+    sourceRow.id,
+    playerStore,
+    handleAddKeyframe,
+    handleRemoveKeyframe,
+  ]);
 
   const handlePaste = useCallback(() => {
     pasteAtStamp(playerStore.getState().player.stamp);

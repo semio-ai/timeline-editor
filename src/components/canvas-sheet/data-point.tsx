@@ -35,9 +35,10 @@ import {
 } from "../../constants";
 import { AnimationContext } from "../../context";
 import { usePlayer } from "../../hooks/use-player";
+import { inSpans, noteAt, useHostCurve } from "../../host-curves";
 import { buildKeyMenuItems } from "./context-menus";
 import { fadeColor } from "./host-curve";
-import { inSpans, noteAt, useHostCurve } from "../../host-curves";
+import { FollowerInstance } from "./follower-instances";
 
 const BG_MULTIPLIER = 1.2;
 type PointerGestureEvent = ThreeEvent<MouseEvent>;
@@ -359,16 +360,17 @@ export const DataPoint = memo(function DataPoint({
     lockedLineColor,
   ]);
 
-  // A marker whose every key is mapped from another level draws hollow: the
-  // track colour as a rim around the row's own background. One driving key
-  // among them makes it solid, since the marker then holds an authored value.
+  // A marker whose every key is computed from another level (`mapped`) is a
+  // follower, drawn as a circle where a row's own keys are hexagons. One
+  // leader key among them makes it the hexagon, since the marker then holds
+  // a value of the row's own.
   const allMapped =
     combinedForegroundPoints.length > 0 && combinedForegroundPoints.every((p) => p.mapped);
-  const hollowFill = theme === Theme.Dark ? "#202020" : "#FFFFFF";
+  // Both pools' instances are the same object; only their context differs.
+  const KeyInstance = allMapped ? (FollowerInstance as typeof Instance) : Instance;
   const baseBackdropColor = useMemo(() => {
-    if (allMapped) return baseColor;
     return computeOklabMix(baseColor, theme === Theme.Dark ? "#202020" : "#EFEFEF", 0.7);
-  }, [allMapped, baseColor, theme]);
+  }, [baseColor, theme]);
   const hoverColor = useMemo(() => {
     return computeOklabMix(baseColor, theme === Theme.Dark ? "#FFFFFF" : "#000000", 0.4);
   }, [baseColor, theme]);
@@ -383,11 +385,7 @@ export const DataPoint = memo(function DataPoint({
   const fillIndex = useMotionValue(getFillIndex(isHovered, isSelected, isReference));
   const backdropIndex = useMotionValue(getBackdropIndex(isSelected, isReference));
 
-  const fillColor = useTransform(
-    fillIndex,
-    [0, 0.5, 1],
-    allMapped ? [hollowFill, hoverColor, selectionColor] : [baseColor, hoverColor, selectionColor],
-  );
+  const fillColor = useTransform(fillIndex, [0, 0.5, 1], [baseColor, hoverColor, selectionColor]);
 
   const backdropColor = useTransform(
     backdropIndex,
@@ -694,7 +692,7 @@ export const DataPoint = memo(function DataPoint({
     >
       {shouldShowHexagon && (
         <>
-          <Instance
+          <KeyInstance
             ref={instanceRefFg}
             position={[renderStamp, resolvedYPosition, fillDepth]}
             rotation={[Math.PI / 2, 0, 0]}
@@ -704,7 +702,7 @@ export const DataPoint = memo(function DataPoint({
             color={fillColor.get()}
           />
           {/* Render a darker hexagon in the background */}
-          <Instance
+          <KeyInstance
             ref={instanceRefBg}
             position={[renderStamp, resolvedYPosition, backplateDepth]}
             rotation={[Math.PI / 2, 0, 0]}

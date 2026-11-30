@@ -7,6 +7,8 @@ export interface KeyIconProps {
   center?: "plus" | "minus";
   /** Fill opacity of the keyframe body (`0` = hollow/outline). */
   fillOpacity?: number;
+  /** A row's own key (`hexagon`), or a value computed from another level (`circle`). */
+  shape?: "hexagon" | "circle";
   /** Sizing preset; see `<Icon>`. */
   size?: "standard" | "larger" | "none";
   className?: string;

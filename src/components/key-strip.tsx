@@ -34,6 +34,7 @@ export function KeyStrip({
     nextEnabled,
     dashed,
     keyState,
+    follows,
     onPrev,
     onNext,
     onPrevPreviewEnter,
@@ -73,11 +74,17 @@ export function KeyStrip({
           fillOpacity={fillOpacity}
           dashed={keyDashed}
           center={center}
+          shape={follows ? "circle" : "hexagon"}
         />
       }
-      centerAltText={keyState !== "full" ? "Add Key" : "Remove Key"}
+      centerAltText={centerAltText(keyState, follows)}
     />
   );
+}
+
+function centerAltText(keyState: "none" | "partial" | "full", follows: boolean): string {
+  if (follows) return keyState === "full" ? "Lead Here" : "Add Leading Key";
+  return keyState !== "full" ? "Add Key" : "Remove Key";
 }
 
 function getCenter(
