@@ -114,7 +114,7 @@ describe("what a selection covers", () => {
       },
     } as unknown as DerivedSnapshot["rows"];
     const ids = (selection?: ViolationSelection) =>
-      shownViolations(rows, new Set(), selection).map((violation) => violation.id);
+      shownViolations(rows, new Set(), selection).map((shown) => shown.id);
     expect(ids()).toEqual(["o", "a"]);
     expect(ids(violationSelection(selected("ns/i/t1", ["t1"])))).toEqual(["a"]);
     expect(ids(violationSelection(selected(entityRowId("ns"), ["t1"])))).toEqual(["o", "a"]);
