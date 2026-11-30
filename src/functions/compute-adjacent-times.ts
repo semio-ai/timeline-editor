@@ -1,6 +1,16 @@
 import type { InstancedFrameInfo } from "../types";
 
 /**
+ * How close, in milliseconds, a key's stamp must be to the playhead to count
+ * as at it. A playhead snapped to a frame is not always the frame's exact
+ * stamp: snapping computes frame × (1000 / framerate), which can land a few
+ * ulps off the stamp a key written at that frame holds (frame 30 at 30 fps is
+ * 1000.0000000000001 ms). Everything that asks whether the playhead is at a
+ * key uses this, so a key strip's prev/next and its at-a-key state agree.
+ */
+export const SAME_STAMP_MS = 0.1;
+
+/**
  * Computes the next timestamp based on the provided tracks, instances, and current timestamp.
  *
  * @param data - An array of instanced frame information containing timestamps.
@@ -15,12 +25,11 @@ export function computeNextTime(
   bounds: [number, number],
   respectBounds: boolean,
 ): number | undefined {
-  const EPSILON = 0.1;
   const stamps = data.map((f) => f.stamp);
   if (stamps.length === 0) return undefined;
 
   // Find the next stamp after the current player stamp
-  const nextStamps = stamps.filter((s) => s > stamp + EPSILON);
+  const nextStamps = stamps.filter((s) => s > stamp + SAME_STAMP_MS);
   if (nextStamps.length === 0) return undefined;
   const nextStampDirect = Math.min(...nextStamps);
 
@@ -47,12 +56,11 @@ export function computePreviousTime(
   bounds: [number, number],
   respectBounds: boolean,
 ): number | undefined {
-  const EPSILON = 0.1;
   const stamps = data.map((f) => f.stamp);
   if (stamps.length === 0) return undefined;
 
   // Find the previous stamp before the current player stamp
-  const previousStamps = stamps.filter((s) => s < stamp - EPSILON);
+  const previousStamps = stamps.filter((s) => s < stamp - SAME_STAMP_MS);
   if (previousStamps.length === 0) return undefined;
   const previousStampDirect = Math.max(...previousStamps);
 

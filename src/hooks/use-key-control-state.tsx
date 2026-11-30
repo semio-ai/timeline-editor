@@ -2,6 +2,7 @@ import { useCallback, useContext, useMemo } from "react";
 import { useShallow } from "zustand/react/shallow";
 import { uniq } from "lodash";
 import {
+  SAME_STAMP_MS,
   computeLocalStamp,
   computeNextTime,
   computePreviousTime,
@@ -51,6 +52,12 @@ export interface KeysNow extends KeysAtStamp {
   entries: SourceRow["data"];
   /** The playhead in a track's instance's local time, by its time transform now. */
   playheadIn: (entry: InstanceRef) => number;
+  /**
+   * The world stamp of the keys the row holds at the playhead, when it holds
+   * any: where keys added beside them belong. It can differ from the playhead
+   * by up to `SAME_STAMP_MS`.
+   */
+  keyedStamp?: number;
 }
 
 /** The keys a row holds at one local stamp, and which of its tracks lack one. */
@@ -129,7 +136,7 @@ export function keysAtStamp(
   localStamp: number,
   targetEntries: SourceRow["data"],
 ): KeysAtStamp {
-  const currentFrame = computed?.virtualFrames?.find((frame) => frame.stamp === localStamp);
+  const currentFrame = frameAt(computed?.virtualFrames ?? [], localStamp);
   const targetKeys = new Set(targetEntries.map(entryKey));
   const targetPoints =
     currentFrame && targetKeys.size > 0
@@ -153,6 +160,19 @@ export function keysAtStamp(
   return { keyState, follows, currentFrame, targetPoints, missingEntries };
 }
 
+/** The frame at `localStamp`, within `SAME_STAMP_MS`; the nearest when several are. */
+function frameAt(
+  frames: readonly InstancedFrameInfo[],
+  localStamp: number,
+): InstancedFrameInfo | undefined {
+  let best: InstancedFrameInfo | undefined;
+  for (const frame of frames) {
+    const off = Math.abs(frame.stamp - localStamp);
+    if (off <= SAME_STAMP_MS && (!best || off < Math.abs(best.stamp - localStamp))) best = frame;
+  }
+  return best;
+}
+
 /**
  * Whether the row's keys at the nearest keyed stamp before `localStamp` and
  * after it, each where one exists, are all followers. False when the row
@@ -170,10 +190,10 @@ function neighboursFollow(
   for (const frame of frames) {
     const points = frame.points.filter((point) => targetKeys.has(entryKey(point)));
     if (points.length === 0) continue;
-    if (frame.stamp < localStamp && frame.stamp > beforeStamp) {
+    if (frame.stamp < localStamp - SAME_STAMP_MS && frame.stamp > beforeStamp) {
       before = points;
       beforeStamp = frame.stamp;
-    } else if (frame.stamp > localStamp && frame.stamp < afterStamp) {
+    } else if (frame.stamp > localStamp + SAME_STAMP_MS && frame.stamp < afterStamp) {
       after = points;
       afterStamp = frame.stamp;
     }
@@ -302,11 +322,15 @@ export function useKeyControlState(source: SourceRow): KeyControlState {
     const instance = uniqueInstanceOf(row.data);
     const localNow = instance ? playheadIn(instance) : stampNow;
     const computedNow = currentDerivedSnapshot(state)?.rows?.[source.id]?.computed;
-    return {
-      ...keysAtStamp(computedNow, localNow, keyTargets(row.data)),
-      entries: row.data,
-      playheadIn,
-    };
+    const keys = keysAtStamp(computedNow, localNow, keyTargets(row.data));
+    const settings = instance ? instanceIn(state.namespaces, instance)?.settings : undefined;
+    const keyedStamp =
+      keys.currentFrame === undefined
+        ? undefined
+        : settings
+          ? computeWorldStamp(keys.currentFrame.stamp, settings.timescale, settings.offset)
+          : keys.currentFrame.stamp;
+    return { ...keys, entries: row.data, playheadIn, keyedStamp };
   }, [source, store, targetEntries]);
 
   const [backFn, forwardFn, addPreview, removePreview] = useAnimationStore(

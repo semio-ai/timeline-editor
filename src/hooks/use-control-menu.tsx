@@ -208,9 +208,11 @@ export function useControlMenu({
   // the row last rendered them.
   const handleAddKeyframe = useCallback(() => {
     if (playing || allReadonly) return;
-    const stamp = playerStore.getState().player.stamp;
-    const { keyState: keyStateAtCall, missingEntries, entries } = keyStateNow();
+    const { keyState: keyStateAtCall, missingEntries, entries, keyedStamp } = keyStateNow();
     const targets = keyStateAtCall === "partial" ? missingEntries : entries;
+    // Beside keys the row already holds, at their stamp rather than the
+    // playhead's, which may sit a hair off them (see `SAME_STAMP_MS`).
+    const stamp = keyedStamp ?? playerStore.getState().player.stamp;
     // Batched so adding keys across a row's tracks is one undoable edit.
     insertKeypointsAtWorldStamp(
       targets.map((datum) => ({ trackId: datum.trackId, instanceId: datum.instanceId })),

@@ -93,3 +93,28 @@ describe("circle key glyph", () => {
     expect(solidRim.getAttribute("stroke-opacity")).toBe("0");
   });
 });
+
+describe("a playhead snapped to a frame", () => {
+  // `closestFrame` snaps frame 30 at 30 fps to 30 × (1000 / 30), which is
+  // 1000.0000000000001 ms, while a key written at that frame sits at 1000.
+  const snapped = 30 * (1000 / 30);
+
+  it("finds the key at that frame", () => {
+    expect(snapped).not.toBe(1000);
+    const s = keysAtStamp(computed([frame(1000, [point("a"), point("b")])]), snapped, rowAB);
+    expect(s.keyState).toBe("full");
+    expect(s.currentFrame?.stamp).toBe(1000);
+  });
+
+  it("judges the neighbours apart from that frame", () => {
+    const s = keysAtStamp(
+      computed([
+        frame(0, [point("a"), point("b")]),
+        frame(1000, [point("a", true), point("b", true)]),
+      ]),
+      snapped,
+      rowAB,
+    );
+    expect(s.follows).toBe(true);
+  });
+});
