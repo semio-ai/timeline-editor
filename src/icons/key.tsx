@@ -8,7 +8,7 @@ export interface IconKeyProps extends Omit<IconProps, "stroke" | "ref"> {
   title?: string;
   fillOpacity?: number;
   dashed?: boolean;
-  center?: "plus" | "minus";
+  center?: "plus" | "minus" | "dot";
   /**
    * Who decides the value the glyph stands for. `hexagon` (the default) is a
    * key of the row's own; `circle` is a value computed from another level of
@@ -149,6 +149,17 @@ const IconKey = forwardRef(
             className="transition-[fill-opacity]"
           />
         </g>
+
+        {/* Dot */}
+        <circle
+          cx="12"
+          cy="12"
+          r="2.4"
+          strokeWidth="0"
+          fill={color ?? "currentColor"}
+          fillOpacity={center === "dot" ? 1 : 0}
+          className="transition-[fill-opacity]"
+        />
 
         {/* Minus Icon */}
         <g transform="matrix(6.12323e-17,1,-1,6.12323e-17,24.3487,-0.863782)">

@@ -46,7 +46,7 @@ export function KeyStrip({
 
   const [hovered, setHovered] = useState(false);
 
-  const center = getCenter(hovered, keyState);
+  const center = getCenter(hovered, keyState, follows);
   const fillOpacity = getFillOpacity(hovered, keyState);
   const keyDashed = keyState === "none" ? dashed : false;
 
@@ -90,9 +90,12 @@ function centerAltText(keyState: "none" | "partial" | "full", follows: boolean):
 function getCenter(
   hovered: boolean,
   keyState: "none" | "partial" | "full",
-): "plus" | "minus" | undefined {
+  follows: boolean,
+): "plus" | "minus" | "dot" | undefined {
   if (!hovered) return undefined;
-  if (keyState === "full") return "minus";
+  // A full follower key is taken over, not removed: its click makes this
+  // row's level lead, so it offers a dot rather than a minus.
+  if (keyState === "full") return follows ? "dot" : "minus";
   return "plus";
 }
 

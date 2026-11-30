@@ -69,7 +69,16 @@ describe("circle key glyph", () => {
 
   it("draws circles, not the hexagon", () => {
     const svg = glyph({});
-    expect(svg.querySelectorAll("circle").length).toBe(3);
+    // Fill, dashed rim and solid rim, plus the centre dot every shape carries.
+    expect(svg.querySelectorAll("circle").length).toBe(4);
+  });
+
+  it("shows the centre dot only when asked for it", () => {
+    const dot = (center?: "plus" | "minus" | "dot") =>
+      [...glyph({ center }).querySelectorAll("circle")].at(-1)?.getAttribute("fill-opacity");
+    expect(dot("dot")).toBe("1");
+    expect(dot("minus")).toBe("0");
+    expect(dot(undefined)).toBe("0");
   });
 
   it("fills half for a partial key", () => {
