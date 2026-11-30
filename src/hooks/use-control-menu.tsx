@@ -245,7 +245,7 @@ export function useControlMenu({
           instanceId,
         })),
         stamp: playerStore.getState().player.stamp,
-        atKey: now.targetPoints.length > 0,
+        atKey: now.targetPoints.length > 0 || now.followerKey,
       });
       if (handled) return;
     }

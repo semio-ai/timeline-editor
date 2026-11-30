@@ -14,6 +14,7 @@ import { SemanticTime, SourceRow, InstancedFrameInfo, LayerBand } from "../types
 import { AnimationContext } from "../context";
 import { currentDerivedSnapshot } from "../subscriptions/init-derived-orchestrator";
 import type { ComputedRowData } from "../types";
+import { followerKeyAt, hostCurveFor, inSpans, useHostCurve, type HostCurve } from "../host-curves";
 import { useAnimationStore } from "./use-animation-store";
 import { usePlayer } from "./use-player";
 
@@ -64,21 +65,18 @@ export interface KeysNow extends KeysAtStamp {
 export interface KeysAtStamp {
   keyState: "none" | "partial" | "full";
   /**
-   * Whether the row's values here are computed from another level of control
-   * rather than keyed by the row itself, so its glyph is the follower circle
-   * rather than the hexagon.
-   *
-   * At a key: every key the row holds at the stamp is a follower (`mapped`).
-   * One leader key among them makes it the hexagon, as a key of the row's
-   * own. Followers still count as keys for `keyState`, so `partial` means
-   * only that some of the row's tracks hold no key here at all.
-   *
-   * Between keys, or before the first or after the last: every key the row
-   * holds at the nearest keyed stamp on each side that has one is a follower.
-   * Those are the keys the row's value here is judged from, so a leader key
-   * on either side makes it the hexagon.
+   * Whether the row's values here follow another level of control rather
+   * than its own keys, so its glyph is the follower circle rather than the
+   * hexagon. The host says where (`HostCurve.follows`); a row the host says
+   * nothing of never follows.
    */
   follows: boolean;
+  /**
+   * Whether the host has a follower key for the row here
+   * (`HostCurve.followerKeys`). It is no key the row holds, but the key
+   * button shows it as a full key: the filled circle.
+   */
+  followerKey: boolean;
   currentFrame?: InstancedFrameInfo;
   targetPoints: InstancedFrameInfo["points"];
   missingEntries: SourceRow["data"];
@@ -130,11 +128,15 @@ function keyTargets(data: SourceRow["data"]): SourceRow["data"] {
 const entryKey = (entry: { namespaceId?: string; instanceId?: string; trackId: string }) =>
   buildTrackKey(entry.namespaceId ?? "", entry.instanceId ?? "", entry.trackId);
 
-/** The keys `computed` holds at `localStamp`, among `targetEntries`. */
+/**
+ * The keys `computed` holds at `localStamp`, among `targetEntries`, and what
+ * the host says of the row there.
+ */
 export function keysAtStamp(
   computed: ComputedRowData | undefined,
   localStamp: number,
   targetEntries: SourceRow["data"],
+  host?: HostCurve,
 ): KeysAtStamp {
   const currentFrame = frameAt(computed?.virtualFrames ?? [], localStamp);
   const targetKeys = new Set(targetEntries.map(entryKey));
@@ -147,17 +149,17 @@ export function keysAtStamp(
     !currentFrame || keyedKeys.size === 0
       ? targetEntries.slice()
       : targetEntries.filter((datum) => !keyedKeys.has(entryKey(datum)));
+  const followerKey = followerKeyAt(host?.followerKeys, localStamp, SAME_STAMP_MS);
   const keyState =
     !currentFrame || keyedKeys.size === 0
-      ? "none"
+      ? followerKey
+        ? "full"
+        : "none"
       : missingEntries.length === 0
         ? "full"
         : "partial";
-  const follows =
-    targetPoints.length > 0
-      ? targetPoints.every((point) => point.mapped)
-      : neighboursFollow(computed?.virtualFrames ?? [], localStamp, targetKeys);
-  return { keyState, follows, currentFrame, targetPoints, missingEntries };
+  const follows = inSpans(host?.follows, localStamp, SAME_STAMP_MS);
+  return { keyState, follows, followerKey, currentFrame, targetPoints, missingEntries };
 }
 
 /** The frame at `localStamp`, within `SAME_STAMP_MS`; the nearest when several are. */
@@ -171,35 +173,6 @@ function frameAt(
     if (off <= SAME_STAMP_MS && (!best || off < Math.abs(best.stamp - localStamp))) best = frame;
   }
   return best;
-}
-
-/**
- * Whether the row's keys at the nearest keyed stamp before `localStamp` and
- * after it, each where one exists, are all followers. False when the row
- * holds no keys at all.
- */
-function neighboursFollow(
-  frames: readonly InstancedFrameInfo[],
-  localStamp: number,
-  targetKeys: ReadonlySet<string>,
-): boolean {
-  let before: InstancedFrameInfo["points"] | undefined;
-  let beforeStamp = -Infinity;
-  let after: InstancedFrameInfo["points"] | undefined;
-  let afterStamp = Infinity;
-  for (const frame of frames) {
-    const points = frame.points.filter((point) => targetKeys.has(entryKey(point)));
-    if (points.length === 0) continue;
-    if (frame.stamp < localStamp - SAME_STAMP_MS && frame.stamp > beforeStamp) {
-      before = points;
-      beforeStamp = frame.stamp;
-    } else if (frame.stamp > localStamp + SAME_STAMP_MS && frame.stamp < afterStamp) {
-      after = points;
-      afterStamp = frame.stamp;
-    }
-  }
-  const sides = [before, after].filter((side) => side !== undefined);
-  return sides.length > 0 && sides.every((side) => side.every((point) => point.mapped));
 }
 
 export function useKeyControlState(source: SourceRow): KeyControlState {
@@ -292,9 +265,10 @@ export function useKeyControlState(source: SourceRow): KeyControlState {
   const dashed = !prevEnabled || !nextEnabled;
 
   const targetEntries = useMemo(() => keyTargets(source.data), [source.data]);
+  const host = useHostCurve(source.id);
   const { keyState, follows, currentFrame, targetPoints, missingEntries } = useMemo(
-    () => keysAtStamp(computedData, localStamp, targetEntries),
-    [computedData, localStamp, targetEntries],
+    () => keysAtStamp(computedData, localStamp, targetEntries, host),
+    [computedData, localStamp, targetEntries, host],
   );
 
   const store = useContext(AnimationContext);
@@ -322,7 +296,7 @@ export function useKeyControlState(source: SourceRow): KeyControlState {
     const instance = uniqueInstanceOf(row.data);
     const localNow = instance ? playheadIn(instance) : stampNow;
     const computedNow = currentDerivedSnapshot(state)?.rows?.[source.id]?.computed;
-    const keys = keysAtStamp(computedNow, localNow, keyTargets(row.data));
+    const keys = keysAtStamp(computedNow, localNow, keyTargets(row.data), hostCurveFor(source.id));
     const settings = instance ? instanceIn(state.namespaces, instance)?.settings : undefined;
     const keyedStamp =
       keys.currentFrame === undefined

@@ -13,8 +13,9 @@ export interface FollowerKeyClick {
   /** The playhead, in world time. */
   stamp: number;
   /**
-   * Whether the row holds follower keys at the playhead (a filled circle), or
-   * the playhead sits between or beside them (an outlined circle).
+   * Whether the row is at a key there, its own or one of the host's
+   * follower keys (a filled circle), or between or beside them (an outlined
+   * circle).
    */
   atKey: boolean;
 }

@@ -5,17 +5,17 @@ import { afterEach, describe, expect, it } from "vitest";
 import { animationIconRegistry } from "../icons/registry";
 import { keysAtStamp } from "../hooks/use-key-control-state";
 import type { ComputedRowData, InstancedFrameInfo, SourceRow } from "../types";
+import type { HostCurve } from "../host-curves";
 
 afterEach(cleanup);
 
 const entry = (trackId: string) =>
   ({ trackId, namespaceId: "ns", instanceId: "i" }) as SourceRow["data"][number];
-const point = (trackId: string, mapped?: boolean) =>
+const point = (trackId: string) =>
   ({
     ...entry(trackId),
-    id: `${trackId}-${String(mapped)}`,
+    id: trackId,
     value: 0,
-    mapped,
   }) as InstancedFrameInfo["points"][number];
 const frame = (stamp: number, points: InstancedFrameInfo["points"]) =>
   ({ id: String(stamp), stamp, points, transitions: [] }) as unknown as InstancedFrameInfo;
@@ -25,37 +25,39 @@ const computed = (frames: InstancedFrameInfo[]) =>
 const rowAB = [entry("a"), entry("b")];
 
 describe("follower glyph state", () => {
-  it("is the circle, full, when every key at the stamp follows", () => {
-    const s = keysAtStamp(computed([frame(10, [point("a", true), point("b", true)])]), 10, rowAB);
-    expect(s).toMatchObject({ follows: true, keyState: "full" });
+  it("follows where the host says the row does, and nowhere else", () => {
+    const host: HostCurve = { follows: [[0, 20]] };
+    expect(keysAtStamp(computed([]), 10, rowAB, host).follows).toBe(true);
+    expect(keysAtStamp(computed([]), 20, rowAB, host).follows).toBe(true);
+    expect(keysAtStamp(computed([]), 30, rowAB, host).follows).toBe(false);
   });
 
-  it("is the circle, partial, when some tracks follow and the rest hold no key", () => {
-    const s = keysAtStamp(computed([frame(10, [point("a", true)])]), 10, rowAB);
-    expect(s).toMatchObject({ follows: true, keyState: "partial" });
+  it("never follows on a row the host says nothing of, whatever its keys", () => {
+    expect(keysAtStamp(computed([frame(10, [point("a"), point("b")])]), 10, rowAB).follows).toBe(
+      false,
+    );
   });
 
-  it("is the hexagon, full, when one key at the stamp leads", () => {
-    const s = keysAtStamp(computed([frame(10, [point("a", true), point("b")])]), 10, rowAB);
-    expect(s).toMatchObject({ follows: false, keyState: "full" });
+  it("is the full circle at a host's follower key, which the row does not hold", () => {
+    const host: HostCurve = { follows: [[10, 10]], followerKeys: [[10, 0.5]] };
+    const s = keysAtStamp(computed([]), 10, rowAB, host);
+    expect(s).toMatchObject({ follows: true, followerKey: true, keyState: "full" });
+    expect(s.targetPoints).toHaveLength(0);
   });
 
-  it("is the circle between keys only when the keys on both sides follow", () => {
-    const followers = frame(0, [point("a", true), point("b", true)]);
-    const later = frame(20, [point("a", true), point("b", true)]);
-    expect(keysAtStamp(computed([followers, later]), 10, rowAB).follows).toBe(true);
-    const leaders = frame(20, [point("a"), point("b")]);
-    expect(keysAtStamp(computed([followers, leaders]), 10, rowAB).follows).toBe(false);
-  });
-
-  it("judges before the first or after the last key by the one neighbour", () => {
-    const only = frame(10, [point("a", true), point("b", true)]);
-    expect(keysAtStamp(computed([only]), 0, rowAB).follows).toBe(true);
-    expect(keysAtStamp(computed([only]), 30, rowAB).follows).toBe(true);
-  });
-
-  it("is the hexagon on a row with no keys", () => {
-    expect(keysAtStamp(computed([]), 10, rowAB).follows).toBe(false);
+  it("is the outlined circle between follower keys", () => {
+    const host: HostCurve = {
+      follows: [[0, 20]],
+      followerKeys: [
+        [0, 0],
+        [20, 0],
+      ],
+    };
+    expect(keysAtStamp(computed([]), 10, rowAB, host)).toMatchObject({
+      follows: true,
+      followerKey: false,
+      keyState: "none",
+    });
   });
 });
 
@@ -106,15 +108,12 @@ describe("a playhead snapped to a frame", () => {
     expect(s.currentFrame?.stamp).toBe(1000);
   });
 
-  it("judges the neighbours apart from that frame", () => {
-    const s = keysAtStamp(
-      computed([
-        frame(0, [point("a"), point("b")]),
-        frame(1000, [point("a", true), point("b", true)]),
-      ]),
-      snapped,
-      rowAB,
-    );
-    expect(s.follows).toBe(true);
+  it("finds a host's follower key at that frame", () => {
+    const host: HostCurve = { follows: [[1000, 1000]], followerKeys: [[1000, 0]] };
+    expect(keysAtStamp(computed([]), snapped, rowAB, host)).toMatchObject({
+      follows: true,
+      followerKey: true,
+      keyState: "full",
+    });
   });
 });
