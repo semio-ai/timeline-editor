@@ -77,7 +77,9 @@ export function KeyStrip({
           shape={follows ? "circle" : "hexagon"}
         />
       }
-      centerAltText={centerAltText(keyState, follows)}
+      // A row that takes no edits offers no action, so its key button names
+      // none: a follower there cannot take the lead.
+      centerAltText={authoringDisabled ? "Read Only" : centerAltText(keyState, follows)}
     />
   );
 }
