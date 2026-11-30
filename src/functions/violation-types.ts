@@ -22,6 +22,20 @@ export const VIOLATION_TYPE_LABELS: Record<ViolationType, string> = {
 };
 
 /**
+ * Each kind's short name, for where the context already says it is a limit
+ * and the room is shared: the popover's rows beside a track's name.
+ */
+export const VIOLATION_TYPE_SHORT_LABELS: Record<ViolationType, string> = {
+  [ViolationType.Upper]: "Upper",
+  [ViolationType.Lower]: "Lower",
+  [ViolationType.Velocity]: "Velocity",
+  [ViolationType.Acceleration]: "Acceleration",
+  [ViolationType.Jerk]: "Jerk",
+  [ViolationType.Torque]: "Torque",
+  [ViolationType.Rate]: "Rate",
+};
+
+/**
  * The kinds a track's values can break, in the order the toolbar's Types menu
  * lists them: the bounds, then the rates of change in rising order, then the
  * force, then the enumerated values' rate.

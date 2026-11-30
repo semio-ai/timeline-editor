@@ -30,6 +30,7 @@ import {
 import { getIconCode, getSemanticLabelForIconCode } from "../functions";
 import {
   VIOLATION_TYPE_LABELS,
+  VIOLATION_TYPE_SHORT_LABELS,
   inViolationSelection,
   violationSubjectKey,
   violationTimeRange,
@@ -40,6 +41,15 @@ import { DataIcon } from "./data-icon";
 
 /** How many rows the popover shows before it scrolls. */
 export const VIOLATION_PANEL_VISIBLE_ROWS = 5;
+
+/**
+ * The popover's width, fixed: wide enough for a long joint name beside a
+ * kind's short name, its frames and Show Details; a longer name truncates,
+ * whole on hover. It cannot size to its rows: the list is a CSS container
+ * (`ListGrid`'s `@container`), which measures its own width as if it were
+ * empty, so it would give the popover nothing to grow to.
+ */
+const PANEL_WIDTH = "w-96";
 /** The list's height before it scrolls: that many rows at the size it draws them. */
 const LIST_MAX_HEIGHT = VIOLATION_PANEL_VISIBLE_ROWS * ROW_HEIGHT_PX[Size.Md];
 
@@ -58,7 +68,9 @@ export interface ViolationPanelProps {
 interface ViolationRow {
   violation: Violation;
   track: string;
+  /** The kind as the row shows it, and in full for its hover. */
   kind: string;
+  kindLabel: string;
   color: string;
   iconCode: string;
   frames: string;
@@ -105,7 +117,10 @@ export function ViolationPopover({
  * robot's joint), named as the host names it, in the default colour. One
  * breaking one kind of limit several times inside the segment is one row per
  * instance, its first interval. With a single one the header names it, so
- * each row names the kind alone.
+ * each row names the kind alone, in full; with several the header counts
+ * them — "2 tracks", "1 track and UR3", or the entity's name for its own —
+ * and each row names its track and the kind's short name, as every row is a
+ * limit's.
  *
  * It reads the editor's store, so it renders inside the store's provider: a
  * band's tooltip draws {@link ViolationPopover}, which provides it.
@@ -157,18 +172,26 @@ export function ViolationPanel({ segment, violations, selection }: ViolationPane
   );
 
   // An entity's own violation is named by its subject and takes the default
-  // colour, so a header over one alongside a track names several.
-  const trackName = useNames(uniqueTracks, "MultipleTracks");
+  // colour, so a header over one alongside a track counts several.
+  const namespaces = useAnimationStore((state) => state.namespaces);
+  const trackName = useNames(uniqueTracks);
   const color = useColors(entityOwn.length > 0 ? [] : uniqueTracks);
-  const name =
-    entityOwn.length === 0
-      ? trackName
-      : subjects.length === 1
-        ? (entityOwn[0].subject ?? trackName)
-        : "MultipleTracks";
+  const name = useMemo(() => {
+    if (subjects.length <= 1) return entityOwn[0]?.subject ?? trackName;
+    const entities = uniq(
+      entityOwn.map((violation) => namespaces[violation.namespace]?.name || violation.namespace),
+    );
+    const parts = [
+      ...(uniqueTracks.length > 0
+        ? [`${uniqueTracks.length.toString()} ${uniqueTracks.length === 1 ? "track" : "tracks"}`]
+        : []),
+      ...entities,
+    ];
+    return parts.length > 1 ? `${parts.slice(0, -1).join(", ")} and ${parts.at(-1)!}` : parts[0];
+  }, [subjects, entityOwn, trackName, uniqueTracks, namespaces]);
 
   return (
-    <div className="w-72 flex-col">
+    <div className={clsx(PANEL_WIDTH, "flex-col")} data-testid="violation-panel">
       <div
         className={clsx(
           "bg-neutral-50/50 px-2 py-1.5 dark:bg-neutral-950/50",
@@ -176,9 +199,11 @@ export function ViolationPanel({ segment, violations, selection }: ViolationPane
         )}
         style={{ color }}
       >
-        <div className="flex flex-row items-center">
-          <Icon name="alert" size="none" className="mr-2 size-[20px]" />
-          {name}
+        <div className="flex min-w-0 flex-row items-center">
+          <Icon name="alert" size="none" className="mr-2 size-[20px] shrink-0" />
+          <span className="min-w-0 truncate" title={name}>
+            {name}
+          </span>
         </div>
         <div className="min-w-6 text-center text-black" style={{ backgroundColor: color }}>
           {displayedViolationIds.length}
@@ -217,7 +242,8 @@ function ViolationRows({ violations, onlyTrack }: { violations: Violation[]; onl
             trackId === undefined
               ? (violation.subject ?? names.default)
               : names[trackId] || names.default,
-          kind: VIOLATION_TYPE_LABELS[violation.type] ?? violation.type,
+          kind: VIOLATION_TYPE_SHORT_LABELS[violation.type] ?? violation.type,
+          kindLabel: VIOLATION_TYPE_LABELS[violation.type] ?? violation.type,
           color: (trackId === undefined ? undefined : colors[trackId]) || colors.default,
           iconCode: animatable ? getIconCode(animatable.type, animatable.pub?.units) : "none",
           frames: violationTimeRange(
@@ -245,9 +271,17 @@ function ViolationRows({ violations, onlyTrack }: { violations: Violation[]; onl
               </span>
             </Tooltip>
             <span className="flex min-w-0 items-baseline gap-2">
-              <span className="min-w-0 truncate text-sm">{onlyTrack ? row.kind : row.track}</span>
+              <span
+                className="min-w-0 truncate text-sm"
+                title={onlyTrack ? row.kindLabel : row.track}
+              >
+                {onlyTrack ? row.kindLabel : row.track}
+              </span>
               {!onlyTrack && (
-                <span className="min-w-0 shrink-[100] truncate text-xs text-neutral-500 dark:text-neutral-400">
+                <span
+                  className="min-w-0 shrink-[100] truncate text-xs text-neutral-500 dark:text-neutral-400"
+                  title={row.kindLabel}
+                >
                   {row.kind}
                 </span>
               )}
