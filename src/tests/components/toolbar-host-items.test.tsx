@@ -37,6 +37,18 @@ it("puts the host's items after the editor's own sections", () => {
   expect(viewport.compareDocumentPosition(slot) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
 });
 
+it("sizes the editor's groups by the width the host's items leave them", () => {
+  render(<Toolbar {...props} hostItems={<button type="button">Pass mode</button>} />);
+  // The density breakpoints resolve against the nearest container: the groups' own,
+  // which holds every section and not the host's items.
+  const groups = screen.getByTestId("toolbar-groups");
+  expect(groups.classList.contains("@container")).toBe(true);
+  for (const section of ["view-section", "key-section", "violations-section", "viewport-section"]) {
+    expect(groups.contains(screen.getByTestId(section))).toBe(true);
+  }
+  expect(groups.contains(screen.getByTestId("toolbar-host-items"))).toBe(false);
+});
+
 it("adds nothing when the host gives no items", () => {
   render(<Toolbar {...props} />);
   expect(screen.queryByTestId("toolbar-host-items")).toBeNull();
