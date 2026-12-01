@@ -403,7 +403,7 @@ export const DataPoint = memo(function DataPoint({
         ctx,
         animationStore,
         markerTrackKeys,
-        !playing && combinedForegroundPoints.length > 0
+        animationStore && !playing && combinedForegroundPoints.length > 0
           ? {
               rowId: sourceRowId,
               entries: (
