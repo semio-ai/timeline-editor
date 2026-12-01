@@ -13,6 +13,14 @@ vi.mock("@react-three/drei", () => ({
   ),
 }));
 
+// T4 replaces Drei's Line with this internal primitive on integration. Keep the
+// trace renderer test at that same WebGL boundary across either implementation.
+vi.mock("../components/_internal/timeline-line", () => ({
+  TimelineLine: ({ points, color }: { points: number[][]; color: string }) => (
+    <span data-points={JSON.stringify(points)} data-color={color} />
+  ),
+}));
+
 // Server rendering intentionally reads no external host curve. For this deterministic
 // renderer test read the same host snapshot that a client subscription would supply.
 vi.mock("../host-curves", async (original) => {
