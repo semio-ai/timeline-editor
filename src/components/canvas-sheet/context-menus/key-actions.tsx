@@ -27,6 +27,7 @@ export function KeyContextMenu({
   onPaste,
   onDelete,
   onFlattenHandles,
+  onSwapLead,
   playerActions,
 }: {
   ctx: CanvasContextMenuContext;
@@ -46,11 +47,18 @@ export function KeyContextMenu({
   onPaste: (worldStamp: number) => void;
   onDelete: () => void;
   onFlattenHandles: () => void;
+  onSwapLead?: () => void;
   /** Commands for the menu's "Animation" section. */
   playerActions: PlayerMenuActions;
 }): ReactNode {
   return (
     <>
+      {onSwapLead && (
+        <>
+          <NestedItem onClick={onSwapLead}>Swap Lead</NestedItem>
+          <NestedSeparator />
+        </>
+      )}
       <NestedLabel>Edit</NestedLabel>
       <NestedItem
         onClick={onCut}

@@ -33,3 +33,27 @@ export function setFollowerKeyHandler(next: FollowerKeyHandler | undefined): voi
 export function followerKeyHandler(): FollowerKeyHandler | undefined {
   return handler;
 }
+
+/** A newly inserted numeric key's handle, in clip-local time. */
+export interface NewHandleSlopeRequest {
+  trackId: string;
+  namespaceId?: string;
+  instanceId: string;
+  /** World and clip-local key times, both in milliseconds. */
+  worldStamp: number;
+  localStamp: number;
+  side: "in" | "out";
+}
+
+/** Return value units per clip-local second, or undefined to keep the editor default. */
+export type NewHandleSlopeProvider = (request: NewHandleSlopeRequest) => number | undefined;
+let slopeProvider: NewHandleSlopeProvider | undefined;
+
+/** Sets or clears the optional provider for slopes of newly inserted handles. */
+export function setNewHandleSlopeProvider(next: NewHandleSlopeProvider | undefined): void {
+  slopeProvider = next;
+}
+
+export function newHandleSlopeProvider(): NewHandleSlopeProvider | undefined {
+  return slopeProvider;
+}

@@ -345,3 +345,15 @@ supplies these fields, while the standalone lockfile installs `@semio/data 0.1.0
 whose declarations only name the earlier limits. Local typed intersections keep
 this additive pass-through precise until the producer publishes the declarations;
 they do not change the package dependency or impose new limits on legacy values.
+
+## Host key actions and insertion slopes
+
+The editable key marker context menu can invoke `setFollowerKeyHandler` with
+its row, entries and marker world stamp, sharing the follower-circle contract.
+The host decides the lead; the editor does not infer a level policy.
+`setNewHandleSlopeProvider` supplies value units per clip-local second for each
+side of a numeric key inserted through `insertKeypointAtWorldStamp`. Finite
+slopes become explicit handle value deltas using local millisecond offsets;
+missing providers, declined or non-finite slopes, and sides without a numeric
+neighbor preserve the insertion's existing transition. See the package README
+for the public contract and preview behavior.

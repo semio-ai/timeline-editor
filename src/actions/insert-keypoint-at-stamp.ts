@@ -1,3 +1,4 @@
+import { newHandleSlopeProvider } from "../host-keys";
 import { computeLocalStamp } from "../functions/compute-instance-time";
 import { type AnimationData, TransitionDirective } from "../store-types";
 import type { SimpleKeypoint, SimpleRawValue, SimpleTrack } from "../types/data/simple-track";
@@ -58,6 +59,13 @@ export function insertKeypointAtWorldStamp(
         ...(split.inserted.transitions ?? {}),
         pairing: preferences.pairing,
       };
+      applyHostSlopes(
+        split.inserted as SimpleKeypoint,
+        track,
+        worldStamp,
+        instanceId,
+        resolved?.namespaceId,
+      );
       return split.inserted as SimpleKeypoint;
     }
   }
@@ -91,6 +99,8 @@ export function insertKeypointAtWorldStamp(
       defaults: preferences,
     }),
   };
+
+  applyHostSlopes(newPoint, track, worldStamp, instanceId, resolved?.namespaceId);
 
   // Insert maintaining sort order. If an equal stamp exists, we insert after earlier points with same stamp.
   const rawInsertIndex = findInsertIndex(track.points, newPoint.stamp);
@@ -146,4 +156,36 @@ function findInsertIndex(points: SimpleKeypoint[], stamp: number): number {
     }
   }
   return -1; // append
+}
+
+/** Replace only sides for which the host supplies a finite slope and a neighbor exists. */
+function applyHostSlopes(
+  point: SimpleKeypoint,
+  track: SimpleTrack,
+  worldStamp: number,
+  instanceId: string,
+  namespaceId?: string,
+): void {
+  const provider = newHandleSlopeProvider();
+  if (!provider || typeof point.value !== "number") return;
+  const others = track.points
+    .filter((p) => p.id !== point.id)
+    .slice()
+    .sort((a, b) => a.stamp - b.stamp);
+  const { prevPoint, nextPoint } = findInsertionNeighbors(others, point.stamp);
+  for (const side of ["in", "out"] as const) {
+    const neighbor = side === "in" ? prevPoint : nextPoint;
+    if (!neighbor || typeof neighbor.value !== "number") continue;
+    const slope = provider({
+      trackId: track.id,
+      namespaceId,
+      instanceId,
+      worldStamp,
+      localStamp: point.stamp,
+      side,
+    });
+    if (slope === undefined || !Number.isFinite(slope)) continue;
+    const x = (neighbor.stamp - point.stamp) / 3;
+    point.transitions = { ...point.transitions, [side]: { x, y: (slope * x) / 1000 } };
+  }
 }

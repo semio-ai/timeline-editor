@@ -45,7 +45,14 @@ export { animationIconRegistry, type AnimationIconName } from "./icons/registry"
 export * from "./functions";
 export * from "./keybindings";
 export { setHostCurves, type HostCurve } from "./host-curves";
-export { setFollowerKeyHandler, type FollowerKeyClick, type FollowerKeyHandler } from "./host-keys";
+export {
+  setFollowerKeyHandler,
+  setNewHandleSlopeProvider,
+  type FollowerKeyClick,
+  type FollowerKeyHandler,
+  type NewHandleSlopeRequest,
+  type NewHandleSlopeProvider,
+} from "./host-keys";
 export * from "./test-fixtures";
 
 // The values store of @semio/data, re-exported for hosts that import it from here.

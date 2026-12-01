@@ -266,3 +266,21 @@ version's `staged/v<version>` tag from origin.
 ## License
 
 Apache-2.0
+
+## Host key actions
+
+`setFollowerKeyHandler` handles follower-circle clicks and, when installed,
+adds **Swap Lead** to editable key hexagons' context menus. Both send the row,
+its track entries, and the world stamp in milliseconds to the same handler;
+the host decides what the action means. Normal selection and dragging are unchanged.
+
+`setNewHandleSlopeProvider` optionally supplies a slope for either side of a
+numeric key inserted at a world stamp. The request identifies the track,
+namespace, instance, side, and world and clip-local stamps in milliseconds.
+Return value units per **clip-local second** or `undefined` to keep the existing
+insertion behavior. A finite slope replaces that side with an explicit handle
+when a numeric neighbor exists; its time delta is one third of the distance to
+that neighbor, and its value delta is slope × delta milliseconds / 1000. Clear
+either handler by passing `undefined`. The slope provider runs during insertion,
+including drag previews, and should be pure. Keys inserted by other APIs that
+accept explicit transitions retain those transitions.

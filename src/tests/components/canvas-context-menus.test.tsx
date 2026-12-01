@@ -129,3 +129,26 @@ describe("canvas context menus rendered outside the animation provider", () => {
     expect(errors).toEqual([]);
   });
 });
+
+it("invokes the follower handler for the clicked leader key", async () => {
+  const { setFollowerKeyHandler } = await import("../../host-keys");
+  const handler = vi.fn(() => true);
+  setFollowerKeyHandler(handler);
+  const hostKey = {
+    rowId: "row",
+    entries: [{ trackId: "track", namespaceId: "ns", instanceId: "instance" }],
+    stamp: 750,
+    atKey: true,
+  };
+  try {
+    renderOutsideProvider({
+      name: "leader",
+      items: (ctx, store) => buildKeyMenuItems(ctx, store, ["track"], hostKey),
+    });
+    fireEvent.contextMenu(screen.getByTestId("canvas"));
+    fireEvent.click(await screen.findByText("Swap Lead"));
+    await waitFor(() => expect(handler).toHaveBeenCalledWith(hostKey));
+  } finally {
+    setFollowerKeyHandler(undefined);
+  }
+});
