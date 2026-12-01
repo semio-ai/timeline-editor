@@ -84,8 +84,8 @@ const resolveRowVisual: ResolveRowVisual<ViolationRow> = (state, row) => ({
 /**
  * The violation popover as a band's tooltip draws it. Don't render
  * {@link ViolationPanel} as tooltip content directly: the host drawing a
- * tooltip can sit outside the editor's providers — Studio keeps one host for
- * its whole app, above every pane's store — and the panel reads the store, so
+ * tooltip can sit outside the editor's providers, such as an app-wide host
+ * above every pane's store, and the panel reads the store, so
  * it would throw there. The band hands over the store it reads, and this
  * provides it, with the names and colours derived from it, around the panel.
  */
