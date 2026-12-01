@@ -34,6 +34,7 @@ export function KeyStrip({
     nextEnabled,
     dashed,
     keyState,
+    follows,
     onPrev,
     onNext,
     onPrevPreviewEnter,
@@ -45,7 +46,7 @@ export function KeyStrip({
 
   const [hovered, setHovered] = useState(false);
 
-  const center = getCenter(hovered, keyState);
+  const center = getCenter(hovered, keyState, follows);
   const fillOpacity = getFillOpacity(hovered, keyState);
   const keyDashed = keyState === "none" ? dashed : false;
 
@@ -73,19 +74,30 @@ export function KeyStrip({
           fillOpacity={fillOpacity}
           dashed={keyDashed}
           center={center}
+          shape={follows ? "circle" : "hexagon"}
         />
       }
-      centerAltText={keyState !== "full" ? "Add Key" : "Remove Key"}
+      // A row that takes no edits offers no action, so its key button names
+      // none: a follower there cannot take the lead.
+      centerAltText={authoringDisabled ? "Read Only" : centerAltText(keyState, follows)}
     />
   );
+}
+
+function centerAltText(keyState: "none" | "partial" | "full", follows: boolean): string {
+  if (follows) return keyState === "full" ? "Lead Here" : "Add Leading Key";
+  return keyState !== "full" ? "Add Key" : "Remove Key";
 }
 
 function getCenter(
   hovered: boolean,
   keyState: "none" | "partial" | "full",
-): "plus" | "minus" | undefined {
+  follows: boolean,
+): "plus" | "minus" | "dot" | undefined {
   if (!hovered) return undefined;
-  if (keyState === "full") return "minus";
+  // A full follower key is taken over, not removed: its click makes this
+  // row's level lead, so it offers a dot rather than a minus.
+  if (keyState === "full") return follows ? "dot" : "minus";
   return "plus";
 }
 

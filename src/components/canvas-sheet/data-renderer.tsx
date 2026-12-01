@@ -27,6 +27,8 @@ import {
   rowStampOf,
   shouldRowShowHandles,
   worldStampOf,
+  violationSelection,
+  type ViolationSelection,
 } from "../../functions";
 import { rowRenderSamples } from "../../functions/materialize-segment-sample";
 import {
@@ -45,11 +47,14 @@ import {
 } from "../../store-types";
 import { DEFAULT_COLOR, RENDER_MORPH_SPRING, Z } from "../../constants";
 import { AnimationContext } from "../../context";
+import { useHostCurve } from "../../host-curves";
 import { DataPoint } from "./data-point";
 import { FrustumBackground } from "./frustum-background";
 import { ViolationRenderer } from "./violation-renderer";
 import { TransitionSegment } from "./transition-segment";
+import { FadedSpans, FollowerKeys, TraceLine } from "./host-curve";
 import { BezierHandles } from "./bezier-handles";
+import { MetaCurveLine } from "./meta-curve-line";
 import { buildTrackMenuItems } from "./context-menus";
 
 const HANDLE_REVEAL_DELAY_MS = 120;
@@ -67,6 +72,7 @@ const DataPointsRenderer = memo(function DataPointsRenderer({
   height = 36,
   colorOverride,
   holdCountDuringDrag = false,
+  unused,
 }: {
   sourceRow: SourceRow;
   selectionFrames: SelectionFrame[];
@@ -80,6 +86,8 @@ const DataPointsRenderer = memo(function DataPointsRenderer({
   height?: number;
   colorOverride?: string;
   holdCountDuringDrag?: boolean;
+  /** Spans where the row's keys are not what plays; keys in them are drawn faded. */
+  unused?: [number, number][];
 }) {
   const instanceCount = selectionFrames.length * 2;
   const stableCountRef = useRef(instanceCount);
@@ -148,6 +156,7 @@ const DataPointsRenderer = memo(function DataPointsRenderer({
           verticalBounds={verticalBounds}
           verticalAxisRange={verticalAxisRange}
           colorOverride={colorOverride}
+          unused={unused}
         />
       ))}
     </Instances>
@@ -219,12 +228,12 @@ export const DataRenderer = memo(function DataRenderer({
       (state: StoreState) => state.preferences.violationVisibility ?? ViolationVisibility.Visible,
     ),
   );
-  const violationSelectedTrackIds = useMemo<ReadonlySet<string> | undefined>(
+  const violationSelectionShown = useMemo<ViolationSelection | undefined>(
     () =>
       violationVisibility === ViolationVisibility.Selection
-        ? new Set(selectionState.keypoints.keys())
+        ? violationSelection(selectionState)
         : undefined,
-    [violationVisibility, selectionState.keypoints],
+    [violationVisibility, selectionState],
   );
   const hasActiveDrag = useAnimationStore(
     useShallow((state: StoreState) => Boolean(state.dragState)),
@@ -495,10 +504,22 @@ export const DataRenderer = memo(function DataRenderer({
     return { ...computedData.verticalBounds, visualOffset: 0, visualScale: 1 };
   }, [computedData, viewId, height]);
 
-  const effectiveVerticalBounds = useMemo(
-    () => ({ min: axisRange.min, max: axisRange.max }),
-    [axisRange.max, axisRange.min],
-  );
+  const host = useHostCurve(sourceRow?.id);
+  // A row with a trace takes its vertical scale from the trace, since it has
+  // no keys of its own to take one from.
+  // A trace row is scaled to its trace; a row with values that follow
+  // another level is scaled to cover its keys and those values both.
+  const effectiveVerticalBounds = useMemo(() => {
+    const extra = host?.trace?.length ? host.trace : host?.follow;
+    if (!extra?.length) return { min: axisRange.min, max: axisRange.max };
+    let min = host?.trace?.length ? Infinity : axisRange.min;
+    let max = host?.trace?.length ? -Infinity : axisRange.max;
+    for (const [, value] of extra) {
+      if (value < min) min = value;
+      if (value > max) max = value;
+    }
+    return { min, max };
+  }, [axisRange.max, axisRange.min, host]);
 
   if (!sourceRow || !computedData) return null;
 
@@ -542,6 +563,7 @@ export const DataRenderer = memo(function DataRenderer({
             height={height - 1}
             colorOverride={rowMuted ? DEFAULT_COLOR : undefined}
             holdCountDuringDrag={hasActiveDrag}
+            unused={host?.unused}
           />
 
           {/* Render transition segments */}
@@ -567,6 +589,58 @@ export const DataRenderer = memo(function DataRenderer({
               </Fragment>
             );
           })}
+          {host?.trace && (
+            <TraceLine
+              trace={host.trace}
+              xTransform={xTransform}
+              trackRender={renderMode}
+              height={height - 1}
+              verticalBounds={effectiveVerticalBounds}
+              verticalAxisRange={axisRange}
+              layer={transitionLayer}
+              color={color}
+            />
+          )}
+          {host?.followerKeys &&
+            (sourceRow.data.length === 1 || renderMode !== TrackRender.Spline) && (
+              <FollowerKeys
+                keys={host.followerKeys}
+                xTransform={xTransform}
+                trackRender={renderMode}
+                height={height - 1}
+                verticalBounds={effectiveVerticalBounds}
+                verticalAxisRange={axisRange}
+                color={rowMuted ? DEFAULT_COLOR : color}
+                theme={theme}
+              />
+            )}
+          {host?.unused && (
+            <FadedSpans
+              unused={host.unused}
+              follow={host.follow}
+              segments={computedData.render?.segments ?? []}
+              renderSampleCache={renderSampleCache}
+              xTransform={xTransform}
+              trackRender={renderMode}
+              height={height - 1}
+              verticalBounds={effectiveVerticalBounds}
+              verticalAxisRange={axisRange}
+              layer={transitionLayer}
+              color={resolvedSegmentColor}
+              theme={theme}
+            />
+          )}
+          {renderMode === TrackRender.Spline && sourceRow.data.length === 1 && (
+            <MetaCurveLine
+              trackId={sourceRow.data[0].trackId}
+              xTransform={xTransform}
+              height={height - 1}
+              verticalBounds={effectiveVerticalBounds}
+              verticalAxisRange={axisRange}
+              color={resolvedSegmentColor}
+              layer={transitionLayer}
+            />
+          )}
           {rowHandlesEligible && handlesDelayReady && renderHandles.length > 0 && (
             <BezierHandles
               handles={renderHandles}
@@ -597,7 +671,7 @@ export const DataRenderer = memo(function DataRenderer({
                 layer={transitionLayer}
                 xTransform={xTransform}
                 sourceRowId={sourceRowId}
-                selectedTrackIds={violationSelectedTrackIds}
+                selection={violationSelectionShown}
               />
             )}
         </>

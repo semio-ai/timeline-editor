@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
+import { computeViolationSet } from "../../../functions/compute-violation-set";
 import {
   computeDerivedState,
   retryDelay,
@@ -75,10 +76,9 @@ describe("cached derived build", () => {
         const fresh = computeDerivedState(selectDerivedInputs(state), 0);
         expect(normalize(state.derivedSnapshot), where).toEqual(normalize(fresh));
 
-        // Violation ids are their content, so the cached and fresh builds agree
-        // on them exactly, not only up to renaming. A track's lists hold its
-        // violations in its own time; a row of several instances holds the
-        // same violations moved into world time, under the same ids.
+        // Continued violations keep their previous ids. Semantic parity above
+        // normalizes ids in the objects, map keys and segment references.
+        // Every row keeps instance-local objects under its track's same ids.
         const trackViolations = trackViolationsIn(state.derivedSnapshot!);
         const trackViolationIds = new Set(trackViolations.map((violation) => violation.id));
         Object.entries(state.derivedSnapshot!.rows).forEach(([rowId, row]) => {
@@ -89,22 +89,15 @@ describe("cached derived build", () => {
             ).toBe(true);
           });
         });
-        trackViolations.forEach((violation) => {
-          // Spelled out rather than taken from `violationId`, so a change to
-          // what the id is made of fails here.
-          expect(violation.id, where).toBe(
-            `violation:${JSON.stringify([
-              violation.namespace,
-              violation.instanceId,
-              violation.trackId,
-              violation.type,
-              violation.stampRange.start,
-            ])}`,
-          );
-        });
         Object.entries(state.derivedSnapshot!.rows).forEach(([rowId, row]) => {
-          expect(row.computed.violationSet?.id, `${where} row ${rowId}`).toBe(
-            fresh.rows[rowId]?.computed.violationSet?.id,
+          const set = row.computed.violationSet;
+          set.segments.forEach((segment) => {
+            segment.violations.forEach((id) =>
+              expect(set.violations[id], `${where} row ${rowId}`).toBeDefined(),
+            );
+          });
+          expect(set.id, `${where} row ${rowId}`).toBe(
+            computeViolationSet({ row: Object.values(set.violations) }).id,
           );
         });
         step += 1;
@@ -141,16 +134,20 @@ describe("cached derived build", () => {
         const fresh = computeDerivedState(selectDerivedInputs(store.getState()), 0);
         const before = new Map(placedViolationsIn(previous));
         const now = new Map(placedViolationsIn(snapshot));
-        placedViolationsIn(fresh).forEach(([place, violation]) => {
+        expect(normalize(snapshot), where).toEqual(normalize(fresh));
+        now.forEach((violation, place) => {
           const old = before.get(place);
-          if (old && JSON.stringify(old) !== JSON.stringify(violation)) {
-            expect(now.get(place), `${where} ${place}`).not.toBe(old);
+          if (old && JSON.stringify(normalize(old)) !== JSON.stringify(normalize(violation))) {
+            expect(violation, `${where} ${place}`).not.toBe(old);
           }
         });
         const previousRows = previous.rows;
         Object.entries(fresh.rows).forEach(([rowId, row]) => {
           const old = previousRows[rowId]?.computed.violationSet;
-          if (old && JSON.stringify(old) !== JSON.stringify(row.computed.violationSet)) {
+          if (
+            old &&
+            JSON.stringify(normalize(old)) !== JSON.stringify(normalize(row.computed.violationSet))
+          ) {
             expect(snapshot.rows[rowId]?.computed.violationSet, `${where} row ${rowId}`).not.toBe(
               old,
             );

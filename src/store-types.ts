@@ -25,12 +25,16 @@ import type {
   Namespace,
   DerivedSnapshot,
   TransitionInfo,
+  TrackKey,
+  Violation,
+  ViolationType,
 } from "./types";
 import { StandardTransitionType, TransitionDirective, TransitionPairing } from "./types";
 import type { SelectionState } from "./types/util/selection-state";
 import type { SimpleKeypoint, SimpleRawValue, SimpleTrack } from "./types/data/simple-track";
 import type { TrackEvaluator } from "./functions/track-curve";
 import type { FeedbackProvider } from "./functions/feedback-provider";
+import type { MetaCurve } from "./types/data/meta-curve";
 
 export { TransitionDirective };
 
@@ -169,6 +173,17 @@ export enum ViolationVisibility {
 }
 
 /**
+ * How strongly violation bands draw. Medium is the plain band; Low fades it;
+ * High strengthens it, edges it, and moves a track colour too close to the
+ * background away from it in lightness.
+ */
+export enum ViolationSalience {
+  High = "high",
+  Medium = "medium",
+  Low = "low",
+}
+
+/**
  * Controls which controls appear in the right-side strip of each track row.
  * - KeySkip: Skip-back, keypoint add/remove, skip-forward (default).
  * - Properties: Visibility, mute, lock toggles.
@@ -182,6 +197,8 @@ export interface AnimationPreferencesPatch {
   controlStripMode?: ControlStripMode;
   handleVisibility?: HandleVisibility;
   violationVisibility?: ViolationVisibility;
+  violationSalience?: ViolationSalience;
+  hiddenViolationTypes?: ViolationType[];
   newKeyDefaults?: {
     transitions?: Partial<NewKeyTransitionPreferences>;
   };
@@ -231,6 +248,51 @@ export interface AnimationData {
    */
   tracks: Record<string, SimpleTrack>;
   /**
+   * Values the host derived from tracks, by track id, each drawn over its
+   * track's row in spline mode: one curve, or several, each told apart by its
+   * style (`MetaCurve.dashed`). The host writes it with `setState` and keeps
+   * it in step with `tracks`; the editor only reads it, and a track with no
+   * entry draws none.
+   */
+  metaCurves?: Record<string, MetaCurve | readonly MetaCurve[]>;
+  /**
+   * Violations a host computed, by track key (`namespace/instance/track`,
+   * `buildTrackKey`). A key present here, even with no violation, is a track
+   * the host checks: the editor runs none of its own checks there and shows
+   * the host's violations, for the stored tracks and for a drag's preview
+   * alike, so the host keeps it in step with both. The editor only reads it.
+   */
+  hostViolations?: Partial<Record<TrackKey, Violation[]>>;
+  /**
+   * Violations a host computed of an entity as a whole, by namespace id: where
+   * no track applies, as when a robot's joint no track moves breaks its torque
+   * limit (see {@link Violation}). Each names its `subject` and no track, in
+   * the timeline's time. A namespace present here, even with no violation, is
+   * an entity the host checks as a whole: the timeline always shows its
+   * entity's row, where these violations sit, so its rows keep their place as
+   * violations come and go. The editor only reads it.
+   */
+  hostEntityViolations?: Partial<Record<string, Violation[]>>;
+  /**
+   * The kinds of violation the host could not check, each with why: torque on
+   * a robot whose GLB gives no masses, say. The toolbar's Types menu marks
+   * each as not checked, with its reasons. The editor only reads it.
+   */
+  uncheckedViolationTypes?: Partial<Record<ViolationType, string[]>>;
+  /**
+   * Whether the host's violation inspector is open. The toolbar's violation
+   * count opens and closes it; the host shows it, as the violation list or,
+   * with `inspectedViolationId` set, one violation's detail.
+   */
+  violationListOpen?: boolean;
+  /**
+   * The violation the host's inspector shows in detail, by its id — stable
+   * across edits that keep its interval overlapping (`withStableIds`). The
+   * timeline's popover opens one with Show Details and shows it as selected.
+   * An id no current violation has is the host's to show as nothing selected.
+   */
+  inspectedViolationId?: string;
+  /**
    * Duration of the playback region, in milliseconds.
    */
   duration: number;
@@ -274,6 +336,14 @@ export interface AnimationData {
     handleVisibility: HandleVisibility;
     /** Controls when violation overlays are rendered. */
     violationVisibility: ViolationVisibility;
+    /** How strongly violation bands draw; Medium when unset. */
+    violationSalience?: ViolationSalience;
+    /**
+     * The kinds of violation the timeline leaves out — of its bands, its
+     * violation count and its track markers; none when unset. A kind added
+     * later shows until someone hides it.
+     */
+    hiddenViolationTypes?: ViolationType[];
   };
   animatables: Record<string, AnimatableValue>;
 
@@ -836,6 +906,16 @@ export interface AnimationActions {
    * @param preferences - The preferences to set.
    */
   setPreferences: (preferences: AnimationPreferencesPatch) => void;
+  /**
+   * Opens or closes the host's violation inspector (`violationListOpen`).
+   * Closing it also lets go of the violation it showed in detail.
+   */
+  setViolationListOpen: (open: boolean) => void;
+  /**
+   * Shows a violation's detail in the host's inspector, opening it, or, given
+   * `undefined`, goes back to the list (`inspectedViolationId`).
+   */
+  inspectViolation: (violationId: string | undefined) => void;
   /**
    * Update the duration of an animation.
    * @param animationId - The ID of the animation.

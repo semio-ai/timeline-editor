@@ -1,10 +1,24 @@
-import { memo, useState, useEffect, useMemo } from "react";
+import { memo, useContext, useState, useEffect, useMemo } from "react";
 import { useShallow } from "zustand/shallow";
 import { Theme, useTooltipAnchor } from "@semio/ui";
 import { MotionValue, useSpring } from "motion/react";
 import { useAnimationStore, useColors, useDiagonalMaterial } from "../../hooks";
 import { LayerBand, Violation, ViolationSet } from "../../types";
-import { ViolationPanel } from "../violation-panel";
+import { ViolationPopover } from "../violation-panel";
+import { AnimationContext } from "../../context";
+import {
+  VIOLATION_BAND_NAME,
+  inViolationSelection,
+  shownViolationSegments,
+  type ViolationSelection,
+} from "../../functions/violation-types";
+import {
+  BAND_FILL_OPACITY,
+  BAND_STRIPE_OPACITY,
+  salientColor,
+  salientOpacity,
+} from "../../functions/violation-salience";
+import { ViolationSalience } from "../../store-types";
 import { Z } from "../../constants";
 
 // Renders a single violation segment as a mesh
@@ -21,7 +35,8 @@ const ViolationSegment = memo(function ViolationSegment({
   globalOpacityMV,
   xTransform,
   sourceRowId,
-  selectedTrackIds,
+  selection,
+  salience = ViolationSalience.Medium,
 }: {
   segment: {
     id: string;
@@ -39,24 +54,30 @@ const ViolationSegment = memo(function ViolationSegment({
   globalOpacityMV?: MotionValue<number>;
   xTransform?: (stamp: number) => number;
   sourceRowId: string;
-  selectedTrackIds?: ReadonlySet<string>;
+  selection?: ViolationSelection;
+  salience?: ViolationSalience;
 }) {
   const [hovered, setHovered] = useState(false);
 
   // Unique per source row + segment, so the same violation in different rows gets separate anchors
   const tooltipId = `violation-${sourceRowId}-${segment.id}`;
 
+  // The tooltip host can draw the popover outside the store's provider, so
+  // the popover is handed the store this band reads (`ViolationPopover`).
+  const store = useContext(AnimationContext);
   // Memoize panel JSX so unrelated re-renders (hover toggles) don't churn
   // useTooltipAnchor's content-update effect.
   const tooltipContent = useMemo(
-    () => (
-      <ViolationPanel
-        segment={segment}
-        violations={violations}
-        selectedTrackIds={selectedTrackIds}
-      />
-    ),
-    [segment, violations, selectedTrackIds],
+    () =>
+      store ? (
+        <ViolationPopover
+          store={store}
+          segment={segment}
+          violations={violations}
+          selection={selection}
+        />
+      ) : null,
+    [store, segment, violations, selection],
   );
 
   // 3D overlay setup — click to reveal violation details.
@@ -80,30 +101,36 @@ const ViolationSegment = memo(function ViolationSegment({
   });
 
   // Get all track IDs involved in this segment. In Selection mode the
-  // surfaced color matches the popover — restricted to the selected tracks
-  // so the stripe and the popover header agree.
+  // surfaced color matches the popover — restricted to the selection — so the
+  // stripe and the popover header agree. An entity's own violation has no
+  // track, and its band takes the default colour.
   const trackIds = useMemo(
     () =>
       Array.from(
         new Set(
           segment.violations
-            .filter((id) => violations[id].instanceId === activeAnimationId)
-            .filter(
-              (id) =>
-                !selectedTrackIds || selectedTrackIds.has(violations[id].trackId as string),
-            )
-            .map((id) => violations[id].trackId as string),
+            .map((id) => violations[id])
+            .filter((violation) => violation.instanceId === activeAnimationId)
+            .filter((violation) => !selection || inViolationSelection(violation, selection))
+            .flatMap((violation) => (violation.trackId === undefined ? [] : [violation.trackId])),
         ),
       ),
-    [segment.violations, violations, activeAnimationId, selectedTrackIds],
+    [segment.violations, violations, activeAnimationId, selection],
   );
-  const color = useColors(trackIds);
+  const trackColor = useColors(trackIds);
+  // Salience scales the band's opacities and, for High, keeps its colour
+  // clear of the background (`violation-salience.ts`).
+  const color = useMemo(
+    () => salientColor(trackColor, salience, theme),
+    [trackColor, salience, theme],
+  );
+  const stripeOpacity = salientOpacity(BAND_STRIPE_OPACITY[layer], salience);
 
   // Create diagonal material using the hook with theme-aware properties
   const diagonalMaterial = useDiagonalMaterial({
     color,
-    opacity: LAYER_TO_OPACITY[layer] + (hovered ? 0.2 : 0.0),
-    baselineOpacity: LAYER_TO_BASELINE_OPACITY[layer],
+    opacity: Math.min(1, stripeOpacity + (hovered ? 0.2 : 0.0)),
+    baselineOpacity: salientOpacity(BAND_FILL_OPACITY[layer], salience),
     stripeWidth: 8.0,
     stripeSpacing: 16.0,
     theme,
@@ -112,6 +139,15 @@ const ViolationSegment = memo(function ViolationSegment({
     measureFromBottom,
     globalOpacityMV,
   });
+
+  const bandData = useMemo(
+    () => ({
+      violationTypes: [...new Set(segment.violations.map((id) => violations[id]?.type))].filter(
+        Boolean,
+      ),
+    }),
+    [segment.violations, violations],
+  );
 
   // Geometry: width = end - start, centered at (start + end)/2
   const start = segment.stampRange.start;
@@ -123,23 +159,40 @@ const ViolationSegment = memo(function ViolationSegment({
   const y = 0;
 
   return (
-    <mesh
-      ref={meshRef as any}
-      position={[x, y, Z.Violations]}
-      material={diagonalMaterial as any}
-      onClick={(e) => {
-        e.stopPropagation();
-        toggleViolation?.(e);
-      }}
-      onPointerOver={() => setHovered(true)}
-      onPointerOut={() => {
-        setHovered(false);
-        onPointerLeave?.();
-      }}
-      onPointerMove={onPointerMove}
-    >
-      <planeGeometry args={[width, height]} />
-    </mesh>
+    <>
+      <mesh
+        ref={meshRef as any}
+        name={VIOLATION_BAND_NAME}
+        userData={bandData}
+        position={[x, y, Z.Violations]}
+        material={diagonalMaterial as any}
+        onClick={(e) => {
+          e.stopPropagation();
+          toggleViolation?.(e);
+        }}
+        onPointerOver={() => setHovered(true)}
+        onPointerOut={() => {
+          setHovered(false);
+          onPointerLeave?.();
+        }}
+        onPointerMove={onPointerMove}
+      >
+        <planeGeometry args={[width, height]} />
+      </mesh>
+      {/* A High band's 1 px solid edge along its top and bottom; it takes no clicks. */}
+      {salience === ViolationSalience.High &&
+        [height / 2 - 0.5, -height / 2 + 0.5].map((edgeY) => (
+          <mesh key={edgeY} position={[x, y + edgeY, Z.Violations + 1]} raycast={() => null}>
+            <planeGeometry args={[width, 1]} />
+            <meshBasicMaterial
+              color={color}
+              transparent
+              opacity={stripeOpacity}
+              depthWrite={false}
+            />
+          </mesh>
+        ))}
+    </>
   );
 });
 
@@ -155,11 +208,11 @@ export interface ViolationRendererProps {
   /** Source row ID that owns this renderer — used to generate unique overlay anchor IDs. */
   sourceRowId: string;
   /**
-   * When provided, only segments whose violations involve at least one of
-   * these tracks are rendered. An empty set renders nothing. Leave undefined
-   * to render every segment.
+   * When provided, only segments with a violation the selection covers are
+   * rendered (`inViolationSelection`). Leave undefined to render every
+   * segment.
    */
-  selectedTrackIds?: ReadonlySet<string>;
+  selection?: ViolationSelection;
 }
 
 export const ViolationRenderer = memo(function ViolationRenderer({
@@ -172,7 +225,7 @@ export const ViolationRenderer = memo(function ViolationRenderer({
   layer = LayerBand.Background,
   xTransform,
   sourceRowId,
-  selectedTrackIds,
+  selection,
 }: ViolationRendererProps) {
   const activeAnimationId = useAnimationStore(
     useShallow((state) => state.selectionState.instanceId),
@@ -185,15 +238,17 @@ export const ViolationRenderer = memo(function ViolationRenderer({
     return () => clearTimeout(t);
   }, [globalOpacityMV]);
 
-  const visibleSegments = useMemo(() => {
-    if (!selectedTrackIds) return violationSet.segments;
-    return violationSet.segments.filter((segment) =>
-      segment.violations.some((vid) => {
-        const trackId = violationSet.violations[vid]?.trackId;
-        return trackId !== undefined && selectedTrackIds.has(trackId);
-      }),
-    );
-  }, [violationSet, selectedTrackIds]);
+  const hiddenTypes = useAnimationStore(
+    useShallow((state) => state.preferences.hiddenViolationTypes),
+  );
+
+  const visibleSegments = useMemo(
+    () => shownViolationSegments(violationSet, new Set(hiddenTypes ?? []), selection),
+    [violationSet, selection, hiddenTypes],
+  );
+  const salience = useAnimationStore(
+    useShallow((state) => state.preferences.violationSalience ?? ViolationSalience.Medium),
+  );
 
   return (
     <>
@@ -212,25 +267,10 @@ export const ViolationRenderer = memo(function ViolationRenderer({
           globalOpacityMV={globalOpacityMV}
           xTransform={xTransform}
           sourceRowId={sourceRowId}
-          selectedTrackIds={selectedTrackIds}
+          selection={selection}
+          salience={salience}
         />
       ))}
     </>
   );
 });
-
-// Stripe opacity — the diagonal lines themselves
-const LAYER_TO_OPACITY: Record<LayerBand, number> = {
-  [LayerBand.Background]: 0.18,
-  [LayerBand.ForegroundLocked]: 0.25,
-  [LayerBand.ForegroundUnselected]: 0.35,
-  [LayerBand.ForegroundSelected]: 0.5,
-};
-
-// Fill opacity — the tinted area between stripes (used directly, not multiplied)
-const LAYER_TO_BASELINE_OPACITY: Record<LayerBand, number> = {
-  [LayerBand.Background]: 0.06,
-  [LayerBand.ForegroundLocked]: 0.08,
-  [LayerBand.ForegroundUnselected]: 0.1,
-  [LayerBand.ForegroundSelected]: 0.15,
-};

@@ -1,6 +1,7 @@
 import type { AnimatableValue, RawValue } from "@semio/data";
 import type { Track, TrackKey, Violation } from "../types";
 import type { SimpleTrack } from "../types/data/simple-track";
+import { withStableIds } from "./stable-violation-ids";
 import { computeInstanceTrackViolations } from "./compute-track-violations";
 import { trackCurve, type TrackEvaluator } from "./track-curve";
 
@@ -43,8 +44,9 @@ export interface FeedbackSubject {
  *   on one track depends on that track; a check across a chain (a joint torque)
  *   depends on every track in it, and the provider must recompute it when any
  *   of them changes.
- * - Violation ids are derived from content (see `violationId`), so a violation
- *   computed again keeps its id.
+ * - New violation ids are derived from content (see `violationId`). The
+ *   default provider uses `withStableIds` so overlapping continuations keep
+ *   their prior ids when edits move their ranges; hosts keep their own ids stable.
  * - `subscribe` lets a provider answer late: it returns what it has now, and
  *   calls the listener when a later answer replaces it. The store rebuilds the
  *   snapshot then, as for a write.
@@ -110,6 +112,7 @@ interface CachedViolations {
  */
 export function createTrackFeedbackProvider(): FeedbackProvider {
   let cache = new Map<Track<RawValue>, Map<string, CachedViolations>>();
+  let previous = new Map<string, Violation[]>();
 
   const cached = (
     next: Map<Track<RawValue>, Map<string, CachedViolations>>,
@@ -133,7 +136,12 @@ export function createTrackFeedbackProvider(): FeedbackProvider {
             timescale: subject.timescale,
             animatable: subject.animatable,
             evaluator,
-            violations: computeSubjectViolations(subject, evaluator),
+            violations: withStableIds(
+              previous.get(
+                JSON.stringify([subject.namespaceId, subject.instanceId, subject.trackId]),
+              ),
+              computeSubjectViolations(subject, evaluator),
+            ),
           };
     let byInstance = next.get(subject.track);
     if (!byInstance) {
@@ -150,6 +158,12 @@ export function createTrackFeedbackProvider(): FeedbackProvider {
       const result = new Map<TrackKey, Violation[]>();
       subjects.forEach((subject) => result.set(subject.trackKey, cached(next, subject, evaluator)));
       cache = next;
+      previous = new Map(
+        subjects.map((subject) => [
+          JSON.stringify([subject.namespaceId, subject.instanceId, subject.trackId]),
+          result.get(subject.trackKey)!,
+        ]),
+      );
       return result;
     },
     preview: (subject, evaluator) => computeSubjectViolations(subject, evaluator),

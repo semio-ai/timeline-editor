@@ -3,10 +3,16 @@ import { Icon } from "@semio/ui";
 export interface KeyIconProps {
   /** Render the dashed keyframe outline. */
   dashed?: boolean;
-  /** Glyph in the keyframe center: an add (`plus`) or remove (`minus`) affordance. */
-  center?: "plus" | "minus";
+  /**
+   * Glyph in the keyframe center: an add (`plus`), remove (`minus`) or take
+   * the lead (`dot`) affordance. `dot` is what a follower key offers, since
+   * clicking it changes which level leads rather than adding or removing a key.
+   */
+  center?: "plus" | "minus" | "dot";
   /** Fill opacity of the keyframe body (`0` = hollow/outline). */
   fillOpacity?: number;
+  /** A row's own key (`hexagon`), or a value computed from another level (`circle`). */
+  shape?: "hexagon" | "circle";
   /** Sizing preset; see `<Icon>`. */
   size?: "standard" | "larger" | "none";
   className?: string;
