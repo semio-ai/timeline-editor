@@ -1,4 +1,6 @@
-import { memo, useMemo } from "react";
+import { memo, useMemo, useRef } from "react";
+import { useMotionValueEvent } from "motion/react";
+import type * as THREE from "three";
 import { Line } from "@react-three/drei";
 import { Theme } from "@semio/ui";
 import {
@@ -203,11 +205,22 @@ export const FollowerKeys = memo(function FollowerKeys({
   );
   const scaleX = useInvariantScaleX();
   const scaleY = useInvariantScaleY();
+  // Zooming changes the invariant scales without re-rendering, so each
+  // circle's scale is set from them as they change, as a key's hexagon's is;
+  // read only at render, a circle would stretch with the zoom.
+  const root = useRef<THREE.Group>(null);
+  const rescale = () =>
+    root.current?.traverse((o) => {
+      const k = o.userData.followerScale as number | undefined;
+      if (k !== undefined) o.scale.set(scaleX.get() * k, 1, scaleY.get() * k);
+    });
+  useMotionValueEvent(scaleX, "change", rescale);
+  useMotionValueEvent(scaleY, "change", rescale);
   const values = showsValues(trackRender);
   const z = LAYER_BAND_OFFSETS[LayerBand.ForegroundUnselected] + ROW_DEPTH_EPSILON * 0.2;
   const backdrop = fadeColor(color, theme, 0.7);
   return (
-    <>
+    <group ref={root}>
       {keys.map(([stamp, value]) => {
         if (values && !Number.isFinite(value)) return null;
         const at: [number, number, number] = [
@@ -220,6 +233,7 @@ export const FollowerKeys = memo(function FollowerKeys({
             <mesh
               rotation={[Math.PI / 2, 0, 0]}
               scale={[scaleX.get(), 1, scaleY.get()]}
+              userData={{ followerScale: 1 }}
               raycast={() => null}
             >
               <cylinderGeometry args={[FOLLOWER_RADIUS, FOLLOWER_RADIUS, 1, 32]} />
@@ -229,6 +243,7 @@ export const FollowerKeys = memo(function FollowerKeys({
               position={[0, 0, -ROW_DEPTH_EPSILON * 0.4]}
               rotation={[Math.PI / 2, 0, 0]}
               scale={[scaleX.get() * 1.2, 1, scaleY.get() * 1.2]}
+              userData={{ followerScale: 1.2 }}
               raycast={() => null}
             >
               <cylinderGeometry args={[FOLLOWER_RADIUS, FOLLOWER_RADIUS, 1, 32]} />
@@ -237,6 +252,6 @@ export const FollowerKeys = memo(function FollowerKeys({
           </group>
         );
       })}
-    </>
+    </group>
   );
 });
