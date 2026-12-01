@@ -126,6 +126,20 @@ export function keysAtStamp(
   host?: HostCurve,
 ): KeysAtStamp {
   const currentFrame = frameAt(computed?.virtualFrames ?? [], localStamp);
+  return keysInFrame(
+    currentFrame,
+    targetEntries,
+    inSpans(host?.follows, localStamp, SAME_STAMP_MS),
+    followerKeyAt(host?.followerKeys, localStamp, SAME_STAMP_MS),
+  );
+}
+
+function keysInFrame(
+  currentFrame: InstancedFrameInfo | undefined,
+  targetEntries: SourceRow["data"],
+  follows: boolean,
+  followerKey: boolean,
+): KeysAtStamp {
   const targetKeys = new Set(targetEntries.map(entryKey));
   const targetPoints =
     currentFrame && targetKeys.size > 0
@@ -136,7 +150,6 @@ export function keysAtStamp(
     !currentFrame || keyedKeys.size === 0
       ? targetEntries.slice()
       : targetEntries.filter((datum) => !keyedKeys.has(entryKey(datum)));
-  const followerKey = followerKeyAt(host?.followerKeys, localStamp, SAME_STAMP_MS);
   const keyState =
     !currentFrame || keyedKeys.size === 0
       ? followerKey
@@ -145,7 +158,6 @@ export function keysAtStamp(
       : missingEntries.length === 0
         ? "full"
         : "partial";
-  const follows = inSpans(host?.follows, localStamp, SAME_STAMP_MS);
   return { keyState, follows, followerKey, currentFrame, targetPoints, missingEntries };
 }
 
@@ -167,53 +179,49 @@ export function useKeyControlState(source: SourceRow): KeyControlState {
     useShallow((state: AnimationData) => state.derivedSnapshot?.rows?.[source.id]?.computed),
   );
 
-  const bounds = usePlayer(useShallow((state) => state.player.bounds));
-  const running = usePlayer(useShallow((state) => state.player.running));
   const playerStore = useAnimationStore((state) => state.playerStore);
-  // Subscribing to `state.player.stamp` directly fires a React re-render
-  // 40Hz during playback for every TrackControl/TimelineControl using this
-  // hook — which then cascades into ControlRow + the radix menu plumbing
-  // wrapped around each row. The stamp-derived outputs of this hook
-  // (prev/next time, currentFrame, keyState) are gated on `!running`
-  // anyway: prev/next return undefined during play, and currentFrame /
-  // keyState are only meaningful when paused so the user can act on them.
-  // Returning `null` from the selector while running keeps the hook (and
-  // all its callers) stable per tick.
-  const stamp = usePlayer(
-    useShallow((state) => (state.player.running ? null : state.player.stamp)),
+  const host = useHostCurve(source.id);
+  // Subscribe to what the controls display, rather than the raw clock. Between
+  // keys, scrubbing leaves the frame, follower state and navigation unchanged.
+  // Their scalar values / frame identity keep every unaffected strip stable.
+  const positionAt = useCallback(
+    (stamp: number, bounds: [number, number], running: boolean) => {
+      const local = rowStampOf(computedData?.time, stamp);
+      return {
+        prevTime:
+          !running && computedData
+            ? adjacentKeyTime(computedData, "previous", stamp, bounds, true)
+            : undefined,
+        nextTime:
+          !running && computedData
+            ? adjacentKeyTime(computedData, "next", stamp, bounds, true)
+            : undefined,
+        currentFrame: frameAt(computedData?.virtualFrames ?? [], local),
+        follows: inSpans(host?.follows, local, SAME_STAMP_MS),
+        followerKey: followerKeyAt(host?.followerKeys, local, SAME_STAMP_MS),
+      };
+    },
+    [computedData, host],
   );
-  // Fall back to the *current* store stamp (read at render time, not
-  // subscribed) rather than 0 — otherwise starting playback at e.g. stamp
-  // 5000 would make `currentFrame`/`missingEntries`/`keyState` snap to the
-  // state at time 0 until the user pauses. The render-time read still
-  // doesn't trigger per-tick re-renders (selector still returns `null`
-  // during play); it just gives a sensible last-known value.
-  const stampSafe = stamp ?? playerStore.getState().player.stamp;
-
-  // The row's frames are in the time the row was built in: the playhead is
-  // taken into that time to find the key under it, whatever has changed since.
-  const rowTime = computedData?.time;
-  const localStamp = useMemo(() => rowStampOf(rowTime, stampSafe), [rowTime, stampSafe]);
-
-  const prevTime = useMemo(() => {
-    if (running || computedData === undefined) return undefined;
-    return adjacentKeyTime(computedData, "previous", stampSafe, bounds, true);
-  }, [bounds, computedData, running, stampSafe]);
-
-  const nextTime = useMemo(() => {
-    if (running || computedData === undefined) return undefined;
-    return adjacentKeyTime(computedData, "next", stampSafe, bounds, true);
-  }, [bounds, computedData, running, stampSafe]);
+  const pausedPosition = usePlayer(
+    useShallow((state) =>
+      state.player.running ? null : positionAt(state.player.stamp, state.player.bounds, false),
+    ),
+  );
+  // Disabled playback controls retain a sensible render-time state without
+  // subscribing to running ticks. Event handlers below always read live time.
+  const playerNow = playerStore.getState().player;
+  const { prevTime, nextTime, currentFrame, follows, followerKey } =
+    pausedPosition ?? positionAt(playerNow.stamp, playerNow.bounds, true);
 
   const prevEnabled = prevTime !== undefined;
   const nextEnabled = nextTime !== undefined;
   const dashed = !prevEnabled || !nextEnabled;
 
   const targetEntries = useMemo(() => keyTargets(source.data), [source.data]);
-  const host = useHostCurve(source.id);
-  const { keyState, follows, currentFrame, targetPoints, missingEntries } = useMemo(
-    () => keysAtStamp(computedData, localStamp, targetEntries, host),
-    [computedData, localStamp, targetEntries, host],
+  const { keyState, targetPoints, missingEntries } = useMemo(
+    () => keysInFrame(currentFrame, targetEntries, follows, followerKey),
+    [currentFrame, targetEntries, follows, followerKey],
   );
 
   const store = useContext(AnimationContext);

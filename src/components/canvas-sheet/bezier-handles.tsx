@@ -1,11 +1,12 @@
 import { memo, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { Line, useCursor } from "@react-three/drei";
+import { useCursor } from "@react-three/drei";
 import { useThree } from "@react-three/fiber";
 import { Camera, Group, Mesh, Vector3 } from "three";
 import { useMotionValueEvent, useSpring } from "motion/react";
 import { Theme } from "@semio/ui";
 import type { RawVector2 } from "@semio/data";
 import { isOrthographicCamera } from "@semio/utils";
+import { TimelineLine as Line } from "../_internal/timeline-line";
 import {
   LayerBand,
   RenderHandle,

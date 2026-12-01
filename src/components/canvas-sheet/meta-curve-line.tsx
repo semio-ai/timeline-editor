@@ -1,5 +1,6 @@
 import { memo, useMemo } from "react";
-import { Line } from "@react-three/drei";
+import { TimelineLine as Line } from "../_internal/timeline-line";
+
 import { useAnimationStore } from "../../hooks";
 import { TrackRender, type LayerBand, type MetaCurve, type VerticalAxisRange } from "../../types";
 import type { AnimationData } from "../../store-types";
