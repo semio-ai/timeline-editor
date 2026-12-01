@@ -1,7 +1,8 @@
 /**
- * The toolbar's three densities, chosen by its own width (the `@container`
- * on `ToolbarWrapper`) and switched for every group at the same two widths,
- * so no group keeps its labels while another has dropped them:
+ * The toolbar's three densities, chosen by the width its groups have (the
+ * `@container` around them in `Toolbar`, which leaves out the host's items)
+ * and switched for every group at the same two widths, so no group keeps its
+ * labels while another has dropped them:
  *
  * - Labels, from 890 px: each control with its text.
  * - Icons, from 520 to 890 px: the text goes from every group at once and

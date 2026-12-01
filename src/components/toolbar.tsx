@@ -21,10 +21,18 @@ export interface ToolbarProps {
 export const Toolbar = memo(function Toolbar({ viewId, hostItems }: ToolbarProps) {
   return (
     <ToolbarWrapper leftPadding={1}>
-      <ViewToolbarSection viewId={viewId} />
-      <KeyToolbarSection />
-      <ViolationsToolbarSection />
-      <ViewportToolbarSection viewId={viewId} />
+      {/* The groups take their density from the width left to them beside the host's
+          items (`TOOLBAR_DENSITY`): measured across the whole row, they would keep
+          their labels and push the host's items off its end. */}
+      <div
+        data-testid="toolbar-groups"
+        className="@container flex min-w-0 flex-1 flex-row items-center justify-between gap-2"
+      >
+        <ViewToolbarSection viewId={viewId} />
+        <KeyToolbarSection />
+        <ViolationsToolbarSection />
+        <ViewportToolbarSection viewId={viewId} />
+      </div>
       {hostItems !== undefined && (
         <div data-testid="toolbar-host-items" className="flex shrink-0 items-center gap-2">
           {hostItems}
