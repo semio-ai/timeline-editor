@@ -48,6 +48,7 @@ import {
 import { DEFAULT_COLOR, RENDER_MORPH_SPRING, Z } from "../../constants";
 import { AnimationContext } from "../../context";
 import { useHostCurve } from "../../host-curves";
+import { ComputedValueRenderer } from "./computed-value-renderer";
 import { DataPoint } from "./data-point";
 import { FrustumBackground } from "./frustum-background";
 import { ViolationRenderer } from "./violation-renderer";
@@ -183,7 +184,13 @@ export interface DataRendererProps {
 // This causes selection issues, particularly for the last marker in multi-selection drags
 // This architectural issue will be resolved in Phase 2+ refactoring
 // See: docs/dragging-architecture-proposal.md and docs/phase2-preparation.md
-export const DataRenderer = memo(function DataRenderer({
+export const DataRenderer = memo(function DataRenderer(props: DataRendererProps) {
+  const row = useAnimationStore((state) => state.instancedTrackSources[props.sourceRowId]);
+  if (row?.kind === "computed") return <ComputedValueRenderer {...props} row={row} />;
+  return <AuthoredDataRenderer {...props} />;
+});
+
+const AuthoredDataRenderer = memo(function AuthoredDataRenderer({
   sourceRowId,
   height = 36,
   viewId,

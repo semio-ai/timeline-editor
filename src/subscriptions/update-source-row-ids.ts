@@ -1,5 +1,6 @@
 import { isEqual } from "lodash";
 import { shallow } from "zustand/shallow";
+import { appendComputedRowIds } from "../computed-rows";
 import type {
   AnimationApi,
   AnimationData,
@@ -22,18 +23,26 @@ export function updateSourceRowIds(
   return api.subscribe(
     (state: AnimationData) => ({
       globalSourceTree: state.globalSourceTree,
+      computedRows: state.computedRows,
       editorViews: state.editorViews,
     }),
-    ({ globalSourceTree, editorViews }) => {
+    ({ globalSourceTree, computedRows, editorViews }) => {
       const current = get();
-      const baseRowIds = computeVisibleSourceRowIds(globalSourceTree);
+      const baseRowIds = appendComputedRowIds(
+        computeVisibleSourceRowIds(globalSourceTree),
+        computedRows,
+      );
       const sourceRowIdsByView: AnimationData["sourceRowIdsByView"] = {};
 
       // Ids whose content is unchanged keep their objects, so a write that
       // leaves the visible rows as they were changes no derived input.
       Object.values(editorViews).forEach((view) => {
         const hiddenSourceTrackIds = new Set(view.hiddenSourceTrackIds ?? []);
-        const viewRows = computeVisibleSourceRowIds(globalSourceTree, { hiddenSourceTrackIds });
+        const viewRows = appendComputedRowIds(
+          computeVisibleSourceRowIds(globalSourceTree, { hiddenSourceTrackIds }),
+          computedRows,
+          hiddenSourceTrackIds,
+        );
         const next = normalizeVisibleSourceRowIds(viewRows);
         const previous = current.sourceRowIdsByView?.[view.id];
         sourceRowIdsByView[view.id] = previous && isEqual(previous, next) ? previous : next;
@@ -56,6 +65,7 @@ export function updateSourceRowIds(
       equalityFn: (current, previous) => {
         return (
           current.globalSourceTree === previous.globalSourceTree &&
+          current.computedRows === previous.computedRows &&
           shallow(current.editorViews, previous.editorViews)
         );
       },
