@@ -13,8 +13,7 @@ vi.mock("@react-three/drei", () => ({
   ),
 }));
 
-// T4 replaces Drei's Line with this internal primitive on integration. Keep the
-// trace renderer test at that same WebGL boundary across either implementation.
+// Keep the trace renderer test at the internal WebGL primitive boundary.
 vi.mock("../components/_internal/timeline-line", () => ({
   TimelineLine: ({ points, color }: { points: number[][]; color: string }) => (
     <span data-points={JSON.stringify(points)} data-color={color} />

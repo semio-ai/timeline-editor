@@ -298,7 +298,7 @@ describe("the popover as a band's tooltip draws it", () => {
   });
 
   it("renders outside the editor's providers, as an app-wide tooltip host draws it", () => {
-    // Studio's tooltip host sits above every pane's store: nothing here provides one.
+    // An app-wide tooltip host can sit above every pane's store: nothing here provides one.
     const store = storeWithTracks();
     render(
       <ViolationPopover
