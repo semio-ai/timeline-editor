@@ -35,58 +35,44 @@ export function updateKeypoint(
     return;
   }
   const points = track.points;
-  const existingPoints = points.filter(
-    (point) => point.id === keypoint.id || point.stamp === keypoint.stamp,
+  const currentStamp = state.playerStore.getState().player.stamp;
+  const matchStamp = keypoint.stamp ?? currentStamp;
+  // An explicit id selects only that key; stamps can intentionally coincide.
+  const existingPoints = points.filter((point) =>
+    keypoint.id !== undefined ? point.id === keypoint.id : point.stamp === matchStamp,
   );
-  if (existingPoints.length === 1) {
+  if (existingPoints.length > 0) {
+    // Stamp-only edits choose the first existing key without discarding its peers.
     const existingPoint = existingPoints[0];
     const updatedPoint = getUpdatedPoint(existingPoint, keypoint);
-    // Remove any points already present that have the same stamp or id
-    const newPoints = points.filter(
-      (p) => p.id !== existingPoint.id || p.stamp !== existingPoint.stamp,
-    );
-    state.tracks[trackId].points = [...newPoints, updatedPoint];
-    return updatedPoint;
-  } else if (existingPoints.length > 1) {
-    // Check to see if there is only one point with the same id, versus matching by stamp.
-    const idMatches = existingPoints.filter((p) => p.id === keypoint.id);
-    if (idMatches.length === 1) {
-      // Update the existing point (based on id), and then clear out any other points with the same stamp/id
-      const updatedPoint = getUpdatedPoint(idMatches[0], keypoint);
-      const newPoints = points.filter(
-        (p) => p.id !== updatedPoint.id || p.stamp !== updatedPoint.stamp,
-      );
-      state.tracks[trackId].points = [...newPoints, updatedPoint];
-      return updatedPoint;
-    }
-    // If there are multiple id matches, then we are probably in some erroroneous state.
-    // We should pick the first id match and update it, then clear out any other points with the same stamp/id;
-    // First, log a warning message to indicate the issue
-    console.warn(
-      `Multiple points with the same id (${idMatches[0].id}) found. Updating the first one.`,
-    );
-    const updatedPoint = getUpdatedPoint(idMatches[0], keypoint);
-    const newPoints = points.filter(
-      (p) => p.id !== updatedPoint.id || p.stamp !== updatedPoint.stamp,
-    );
-    state.tracks[trackId].points = [...newPoints, updatedPoint];
+    state.tracks[trackId].points = points.flatMap((point) => {
+      if (point === existingPoint) return [updatedPoint];
+      if (point.id === existingPoint.id) return [];
+      return [point];
+    });
     return updatedPoint;
   } else if (keypoint.value !== undefined || existingPoints.length === 0) {
     // We need to insert a new point because one does not yet exist
-    if (track.points.length === 0) {
-      // If the track is empty, we should insert a point at the default value for the animatable value;
-      // By definition, this overrides the `matchSlopeWhenInserting` field because the new slope will always be 0.
+    let stamp = currentStamp;
+    if (typeof keypoint.stamp === "number") {
+      stamp = keypoint.stamp;
+    } else if (typeof keypoint.stamp === "function") {
+      stamp = keypoint.stamp(stamp);
+    }
+    const seedStamp = currentStamp;
+    if (track.points.length === 0 && stamp !== seedStamp) {
+      // Preserve a default anchor only when it is distinct from the authored key.
       const defaultValue = state.animatables[track.animatableId]?.default;
       if (defaultValue !== undefined) {
         const seedPoint: SimpleKeypoint = {
           id: crypto.randomUUID(),
-          stamp: state.playerStore.getState().player.stamp,
+          stamp: seedStamp,
           value: defaultValue as SimpleRawValue,
           transitions: resolveNewKeyTransitions({
             prevPoint: undefined,
             nextPoint: undefined,
             anchor: {
-              stamp: state.playerStore.getState().player.stamp,
+              stamp: seedStamp,
               value: defaultValue as SimpleRawValue,
             },
             defaults: resolveNewKeyTransitionPreferences(state),
@@ -101,14 +87,8 @@ export function updateKeypoint(
       // However, for now we will just insert a point at the specified or default value,
       // using the default easing method.
     }
-    let stamp = state.playerStore.getState().player.stamp;
-    if (typeof keypoint.stamp === "number") {
-      stamp = keypoint.stamp;
-    } else if (typeof keypoint.stamp === "function") {
-      stamp = keypoint.stamp(stamp);
-    }
     const newPoint: SimpleKeypoint = {
-      id: crypto.randomUUID(),
+      id: keypoint.id ?? crypto.randomUUID(),
       stamp,
       value: state.animatables[track.animatableId]?.default as SimpleRawValue,
     };
@@ -116,11 +96,11 @@ export function updateKeypoint(
     if (typeof keypoint.value === "function") {
       // The track's current value there, as the module plays it.
       const curve = trackCurve(track, state.trackEvaluator);
-      const interpolatedValue = curve?.(stamp) as SimpleRawValue | undefined;
-      if (interpolatedValue === undefined) {
-        newPoint.value = state.animatables[track.animatableId]?.default as SimpleRawValue;
-      } else {
-        newPoint.value = keypoint.value(interpolatedValue);
+      const currentValue =
+        (curve?.(stamp) as SimpleRawValue | undefined) ??
+        (state.animatables[track.animatableId]?.default as SimpleRawValue | undefined);
+      if (currentValue !== undefined) {
+        newPoint.value = keypoint.value(currentValue);
       }
     } else if (keypoint.value !== undefined) {
       newPoint.value = keypoint.value;
@@ -171,7 +151,7 @@ function getUpdatedPoint(
   } else if (update.value !== undefined && typeof update.value === "function") {
     value = update.value(existingPoint.value);
   }
-  const cleanUpdate: Partial<SimpleKeypoint> = { ...update, stamp, value };
+  const cleanUpdate: Partial<SimpleKeypoint> = { ...update, id: existingPoint.id, stamp, value };
   const updatedPoint: SimpleKeypoint = { ...existingPoint, ...cleanUpdate };
   return updatedPoint;
 }
