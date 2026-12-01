@@ -11,6 +11,7 @@ import { SIDEBAR_WIDTH } from "../constants";
 import { normalizeVisibleSourceRowIds } from "../functions/filter-visible-source-row-ids";
 import { computeAncestorIsLast } from "../functions/compute-ancestor-is-last";
 import { trackScrollMotion, setTrackScroll } from "../viewport-state";
+import { ComputedValueControl } from "./computed-value-control";
 import { TrackControl } from "./track-control";
 import { TrackMenuProvider } from "./track-menu-context";
 
@@ -117,10 +118,14 @@ export function TrackList({ height = 240, rowIdLookup }: TrackListProps): ReactN
                     animate={{ opacity: 1, y: 0 }}
                     exit={{ opacity: 0, y: -20, transition: { duration: 0.15, ease: "easeInOut" } }}
                   >
-                    <TrackControl
-                      sourceRow={sourceRow}
-                      ancestorIsLast={ancestorMap.get(sourceRow.id) ?? []}
-                    />
+                    {sourceRow.kind === "computed" ? (
+                      <ComputedValueControl row={sourceRow} />
+                    ) : (
+                      <TrackControl
+                        sourceRow={sourceRow}
+                        ancestorIsLast={ancestorMap.get(sourceRow.id) ?? []}
+                      />
+                    )}
                   </motion.div>
                 ))}
               </AnimatePresence>

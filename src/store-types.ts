@@ -367,6 +367,8 @@ export interface AnimationData {
    * Global set of instanced track sources
    */
   instancedTrackSources: Record<string, SourceRow>;
+  /** Host-only computed rows; never part of animation storage or playback. */
+  computedRows?: readonly import("./computed-rows").ComputedValueRow[];
   /**
    * Full hierarchical source tree (entity → instance → groups → tracks).
    * Used by rendering pipeline, sourceRowIds, and derived snapshot.

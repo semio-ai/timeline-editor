@@ -173,6 +173,66 @@ deltas keep their units. The component and drag-start inference judge pairing in
 screen units; `handlePointerDelta` and `handlesWithinSnapTolerance` provide the pure
 math exercised by action-level round-trip tests.
 
+## Computed value rows
+
+The optional `AnimationData.computedRows` list declares numeric rows supplied by
+the host. The editor creates `SourceRow.kind = "computed"` rows with empty `data`:
+they have no animation, track, authored key, selectable key, or edit gesture.
+`ComputedValueRow` and `computedRowId` are exported from the package root.
+
+```ts
+import { computedRowId, setHostCurves } from "@semio/timeline-editor";
+
+store.setState({
+  computedRows: [{ id: "head/sent", name: "Head sent", color: "#3e8ed0" }],
+});
+setHostCurves(
+  new Map([
+    [
+      computedRowId("head/sent"),
+      {
+        trace: [
+          [0, 0.1],
+          [500, 0.4],
+          [1000, 0.2],
+        ],
+      },
+    ],
+  ]),
+);
+```
+
+Ids in `computedRows` must be unique and stable. `computedRowId(id)` adds the
+reserved `computed:` prefix; use its result for the `HostCurve` map and for a
+view's `hiddenSourceTrackIds`. Keep ordinary source ids out of that reserved
+namespace. `setHostCurves` replaces the complete global host-curve map, including
+curves on authored rows; combine all entries in one call and replace the map and
+changed curve objects when data changes. Clear the map when its host unmounts.
+The editor does not infer leading levels, run a solver, or write computed samples.
+
+A computed trace's stamps are **timeline/world milliseconds**, already transformed
+by the host from any animation instance time. Values are numeric host units.
+Samples connect linearly in their supplied order: the host chooses sampling rate
+and ordering. Non-finite stamps or values break the line; fewer than two contiguous
+finite samples draw no line. Each computed row scales to its own finite sample
+range; an empty range is safe and a constant trace is centered. As with existing
+host traces, key/transition views normalize the curve's shape, while preview and
+spline views draw values. Computed traces do not join the authored tracks' uniform
+value axis or minimap, and they do not extend playback duration or fit-to-content;
+the host supplies an appropriate timeline viewport and transport duration.
+
+Rows append after the authored hierarchy, independently of group collapse.
+`visible: false` hides a row in every view, each view can hide it by its row id,
+and text filtering matches its id/name. Replace `computedRows` with `[]` to remove
+all computed rows; their samples can then be removed from the host-curve map.
+The sidebar shows the host label and "Read Only", with no rename, key, or property
+controls. Only `HostCurve.trace` is drawn on this row kind; `followerKeys`, notes
+and unused/follow spans remain decorations of authored rows.
+
+Computed definitions and samples never enter animation saves, effective-motion
+export, key selection, playback evaluation or undo history. Any persistence of
+these host-owned values is a separate host decision.
+
 ## Meta curves
 
 `metaCurves` holds values the host derived from tracks, by track id

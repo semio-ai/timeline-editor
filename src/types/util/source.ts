@@ -88,6 +88,10 @@ export type Source = SourceGroup | SourceTrack;
  * Flattened source row used for rendering and controls.
  */
 export interface SourceRow {
+  /** Computed rows carry no track entries or authoring controls. */
+  kind?: "computed";
+  /** Host-owned display metadata for a computed row. */
+  computed?: import("../../computed-rows").ComputedValueRow;
   /** Unique id for this row. */
   id: string;
   /** Whether the row is expanded (for group rows). */

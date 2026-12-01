@@ -67,3 +67,5 @@ export {
   type PlayerStoreSetter,
   usePlayerStore,
 } from "./player/player-store";
+
+export { computedRowId, type ComputedValueRow } from "./computed-rows";

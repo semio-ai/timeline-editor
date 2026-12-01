@@ -89,6 +89,14 @@ per evaluator (a frozen track found again by identity, any other by its document
 and frees its compiled resource on eviction. Without an
 evaluator, rows draw authored Béziers and have no readouts or violations.
 
+## Computed value rows
+
+Hosts can display keyless, read-only traces through `store.setState({ computedRows })`
+and the existing `setHostCurves` API. Samples are keyed by `computedRowId(id)` and
+use timeline milliseconds. The editor draws these values without storing keys or
+choosing which level leads. See [the host integration contract](docs/README.md#computed-value-rows)
+for an example, visibility, sampling, scaling and persistence boundaries.
+
 ## Playback
 
 `usePlayerStore` holds the shared transport state under `s.player` (`stamp`,
