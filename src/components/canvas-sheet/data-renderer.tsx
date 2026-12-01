@@ -27,6 +27,8 @@ import {
   rowStampOf,
   shouldRowShowHandles,
   worldStampOf,
+  violationSelection,
+  type ViolationSelection,
 } from "../../functions";
 import { rowRenderSamples } from "../../functions/materialize-segment-sample";
 import {
@@ -52,6 +54,7 @@ import { ViolationRenderer } from "./violation-renderer";
 import { TransitionSegment } from "./transition-segment";
 import { FadedSpans, FollowerKeys, TraceLine } from "./host-curve";
 import { BezierHandles } from "./bezier-handles";
+import { MetaCurveLine } from "./meta-curve-line";
 import { buildTrackMenuItems } from "./context-menus";
 
 const HANDLE_REVEAL_DELAY_MS = 120;
@@ -225,12 +228,12 @@ export const DataRenderer = memo(function DataRenderer({
       (state: StoreState) => state.preferences.violationVisibility ?? ViolationVisibility.Visible,
     ),
   );
-  const violationSelectedTrackIds = useMemo<ReadonlySet<string> | undefined>(
+  const violationSelectionShown = useMemo<ViolationSelection | undefined>(
     () =>
       violationVisibility === ViolationVisibility.Selection
-        ? new Set(selectionState.keypoints.keys())
+        ? violationSelection(selectionState)
         : undefined,
-    [violationVisibility, selectionState.keypoints],
+    [violationVisibility, selectionState],
   );
   const hasActiveDrag = useAnimationStore(
     useShallow((state: StoreState) => Boolean(state.dragState)),
@@ -627,6 +630,17 @@ export const DataRenderer = memo(function DataRenderer({
               theme={theme}
             />
           )}
+          {renderMode === TrackRender.Spline && sourceRow.data.length === 1 && (
+            <MetaCurveLine
+              trackId={sourceRow.data[0].trackId}
+              xTransform={xTransform}
+              height={height - 1}
+              verticalBounds={effectiveVerticalBounds}
+              verticalAxisRange={axisRange}
+              color={resolvedSegmentColor}
+              layer={transitionLayer}
+            />
+          )}
           {rowHandlesEligible && handlesDelayReady && renderHandles.length > 0 && (
             <BezierHandles
               handles={renderHandles}
@@ -657,7 +671,7 @@ export const DataRenderer = memo(function DataRenderer({
                 layer={transitionLayer}
                 xTransform={xTransform}
                 sourceRowId={sourceRowId}
-                selectedTrackIds={violationSelectedTrackIds}
+                selection={violationSelectionShown}
               />
             )}
         </>

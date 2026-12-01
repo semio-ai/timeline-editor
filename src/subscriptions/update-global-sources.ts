@@ -6,7 +6,7 @@ import type {
   AnimationStoreSetter,
 } from "../store-types";
 import { Source, SourceGroup, SourceTrack } from "../types";
-import { computeDefaultSourcesFromInstance } from "../functions";
+import { computeDefaultSourcesFromInstance, entityRowId } from "../functions";
 import { collectSourcesByInstance as collectSourcesByInstanceFromTree } from "../functions/source-tree-utils";
 import { GROUP_TYPES } from "../constants";
 
@@ -17,7 +17,10 @@ import { GROUP_TYPES } from "../constants";
  * Produces:
  * - `globalSourceTree`: Full hierarchy with entity/instance group wrapping
  *   (entity → instance → composite groups → tracks). Entity/instance groups
- *   are omitted when only one entity or one instance exists (auto-collapse).
+ *   are omitted when only one entity or one instance exists (auto-collapse),
+ *   except that an entity the host checks as a whole
+ *   (`hostEntityViolations`) keeps its entity's row, where its own violations
+ *   sit.
  * Per-instance sources are built internally then wrapped into the tree.
  */
 export function updateGlobalSources(
@@ -31,8 +34,13 @@ export function updateGlobalSources(
       animations: state.animations,
       tracks: state.tracks,
       animatables: state.animatables,
+      // Which entities the host checks as a whole, as one string, so a host
+      // writing new violations rebuilds no tree.
+      checkedEntities: Object.keys(state.hostEntityViolations ?? {})
+        .sort()
+        .join("\n"),
     }),
-    ({ namespaces, animations, tracks, animatables }) => {
+    ({ namespaces, animations, tracks, animatables, checkedEntities }) => {
       const previousTree = get().globalSourceTree;
       const previousByInstance = collectSourcesByInstanceFromTree(previousTree);
 
@@ -65,11 +73,14 @@ export function updateGlobalSources(
       // than one animation instance, the instance wrapper is shown for
       // every entity (even those with one instance) so the tree is
       // consistently structured. Same logic for the entity wrapper: shown
-      // for all when there's more than one entity. Without this, an entity
-      // with one instance would skip a level while a sibling with two
-      // would not, producing visually mismatched depths.
+      // for all when there's more than one entity, or when the host checks
+      // an entity as a whole, whose own violations sit on its row. Without
+      // this, an entity with one instance would skip a level while a sibling
+      // with two would not, producing visually mismatched depths.
       const totalNamespaces = namespaceEntries.length;
-      const showEntityLevel = totalNamespaces > 1;
+      const checked = new Set(checkedEntities.split("\n"));
+      const showEntityLevel =
+        totalNamespaces > 1 || namespaceEntries.some(([namespaceId]) => checked.has(namespaceId));
       const maxInstancesPerNamespace = namespaceEntries.reduce(
         (max, [, namespace]) => Math.max(max, Object.keys(namespace.animationInstances).length),
         0,
@@ -118,7 +129,7 @@ export function updateGlobalSources(
 
         if (showEntityLevel) {
           // Wrap in an entity-level group
-          const entityGroupId = `entity:${namespaceId}`;
+          const entityGroupId = entityRowId(namespaceId);
           const prevExpanded = findPreviousExpanded(previousTree, entityGroupId);
 
           const entityGroup: SourceGroup = {

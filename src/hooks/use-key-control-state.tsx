@@ -1,7 +1,13 @@
 import { useCallback, useContext, useMemo } from "react";
 import { useShallow } from "zustand/react/shallow";
 import { uniq } from "lodash";
-import { SAME_STAMP_MS, adjacentKeyTime, computeLocalStamp, rowStampOf, worldStampOf } from "../functions";
+import {
+  SAME_STAMP_MS,
+  adjacentKeyTime,
+  computeLocalStamp,
+  rowStampOf,
+  worldStampOf,
+} from "../functions";
 import { type AnimationActions, type AnimationData } from "../store-types";
 import { buildTrackKey } from "../utils/track-key";
 import { SemanticTime, SourceRow, InstancedFrameInfo, LayerBand } from "../types";

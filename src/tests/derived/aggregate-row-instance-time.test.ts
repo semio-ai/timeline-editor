@@ -16,7 +16,12 @@ import {
   TRACK_IDS,
 } from "../../test-fixtures/animation-store-factory";
 import { testTrackEvaluator } from "../../test-fixtures/track-evaluator";
-import { adjacentKeyTime, computeWorldStamp, worldStampOf } from "../../functions";
+import {
+  adjacentKeyTime,
+  computeWorldStamp,
+  worldStampOf,
+  violationWorldRange,
+} from "../../functions";
 import { computeRowData } from "../../functions/compute-row-data";
 import { computeTransitionSegments } from "../../functions/compute-transition-segments";
 import {
@@ -207,12 +212,21 @@ describe("rows that span several instances", () => {
       .flatMap(([, track]) => track.canonical.violations);
     expect(canonical.length).toBeGreaterThan(0);
 
-    const inRow = state.derivedSnapshot!.rows[GLOBAL].computed.violationSet.violations;
+    const set = state.derivedSnapshot!.rows[GLOBAL].computed.violationSet;
     canonical.forEach((violation) => {
-      expect(inRow[violation.id]?.stampRange).toEqual({
+      // The inspector consumes the original instance-local object. Only bands
+      // are placed in row time; changing the object's stamps would double-transform.
+      expect(set.violations[violation.id]).toBe(violation);
+      const expected = {
         start: betaWorld(store, violation.stampRange.start),
         end: betaWorld(store, violation.stampRange.end),
-      });
+      };
+      expect(violationWorldRange(set.violations[violation.id], state.namespaces)).toEqual(expected);
+      const bands = set.segments.filter((segment) => segment.violations.includes(violation.id));
+      expect({
+        start: Math.min(...bands.map((segment) => segment.stampRange.start)),
+        end: Math.max(...bands.map((segment) => segment.stampRange.end)),
+      }).toEqual(expected);
     });
   });
 

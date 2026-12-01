@@ -61,6 +61,8 @@ const MAIN_RESIZE_DELTA_THRESHOLD_PX = 2;
 export interface AnimationSheetProps extends WithTooltipAndAnimationContextProps {
   onToggleExpand?: (expanded: boolean) => void;
   height?: number;
+  /** What the host adds at the end of the toolbar's right-hand row, such as its developer tools. */
+  toolbarItems?: ReactNode;
   fonts?: {
     mono?: string; // Path to monospace font, falls back to system default
     ui?: string; // Path to UI font, falls back to system default
@@ -70,6 +72,8 @@ export interface AnimationSheetProps extends WithTooltipAndAnimationContextProps
 export interface AnimationSheetCoreProps {
   onToggleExpand?: (expanded: boolean) => void;
   height?: number;
+  /** What the host adds at the end of the toolbar's right-hand row, such as its developer tools. */
+  toolbarItems?: ReactNode;
   fonts?: {
     mono?: string; // Path to monospace font, falls back to system default
     ui?: string; // Path to UI font, falls back to system default
@@ -219,6 +223,7 @@ function InnerSheet({
   onToggleExpand,
   height = MIN_SHEET_HEIGHT,
   fonts = {},
+  toolbarItems,
 }: AnimationSheetProps): ReactNode {
   const { resolvedTheme } = useTheme();
   const animationStore = useContext(AnimationContext);
@@ -608,6 +613,7 @@ function InnerSheet({
                       onRemoveView={handleRemoveView}
                       onToggleExpand={onToggleExpand}
                       expanded={expanded}
+                      hostItems={toolbarItems}
                     />
 
                     {/* Track Filter - Row 2: uses the shared 7-column grid.

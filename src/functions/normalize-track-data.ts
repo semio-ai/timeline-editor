@@ -129,7 +129,13 @@ function buildDerivedAnimatable(
   }
 
   const constraints = base.constraints as
-    | { min?: number | (number | null)[]; max?: number | (number | null)[]; velocity?: number }
+    | {
+        min?: number | (number | null)[];
+        max?: number | (number | null)[];
+        velocity?: number;
+        acceleration?: number;
+        jerk?: number;
+      }
     | undefined;
 
   const constraintMin = Array.isArray(constraints?.min)
@@ -139,17 +145,26 @@ function buildDerivedAnimatable(
     ? (constraints?.max?.[axisIndex] ?? undefined)
     : (constraints?.max as number | undefined);
 
-  const velocity = (constraints as { velocity?: number } | undefined)?.velocity;
+  // Each axis moves under the whole value's rate limits.
+  const { velocity, acceleration, jerk } = constraints ?? {};
+  // TODO(semio-agent): use @semio/data's declarations once its optional
+  // physics rate fields are published; the host already supplies them.
+  const derivedConstraints: Extract<AnimatableValue, { type: "number" }>["constraints"] & {
+    acceleration?: number;
+    jerk?: number;
+  } = {
+    min: typeof constraintMin === "number" ? constraintMin : undefined,
+    max: typeof constraintMax === "number" ? constraintMax : undefined,
+    velocity,
+    acceleration,
+    jerk,
+  };
   const derived: AnimatableValue = {
     id: derivedId,
     name: `${base.name ?? derivedId} ${axis.toUpperCase()}`,
     type: "number",
     default: typeof defaultValue === "number" ? defaultValue : 0,
-    constraints: {
-      min: typeof constraintMin === "number" ? constraintMin : undefined,
-      max: typeof constraintMax === "number" ? constraintMax : undefined,
-      velocity,
-    },
+    constraints: derivedConstraints,
     pub: base.pub
       ? {
           ...base.pub,

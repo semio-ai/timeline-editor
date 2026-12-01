@@ -173,6 +173,69 @@ deltas keep their units. The component and drag-start inference judge pairing in
 screen units; `handlePointerDelta` and `handlesWithinSnapTolerance` provide the pure
 math exercised by action-level round-trip tests.
 
+## Meta curves
+
+`metaCurves` holds values the host derived from tracks, by track id
+(`MetaCurve`: `timesMs` and `values` in the track's clip-local time). The host
+writes it with `setState`; the editor only reads it. A single-track row in
+spline mode draws its track's entry as a line on the row's value axis, through
+the row's instance transform (`MetaCurveLine`).
+
+A host that derives on edits follows `tracks`: a keyframe or handle drag holds
+its preview in `dragState` and writes `tracks` once, when it is committed, so a
+drag changes `tracks` on release only and a cancelled drag not at all.
+
+## Host violations
+
+`hostViolations` holds violations a host computed, by track key
+(`namespace/instance/track`, `buildTrackKey`). A key present there, even with
+an empty list, is a track the host checks: the editor runs none of its own
+checks on it and shows the host's violations, in the stored tracks and in a
+drag's preview alike. The host keeps the field in step with both: with the
+tracks when an edit is committed, and with the drag's preview tracks while a
+drag is in progress. Every other track keeps the editor's own checks (bounds,
+velocity, rate).
+
+The kinds only a host reports are `Acceleration`, `Jerk` and `Torque`. A host
+violation can carry its `detail`: the worst value in its range, when it
+occurs, and the limit it broke.
+
+`hostEntityViolations` holds violations of an entity as a whole, by namespace
+id, where no track applies: a robot's joint that no track moves breaking its
+torque limit while the robot's other joints move. Such a violation names no
+track or instance, names what broke in `subject`, and its stamps are the
+timeline's own rather than an instance's. A namespace present there is an
+entity the host checks as a whole, and it always has its entity's row, even as
+the only entity, so its own violations have somewhere to sit and its rows keep
+their place as violations come and go. They show on the entity's row and the
+timeline's row, in the popover under their subject's name, and in
+`violationEntries` under the entity's row. Selected Tracks shows them only
+while the entity's row is the selection's anchor (`violationSelection`): an
+animation's tracks keep their ids on every entity it plays on, so the anchor,
+not the selected tracks, tells which entity is selected.
+
+A row draws its bands in its own time: its one instance's, or the timeline's
+when it holds several instances or is an entity's row. Each violation is
+placed through the timeline (`violationWorldRange`) into the row's time, so a
+band on a row over several instances sits where its instance plays it.
+
+## Violation ids
+
+A violation keeps its id while it moves, so a reader holding one — the
+inspector's selection — keeps holding it while a key is dragged. When a track
+is checked again, each violation takes the id of the previous one of the same
+instance, track and kind whose range it overlaps (`withStableIds`), and is the
+very same object when nothing about it changed; a drag's preview keeps the ids
+of the stored track's violations it continues. The derived orchestrator keeps
+its coalesced write, async provider subscription and unchanged-row reuse paths.
+Its default `FeedbackProvider` caches checks by track identity, duration,
+timescale, animatable and evaluator; direct snapshot builds may share a
+`ViolationCache`. A selection or view change checks no unchanged track again.
+Host violation arrays override provider checks, including empty arrays, while
+entity feedback changes invalidate reused rows. Violations keep their original
+instance-local stamps for the inspector; only the band's intervals are placed
+into row time. A host gives its own violations stable ids with `withStableIds`.
+
 ## Testing Notes
 
 - Prefer action-level and function-level coverage for gesture-heavy behavior.
@@ -273,3 +336,12 @@ store or a save payload, including when it replaces already-loaded content.
 The [engine reference](../conformance/README.md) records exact values and world
 velocities for the fixture animations and dedicated semantic cases. Regenerate it
 with `npm run conformance:generate --workspace=@semio/timeline-editor` from the root.
+
+## Host physics rate declarations
+
+Composite migration and normalization preserve optional numeric `acceleration`
+and `jerk` limits alongside `min`, `max` and `velocity`. The physics host already
+supplies these fields, while the standalone lockfile installs `@semio/data 0.1.0`,
+whose declarations only name the earlier limits. Local typed intersections keep
+this additive pass-through precise until the producer publishes the declarations;
+they do not change the package dependency or impose new limits on legacy values.

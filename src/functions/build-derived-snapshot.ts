@@ -25,7 +25,20 @@ import {
 } from "./feedback-provider";
 import { resolveDraggedTrackIds } from "./resolve-dragged-track-ids";
 import { resolveAnimationDuration } from "./compute-animation-extent";
-import { trackCurve, type TrackEvaluator } from "./track-curve";
+import { trackCurve, type TrackEvaluator, type TrackCurve } from "./track-curve";
+import { withStableIds } from "./stable-violation-ids";
+
+/** Direct builds can share cached editor checks; stores use their feedback provider. */
+export type ViolationCache = Map<
+  TrackKey,
+  {
+    curve: TrackCurve;
+    duration: number;
+    timescale: number | undefined;
+    animatable: AnimatableValue;
+    violations: Violation[];
+  }
+>;
 
 export interface BuildDerivedSnapshotInputs {
   tracks: Record<string, Track<RawValue>>;
@@ -44,6 +57,11 @@ export interface BuildDerivedSnapshotInputs {
    * projection on the build, not once per row that draws it.
    */
   feedbackProvider?: FeedbackProvider;
+  /** Host checks replace the editor/provider checks for these track instances. */
+  hostViolations?: Partial<Record<TrackKey, Violation[]>>;
+  violationCache?: ViolationCache;
+  /** Entity checks are already in world time and are drawn on their entity row. */
+  hostEntityViolations?: Partial<Record<string, Violation[]>>;
   version?: number;
   /** The rows the previous build made, which this one hands on where nothing they read changed. */
   previousRows?: ReusableRows;
@@ -183,21 +201,30 @@ export function buildDerivedSnapshotWithRows(
     judgedKeys.add(subjects[i].trackKey);
     judged.push(subjects[i]);
   }
+  const checked = judged.filter(
+    (subject) => inputs.hostViolations?.[subject.trackKey] === undefined,
+  );
   const canonicalViolations =
-    provider?.canonical(judged, inputs.trackEvaluator) ??
+    provider?.canonical(checked, inputs.trackEvaluator) ??
     new Map(
-      judged.map((subject) => [
+      checked.map((subject) => [
         subject.trackKey,
-        computeSubjectViolations(subject, inputs.trackEvaluator),
+        cachedSubjectViolations(subject, inputs.trackEvaluator, inputs.violationCache),
       ]),
     );
   judged.forEach((subject) => {
     const violations =
+      inputs.hostViolations?.[subject.trackKey] ??
       canonicalViolations.get(subject.trackKey) ??
       computeSubjectViolations(subject, inputs.trackEvaluator);
     derivedTracks[subject.trackKey].canonical.violations = violations;
     canonicalViolationsByTrackKey[subject.trackKey] = violations;
   });
+  if (inputs.violationCache) {
+    for (const key of inputs.violationCache.keys()) {
+      if (!judgedKeys.has(key)) inputs.violationCache.delete(key);
+    }
+  }
   const previewViolations = provider
     ? sharedPreviewViolations(provider, inputs.trackEvaluator)
     : undefined;
@@ -210,6 +237,8 @@ export function buildDerivedSnapshotWithRows(
     trackEvaluator: inputs.trackEvaluator,
     previewViolations,
     durationOf,
+    hostViolations: inputs.hostViolations,
+    hostEntityViolations: inputs.hostEntityViolations,
   };
   Object.values(inputs.instancedTrackSources).forEach((sourceRow) => {
     const rowInputs = rowInputsOf(sourceRow, inputs, canonicalViolationsByTrackKey, rowContext);
@@ -298,9 +327,15 @@ export function buildDerivedSnapshotWithRows(
       // Asked even when the editor cannot compile the preview curve: a provider
       // may judge the motion without the evaluator, and the rows that draw
       // this track ask it too, so the two must agree.
-      const violations = previewViolations
-        ? previewViolations(subject)
-        : computeSubjectViolations(subject, inputs.trackEvaluator);
+      const hosted = inputs.hostViolations?.[trackKey];
+      const violations =
+        hosted ??
+        withStableIds(
+          canonicalViolationsByTrackKey[trackKey],
+          previewViolations
+            ? previewViolations(subject)
+            : computeSubjectViolations(subject, inputs.trackEvaluator),
+        );
       target.preview = {
         track: previewTrack,
         curve: previewCurve ?? noCurve,
@@ -374,6 +409,7 @@ function rowInputsOf(
   const transform = resolveRowTransform(sourceRow, context);
   const values: unknown[] = [
     sourceRow,
+    inputs.hostEntityViolations,
     inputs.trackEvaluator,
     shouldPreview,
     shouldPreview ? inputs.dragState?.handleDiffs : undefined,
@@ -433,4 +469,36 @@ export function sharedPreviewViolations(
     judged.set(subject.trackKey, candidates);
     return violations;
   };
+}
+
+/** The physics branch's direct-build cache, alongside the store's provider cache. */
+function cachedSubjectViolations(
+  subject: FeedbackSubject,
+  evaluator: TrackEvaluator | undefined,
+  cache: ViolationCache | undefined,
+): Violation[] {
+  const curve = trackCurve(subject.track as unknown as SimpleTrack, evaluator);
+  if (!curve) return [];
+  const cached = cache?.get(subject.trackKey);
+  if (
+    cached &&
+    cached.curve === curve &&
+    cached.duration === subject.durationMs &&
+    Object.is(cached.timescale, subject.timescale) &&
+    cached.animatable === subject.animatable
+  ) {
+    return cached.violations;
+  }
+  const violations = withStableIds(
+    cached?.violations,
+    computeSubjectViolations(subject, evaluator),
+  );
+  cache?.set(subject.trackKey, {
+    curve,
+    duration: subject.durationMs,
+    timescale: subject.timescale,
+    animatable: subject.animatable,
+    violations,
+  });
+  return violations;
 }

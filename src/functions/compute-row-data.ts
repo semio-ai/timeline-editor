@@ -35,6 +35,9 @@ import type { ProjectedTrackView, SelectionCleanup, TrackDiffOp } from "../types
 import type { SimpleTrack } from "../types/data/simple-track";
 import { computeDragDiffOps } from "./drag-diff-ops";
 import { computeViolationSet } from "./compute-violation-set";
+import { entityRowId } from "./entity-row";
+import { violationWorldRange } from "./violation-types";
+import { parseFilteredSourceRowId } from "./view-filtered-source-row";
 import { computeTransitionSegments } from "./compute-transition-segments";
 import { computeFilledInterpGaps } from "./compute-filled-interp-gaps";
 import { computeVerticalBounds } from "./compute-vertical-bounds";
@@ -44,6 +47,7 @@ import { rowInstanceOf, spansSeveralInstances } from "./view-filtered-source-row
 import { resolveAnimationDuration } from "./compute-animation-extent";
 import { trackCurve, type TrackEvaluator, type TrackCurve } from "./track-curve";
 import { computeSubjectViolations, type FeedbackSubject } from "./feedback-provider";
+import { withStableIds } from "./stable-violation-ids";
 import { buildRenderParamsFromControlPoints } from "./compute-transition-params";
 import { resolveSegmentControlPoints } from "./resolve-segment-control-points";
 import { coerceNumericValue, extractFrameNumericValue } from "./segment-value-utils";
@@ -74,6 +78,10 @@ interface RowComputationContext {
    * resolves the duration itself, from every track of the animation.
    */
   durationOf?: (animation: Animation) => number;
+  /** The host's violations of the tracks it checks (`AnimationData.hostViolations`). */
+  hostViolations?: Partial<Record<TrackKey, Violation[]>>;
+  /** The host's violations of entities as a whole (`AnimationData.hostEntityViolations`). */
+  hostEntityViolations?: Partial<Record<string, Violation[]>>;
 }
 
 export interface DragPreviewCache {
@@ -138,7 +146,10 @@ export function computeRowData(
     }
 
     const scopedViolations = trackViolations.filter((violation) => {
-      if (instanceIds.size > 0 && !instanceIds.has(violation.instanceId)) {
+      if (
+        instanceIds.size > 0 &&
+        (violation.instanceId === undefined || !instanceIds.has(violation.instanceId))
+      ) {
         return false;
       }
       if (namespaceIds.size > 0 && !namespaceIds.has(violation.namespace)) {
@@ -153,6 +164,15 @@ export function computeRowData(
 
     return acc;
   }, {});
+  // An entity's own violations sit on its row, and on the timeline's row,
+  // which holds every track.
+  const baseRowId = parseFilteredSourceRowId(sourceRow.id)?.rowId ?? sourceRow.id;
+  if (sourceRow.sourceType === "entity" || baseRowId === "global") {
+    namespaceIds.forEach((namespaceId) => {
+      const own = context?.hostEntityViolations?.[namespaceId];
+      if (own && own.length > 0) filteredViolations[entityRowId(namespaceId)] = own;
+    });
+  }
   const relevantTracks = pick(tracks, trackIds);
   // INVARIANT: verticalBounds must be computed from canonical tracks, not preview tracks.
   // During drag, this keeps the rendering scale stable and prevents feedback loops
@@ -516,10 +536,21 @@ export function computeRowData(
           : resolveAnimationDuration(animation, tracks),
         timescale: instance.settings.timescale,
       };
-      const previewViolations = context.previewViolations
-        ? context.previewViolations(subject)
-        : computeSubjectViolations(subject, context.trackEvaluator);
+      const hostViolations = context.hostViolations?.[subject.trackKey];
       const existing = effectiveViolations[entry.trackId] ?? [];
+      // A preview's violation keeps the id of the stored track's it continues.
+      const previewViolations =
+        hostViolations ??
+        withStableIds(
+          existing.filter(
+            (violation) =>
+              violation.instanceId === entry.instanceId &&
+              violation.namespace === entry.namespaceId,
+          ),
+          context.previewViolations
+            ? context.previewViolations(subject)
+            : computeSubjectViolations(subject, context.trackEvaluator),
+        );
       const withoutDraggedInstance = usePreview
         ? existing.filter(
             (violation) =>
@@ -531,18 +562,16 @@ export function computeRowData(
     });
   }
 
-  const rowViolations = shouldPreviewViolations ? effectiveViolations : filteredViolations;
+  // The row draws in its own time: its one instance's, or the timeline's when
+  // it holds several or none. A violation's stamps are its instance's, or the
+  // timeline's for an entity's own, so each is placed through the timeline.
   const violationSet = computeViolationSet(
-    rowTime
-      ? Object.fromEntries(
-          Object.entries(rowViolations).map(([trackId, list]) => [
-            trackId,
-            list.map((violation) =>
-              violationInWorld(violation, rowTime(violation.namespace, violation.instanceId)),
-            ),
-          ]),
-        )
-      : rowViolations,
+    shouldPreviewViolations ? effectiveViolations : filteredViolations,
+    (violation) => {
+      const world = violationWorldRange(violation, context?.namespaces ?? {});
+      const toRow = (stamp: number) => (stamp - rowTransform.offsetX) / rowTransform.scaleX;
+      return { start: toRow(world.start), end: toRow(world.end) };
+    },
   );
 
   const renderMarkers = buildRenderMarkers(markerFramesWithPairing);
@@ -1134,16 +1163,6 @@ function keypointInWorld<T extends RawValue>(point: Keypoint<T>, time: InstanceT
   };
 }
 
-/** A violation with its range in world time. */
-function violationInWorld(violation: Violation, time: InstanceTime): Violation {
-  if (time.timescale === 1 && time.offset === 0) return violation;
-  const start = worldStampIn(violation.stampRange.start, time);
-  const end = worldStampIn(violation.stampRange.end, time);
-  return {
-    ...violation,
-    stampRange: { start: Math.min(start, end), end: Math.max(start, end) },
-  };
-}
 
 function resolvePairingByPoint(
   tracks: Record<string, Track<RawValue>>,
