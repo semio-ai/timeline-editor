@@ -19,7 +19,7 @@ const { state } = vi.hoisted(() => ({ state: {
 vi.mock("../../hooks", () => ({
   useAnimationStore: (selector: (value: unknown) => unknown) => selector(state),
   useActiveAnimationId: () => null,
-  useColors: () => "red",
+  useColors: () => "#ff0000",
   useEditableLabel: () => ({}),
   useRowBackground: () => "",
   useControlMenu: () => ({}),
@@ -97,4 +97,18 @@ it.each([
   expect(toggle.disabled).toBe(true);
   fireEvent.click(toggle);
   expect(onValueChange).not.toHaveBeenCalled();
+});
+
+it.each([
+  { animatableId: "disarmed", allowDisarmDuringPlayback: true, next: true },
+  { animatableId: "armed", allowDisarmDuringPlayback: true, next: false },
+  { animatableId: "disarmed", allowDisarmDuringPlayback: false, next: true },
+])("edits a trackless boolean control either way while paused (%o)", ({ next, ...props }) => {
+  const onValueChange = vi.fn();
+  render(<AnimatableControl mode="track-missing" {...props} onValueChange={onValueChange} />);
+
+  const toggle = screen.getByRole<HTMLButtonElement>("button", { name: "Switch value" });
+  expect(toggle.disabled).toBe(false);
+  fireEvent.click(toggle);
+  expect(onValueChange).toHaveBeenCalledExactlyOnceWith(next);
 });
