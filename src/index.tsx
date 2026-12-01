@@ -44,7 +44,7 @@ export { animationIconRegistry, type AnimationIconName } from "./icons/registry"
 
 export * from "./functions";
 export * from "./keybindings";
-export { setHostCurves, type HostCurve } from "./host-curves";
+export { setHostCurves, hostCurveFor, type HostCurve } from "./host-curves";
 export {
   setFollowerKeyHandler,
   setNewHandleSlopeProvider,
