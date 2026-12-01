@@ -34,6 +34,20 @@ This README is the source of truth for package architecture and current behavior
 - All three canvases subscribe to `useCanvasFrameloop()` from `@semio/utils` outside their R3F roots. The default is `always`; a host choosing `demand` owns scheduling global invalidations for continuous behavior. See the [shared API](https://github.com/semio-ai/semio-utils/blob/main/README.md#canvas-render-loop).
 - Storybook stories live in [`stories/`](../stories/). Run `npm run storybook` from the package root for port 6008, or `npm run build-storybook` for a static site. In Studio, `npx turbo run storybook --filter=@semio/timeline-editor` from Studio's root builds workspace dependencies first.
 
+Paused key controls subscribe to the current frame, follower state and adjacent
+navigation times, rather than the raw playhead stamp. Scrubbing between keys
+does not render a strip whose outputs stay the same; reaching or leaving a key,
+follower key or follower span updates the affected strips. During playback the
+disabled strips retain their running-clock gate. Event handlers read live time
+and current derived data when invoked, and value readouts independently subscribe
+to actual value changes through `useTrackValue`.
+
+`src/tests/playhead-render-cost.test.tsx` measures component renders across the
+shared 31-row fixture. Twenty paused moves between unchanged key states produce
+zero key-control renders (620 before the output subscription), while changing
+readouts continue updating. This is React render-count evidence, not a browser
+frame-time or GPU benchmark.
+
 ## Wheel and pinch input
 
 `PanZoomControls` (`src/components/controls/pan-zoom-controls.tsx`) owns wheel and
