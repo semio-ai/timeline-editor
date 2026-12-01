@@ -230,7 +230,9 @@ setHostCurves(
 Ids in `computedRows` must be unique and stable. `computedRowId(id)` adds the
 reserved `computed:` prefix; use its result for the `HostCurve` map and for a
 view's `hiddenSourceTrackIds`. Keep ordinary source ids out of that reserved
-namespace. `setHostCurves` replaces the complete global host-curve map, including
+namespace. `hostCurveFor(rowId)` reads the current host curve outside a render;
+it returns `undefined` for a missing row. `setHostCurves` replaces the complete
+global host-curve map, including
 curves on authored rows; combine all entries in one call and replace the map and
 changed curve objects when data changes. Clear the map when its host unmounts.
 The editor does not infer leading levels, run a solver, or write computed samples.
