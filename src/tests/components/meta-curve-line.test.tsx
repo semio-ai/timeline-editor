@@ -1,17 +1,16 @@
 // @vitest-environment jsdom
 import { afterEach, expect, it, vi } from "vitest";
 import { cleanup, render } from "@testing-library/react";
-import { Line } from "@react-three/drei";
 import { createStore } from "zustand/vanilla";
 import { AnimationContext } from "../../context";
 import type { AnimationStore } from "../../store";
 import type { MetaCurve } from "../../types";
 import { LayerBand } from "../../types";
 import { MetaCurveLine } from "../../components/canvas-sheet/meta-curve-line";
+import { TimelineLine as Line } from "../../components/_internal/timeline-line";
 
-vi.mock("@react-three/drei", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@react-three/drei")>()),
-  Line: vi.fn(() => null),
+vi.mock("../../components/_internal/timeline-line", () => ({
+  TimelineLine: vi.fn(() => null),
 }));
 
 afterEach(() => {
