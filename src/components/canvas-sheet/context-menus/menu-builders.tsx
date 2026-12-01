@@ -1,5 +1,6 @@
 import { ReactNode } from "react";
 import { NestedSeparator, type CanvasContextMenuContext, TimeDisplay } from "@semio/ui";
+import { followerKeyHandler, type FollowerKeyClick } from "../../../host-keys";
 import type { AnimationData, AnimationActions } from "../../../store-types";
 import {
   findKeypointAtWorldStamp,
@@ -50,7 +51,8 @@ export function buildTrackMenuItems(
 
   const handleCopy = () => getAnimationState(animationStore).copySelection();
   const handleCut = () => getAnimationState(animationStore).cutSelection();
-  const handlePaste = (worldStamp: number) => getAnimationState(animationStore).pasteAtStamp(worldStamp);
+  const handlePaste = (worldStamp: number) =>
+    getAnimationState(animationStore).pasteAtStamp(worldStamp);
   const handleDelete = () => getAnimationState(animationStore).deleteSelection();
   const handleSelectAll = () => getAnimationState(animationStore).selectAll();
   const handleSelectAllInTrack = trackKeys
@@ -163,6 +165,7 @@ export function buildKeyMenuItems(
   /** Track keys for the right-clicked marker. Used as the fallback scope for
    * "Select All in Track" when no selection exists. */
   trackKeys?: string[],
+  hostKey?: FollowerKeyClick,
 ): ReactNode {
   const state = getAnimationState(animationStore);
   const hasClipboard = state.clipboard !== null;
@@ -183,8 +186,7 @@ export function buildKeyMenuItems(
   const selectionTrackKeys = [...state.selectionState.keypoints.entries()]
     .filter(([, ids]) => ids.size > 0)
     .map(([trackKey]) => trackKey);
-  const effectiveTrackKeys =
-    selectionTrackKeys.length > 0 ? selectionTrackKeys : trackKeys;
+  const effectiveTrackKeys = selectionTrackKeys.length > 0 ? selectionTrackKeys : trackKeys;
   const selectAllInTrackLabel =
     (effectiveTrackKeys?.length ?? 0) > 1 ? "Select All in Tracks" : "Select All in Track";
 
@@ -195,7 +197,8 @@ export function buildKeyMenuItems(
   const handleDeselectAll = () => getAnimationState(animationStore).clearSelection();
   const handleCopy = () => getAnimationState(animationStore).copySelection();
   const handleCut = () => getAnimationState(animationStore).cutSelection();
-  const handlePaste = (worldStamp: number) => getAnimationState(animationStore).pasteAtStamp(worldStamp);
+  const handlePaste = (worldStamp: number) =>
+    getAnimationState(animationStore).pasteAtStamp(worldStamp);
   const handleDelete = () => getAnimationState(animationStore).deleteSelection();
   const handleFlattenHandles = () => getAnimationState(animationStore).flattenSelectedKeyHandles();
 
@@ -213,6 +216,9 @@ export function buildKeyMenuItems(
       onPaste={handlePaste}
       onDelete={handleDelete}
       onFlattenHandles={handleFlattenHandles}
+      onSwapLead={
+        hostKey && followerKeyHandler() ? () => followerKeyHandler()?.(hostKey) : undefined
+      }
       playerActions={playerMenuActions(animationStore)}
     />
   );

@@ -397,7 +397,26 @@ export const DataPoint = memo(function DataPoint({
   const animationStore = useContext(AnimationContext);
   const markerTrackKeys = useMemo(() => [...new Set(points.map((p) => p.trackId))], [points]);
   const { onContextMenu: keyContextMenu } = useCanvasContextMenu({
-    items: (ctx) => buildKeyMenuItems(ctx, animationStore, markerTrackKeys),
+    items: (ctx) =>
+      buildKeyMenuItems(
+        ctx,
+        animationStore,
+        markerTrackKeys,
+        !playing && combinedForegroundPoints.length > 0
+          ? {
+              rowId: sourceRowId,
+              entries: (
+                animationStore.getState().instancedTrackSources[sourceRowId]?.data ?? []
+              ).map(({ trackId, namespaceId, instanceId }) => ({
+                trackId,
+                namespaceId,
+                instanceId,
+              })),
+              stamp: renderStamp,
+              atKey: true,
+            }
+          : undefined,
+      ),
   });
 
   const bgScale = useSpring(isSelected ? BG_MULTIPLIER * 1.1 : BG_MULTIPLIER, {
