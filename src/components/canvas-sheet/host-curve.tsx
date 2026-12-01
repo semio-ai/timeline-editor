@@ -1,8 +1,9 @@
 import { memo, useMemo, useRef } from "react";
 import { useMotionValueEvent } from "motion/react";
 import type * as THREE from "three";
-import { Line } from "@react-three/drei";
+
 import { Theme } from "@semio/ui";
+import { TimelineLine as Line } from "../_internal/timeline-line";
 import {
   LayerBand,
   RenderSampleCache,

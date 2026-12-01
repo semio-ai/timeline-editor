@@ -1,10 +1,11 @@
 import { memo, useMemo, useState, useEffect, useLayoutEffect, useRef, useCallback } from "react";
 import { useThree, type ThreeEvent } from "@react-three/fiber";
-import { Line, useCursor } from "@react-three/drei";
+import { useCursor } from "@react-three/drei";
 import { useMotionValue, useMotionValueEvent } from "motion/react";
 import * as THREE from "three";
 import { Theme } from "@semio/ui";
 import type { MotionValue } from "motion";
+import { TimelineLine as Line } from "../_internal/timeline-line";
 import {
   TrackRender,
   SourceRow,

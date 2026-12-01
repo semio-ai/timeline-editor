@@ -61,7 +61,7 @@ describe("playhead render cost", () => {
       `20 paused moves, ${rows.length} rows: key controls ${keyUpdates}, changing readouts ${valueRenders - beforeValues}`,
     );
     expect(keyUpdates).toBe(0);
-    expect(valueRenders - beforeValues).toBeGreaterThan(0);
+    expect(valueRenders - beforeValues).toBe(120);
   });
 
   it("updates at key and follower boundaries, reads live event time, and resumes at the paused clock", () => {

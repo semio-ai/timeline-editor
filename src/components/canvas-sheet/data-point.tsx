@@ -10,13 +10,14 @@ import {
 } from "react";
 import { useShallow } from "zustand/shallow";
 import { useThree, type ThreeEvent } from "@react-three/fiber";
-import { Instance, Line, PositionMesh, useCursor } from "@react-three/drei";
+import { Instance, PositionMesh, useCursor } from "@react-three/drei";
 import * as THREE from "three";
 import { RawValue } from "@semio/data";
 import { closestFrame } from "@semio/utils";
 import { Theme, useCanvasContextMenu, useTooltipAnchor, useTooltipTrigger } from "@semio/ui";
 import { useMotionValue, useMotionValueEvent, useSpring, useTransform } from "motion/react";
 import type { MotionValue } from "motion";
+import { TimelineLine as Line } from "../_internal/timeline-line";
 import { RenderMarker, TrackRender, LayerBand, VerticalAxisRange } from "../../types";
 import {
   useAnimationStore,

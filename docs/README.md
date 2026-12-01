@@ -48,6 +48,17 @@ zero key-control renders (620 before the output subscription), while changing
 readouts continue updating. This is React render-count evidence, not a browser
 frame-time or GPU benchmark.
 
+Timeline curves, key/handle lines and `MotionCubicBezierLine` use the internal
+`TimelineLine` primitive: connected, single-colour lines with the existing style,
+pointer and ref contracts. Its line and material live until unmount; each edit
+replaces and disposes only geometry, recomputes line distances and invalidates a
+demand canvas. Material cleanup is independent of geometry cleanup, avoiding the
+installed Drei `Line` cleanup path that disposes its material on every geometry
+replacement. `src/tests/timeline-line-lifetime.test.tsx` verifies 20 geometry edits
+dispose 20 old geometries and zero materials, and unmount disposes the final
+geometry and the material once. Shader link counts and GPU frame times have not
+been measured.
+
 ## Wheel and pinch input
 
 `PanZoomControls` (`src/components/controls/pan-zoom-controls.tsx`) owns wheel and
