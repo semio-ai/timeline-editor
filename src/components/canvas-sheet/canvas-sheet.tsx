@@ -1,5 +1,11 @@
 import { memo, useMemo, useRef } from "react";
-import { Canvas, useFrame, useThree } from "@react-three/fiber";
+import {
+  Canvas,
+  events as createPointerEvents,
+  type RootStore,
+  useFrame,
+  useThree,
+} from "@react-three/fiber";
 import { useShallow } from "zustand/shallow";
 import * as THREE from "three";
 import { Theme, TooltipHost } from "@semio/ui";
@@ -42,6 +48,17 @@ interface CanvasFontProps {
   fonts?: {
     mono?: string;
     ui?: string;
+  };
+}
+
+function createCanvasEvents(store: RootStore) {
+  const manager = createPointerEvents(store);
+  return {
+    ...manager,
+    connect(target: HTMLElement) {
+      // R3F can finish configuring a canvas after navigation detaches its event target.
+      if (target?.isConnected) manager.connect?.(target);
+    },
   };
 }
 
@@ -115,6 +132,7 @@ export const TimelineCanvas = memo(function TimelineCanvas({
   return (
     <TooltipHost className="h-full w-full">
       <Canvas
+        events={createCanvasEvents}
         frameloop={frameloop}
         // @ts-ignore R3F v9 CanvasProps doesn't expose HTMLAttributes in React 19
         style={{ width: "100%", height: "100%" }}
@@ -204,6 +222,7 @@ export const TracksCanvas = memo(function TracksCanvas({
   return (
     <TooltipHost className="h-full w-full">
       <Canvas
+        events={createCanvasEvents}
         frameloop={frameloop}
         // @ts-ignore R3F v9 CanvasProps doesn't expose HTMLAttributes in React 19
         style={{ width: "100%", height: "100%" }}
@@ -319,6 +338,7 @@ export const MinimapCanvas = memo(function MinimapCanvas({
   return (
     <TooltipHost className="h-full w-full">
       <Canvas
+        events={createCanvasEvents}
         frameloop={frameloop}
         // @ts-ignore R3F v9 CanvasProps doesn't expose HTMLAttributes in React 19
         style={{ width: "100%", height: "100%" }}
