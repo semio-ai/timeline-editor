@@ -2,6 +2,7 @@ import { useContext, createContext, ReactNode, useMemo } from "react";
 import { uniq } from "lodash";
 import { useShallow } from "zustand/shallow";
 import { DEFAULT_COLOR } from "../constants";
+import { controlColor } from "../functions/control-appearance";
 import { useAnimationStore } from "./use-animation-store";
 
 /**
@@ -16,8 +17,8 @@ const DEFAULT_COLOR_MAP: ColorLookup = { default: DEFAULT_COLOR };
 export const ColorContext = createContext<ColorLookup>(DEFAULT_COLOR_MAP);
 
 export function ColorContextProvider({ children }: { children: ReactNode }) {
-  const [tracks, animatables] = useAnimationStore(
-    useShallow((state) => [state.tracks, state.animatables]),
+  const [tracks, animatables, controlOverrides] = useAnimationStore(
+    useShallow((state) => [state.tracks, state.animatables, state.controlOverrides]),
   );
 
   // A new lookup each time, never the shared default: a context consumer
@@ -25,15 +26,15 @@ export function ColorContextProvider({ children }: { children: ReactNode }) {
   // updated in place would leave every row showing its old colour.
   const colorMap = useMemo(() => {
     const lookup: ColorLookup = { ...DEFAULT_COLOR_MAP };
+    const source = { animatables, controlOverrides };
     for (const [id, track] of Object.entries(tracks)) {
-      lookup[id] =
-        track.settings?.color || animatables[track.animatableId]?.pub?.color || DEFAULT_COLOR;
+      lookup[id] = controlColor(source, track.animatableId, track) || DEFAULT_COLOR;
     }
-    for (const [id, animatable] of Object.entries(animatables)) {
-      lookup[id] = animatable.pub?.color || DEFAULT_COLOR;
+    for (const id of Object.keys(animatables)) {
+      lookup[id] = controlColor(source, id) || DEFAULT_COLOR;
     }
     return lookup;
-  }, [tracks, animatables]);
+  }, [tracks, animatables, controlOverrides]);
 
   return <ColorContext.Provider value={colorMap}>{children}</ColorContext.Provider>;
 }

@@ -136,7 +136,8 @@ function AnimatableLeafControl({
   const sourceRow = useAnimationStore(
     useShallow((state) => (sourceRowId ? state.instancedTrackSources[sourceRowId] : undefined)),
   );
-  const updateAnimatable = useAnimationStore(useShallow((state) => state.updateAnimatable));
+  const setControlOverride = useAnimationStore((state) => state.setControlOverride);
+  const overrideName = useAnimationStore((state) => state.controlOverrides?.[animatableId]?.name);
   const { animations, tracks, createTrack } = useAnimationStore(
     useShallow((state) => ({
       animations: state.animations,
@@ -197,8 +198,8 @@ function AnimatableLeafControl({
     if (label) return label;
     const axis = animatable?.group?.axis;
     if (axis) return axis;
-    return animatable?.name ?? "";
-  }, [animatable?.group?.axis, animatable?.name, label]);
+    return overrideName || animatable?.name || "";
+  }, [animatable?.group?.axis, animatable?.name, label, overrideName]);
 
   // Draft-while-focused so the derived label (recomputed by a subscription
   // one render after the rename write) doesn't drop keystrokes.
@@ -214,14 +215,9 @@ function AnimatableLeafControl({
   const handleChangeColor = useCallback(
     (v: string) => {
       if (!animatable) return;
-      updateAnimatable(animatableId, {
-        pub: {
-          ...(animatable.pub ?? { public: true, output: "none" }),
-          color: v,
-        },
-      });
+      setControlOverride(animatableId, { color: v });
     },
-    [animatable, animatableId, updateAnimatable],
+    [animatable, animatableId, setControlOverride],
   );
 
   const leafMenuContent = useMemo(

@@ -110,6 +110,8 @@ import {
   computeUpdatedSources,
   findKeypointAtWorldStamp,
   getNonEditableTrackIds,
+  withControlOverride,
+  type ControlOverride,
 } from "./functions";
 import {
   updateOverallDuration,
@@ -374,28 +376,32 @@ export const AnimationSlice = (
       if (patch.name === undefined) return false;
       const name = patch.name;
       switch (ref.kind) {
-        case "track":
-          get().updateTrack({ id: ref.trackId, name });
-          return true;
-        case "trackGroup":
-          get().updateTrackGroupName(ref.trackIds, name);
-          return true;
-        case "animatable": {
-          get().updateAnimatable(ref.animatableId, { name });
-          // `track.groupName` is a cached copy of the animatable name (seeded
-          // at load by migrate/normalize/create-track). The track-list renders
-          // that cache while the sidebar renders the live animatable name, so
-          // renaming the animatable alone leaves the track-list showing the
-          // stale label. Refresh the cache on this animatable's tracks so both
-          // surfaces converge on the new name.
-          const groupTrackIds = Object.values(get().tracks)
-            .filter((track) => track.animatableId === ref.animatableId)
-            .map((track) => track.id);
-          if (groupTrackIds.length > 0) {
-            get().updateTrackGroupName(groupTrackIds, name);
-          }
+        case "track": {
+          // A track and its control are one thing to a person, and the
+          // control's name leads the track's own, so a track's rename names
+          // its control. A track of no control keeps its own name.
+          const animatableId = get().tracks[ref.trackId]?.animatableId;
+          if (animatableId) get().setControlOverride(animatableId, { name });
+          else get().updateTrack({ id: ref.trackId, name });
           return true;
         }
+        case "trackGroup": {
+          // Likewise a group of one control's axis tracks names that control;
+          // any other grouping keeps the group name its tracks store.
+          const parents = new Set(
+            ref.trackIds.map((id) => get().tracks[id]?.animatableId?.split(".")[0]),
+          );
+          const [parent] = parents;
+          if (parents.size === 1 && parent) get().setControlOverride(parent, { name });
+          else get().updateTrackGroupName(ref.trackIds, name);
+          return true;
+        }
+        case "animatable":
+          // A control's name is an override, which every surface reads ahead
+          // of the model's name and of the group name a track stores, so the
+          // model and the animation stay as their authors left them.
+          get().setControlOverride(ref.animatableId, { name });
+          return true;
         case "entity":
         case "animation":
           return false;
@@ -690,6 +696,10 @@ export const AnimationSlice = (
     updatePreview: (evaluator: (preview: Preview) => boolean, preview: Partial<Preview>) =>
       updatePreviewAction(set, evaluator, preview),
     updateHoverpointPreview: (value: number | null) => updateHoverpointPreviewAction(set, value),
+    setControlOverride: (animatableId: string, patch: ControlOverride) =>
+      set({
+        controlOverrides: withControlOverride(get().controlOverrides, animatableId, patch),
+      }),
     updateControlColor: (controlId: string, color: string) => {
       set(
         produce((state: AnimationData): void => {

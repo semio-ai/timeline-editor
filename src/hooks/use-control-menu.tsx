@@ -111,7 +111,7 @@ export function useControlMenu({
   );
 
   const {
-    updateControlColor,
+    setControlOverride,
     setTracksVisible,
     setTracksMuted,
     setTracksLocked,
@@ -126,7 +126,7 @@ export function useControlMenu({
     insertKeypointsAtWorldStamp,
   } = useAnimationStore(
     useShallow((state: AnimationActions) => ({
-      updateControlColor: state.updateControlColor,
+      setControlOverride: state.setControlOverride,
       setTracksVisible: state.setTracksVisible,
       setTracksMuted: state.setTracksMuted,
       setTracksLocked: state.setTracksLocked,
@@ -196,11 +196,22 @@ export function useControlMenu({
     setTracksLocked(sourceIds, nextToggleValue(rowLocked));
   }, [sourceIds, rowLocked, rowReadonly, setTracksLocked]);
 
+  const rowAnimatableIds = useAnimationStore(
+    useShallow((state: AnimationData) =>
+      uniq(
+        trackIds
+          .map((id) => state.tracks[id]?.animatableId)
+          .filter((id): id is string => id !== undefined),
+      ),
+    ),
+  );
+
   const handleChangeColor = useCallback(
     (v: string) => {
-      if (trackIds[0]) updateControlColor(trackIds[0], v);
+      // Every track of a control shares its colour, so a row's recolour is the control's.
+      rowAnimatableIds.forEach((id) => setControlOverride(id, { color: v }));
     },
-    [trackIds, updateControlColor],
+    [rowAnimatableIds, setControlOverride],
   );
 
   // ── Keyframe callbacks ───────────────────────────────────────────────

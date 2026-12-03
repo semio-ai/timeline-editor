@@ -4,6 +4,7 @@ import { TimeDisplay } from "@semio/ui";
 import type { StoreApi } from "zustand";
 import type { PlayerStore } from "./player/player-store";
 import type { PersistedAnimation } from "./functions/stored-animation-format";
+import type { ControlOverride, ControlOverrides } from "./functions/control-appearance";
 import type {
   Animation,
   StoredAnimation,
@@ -346,6 +347,12 @@ export interface AnimationData {
     hiddenViolationTypes?: ViolationType[];
   };
   animatables: Record<string, AnimatableValue>;
+  /**
+   * The colour and name a person gave each control, keyed by animatable id,
+   * ahead of what its model and animations say (`controlColor`,
+   * `controlName`). A host that persists them supplies them here.
+   */
+  controlOverrides?: ControlOverrides;
 
   /**
    * Current drag state for virtual dragging functionality.
@@ -829,6 +836,13 @@ export interface AnimationActions {
    * @param color - The color to set.
    */
   updateControlColor: (controlId: string, color: string) => void;
+  /**
+   * Sets or clears a control's override (`ControlOverride`): the one write
+   * behind every recolour and rename of a control or of its tracks, so each
+   * surface shows the same thing. A field set to `undefined` clears it. A
+   * host that persists overrides replaces this to write its own record.
+   */
+  setControlOverride: (animatableId: string, patch: ControlOverride) => void;
   /**
    * Set the muted state of a source track. Mute is the user's per-track
    * toggle; the clip an entity plays on its devices leaves out the muted

@@ -8,6 +8,7 @@ export * from "./compute-instance-time";
 export * from "./compute-row-data";
 export * from "./compute-visible-source-row-ids";
 export * from "./compute-transition-segments";
+export * from "./control-appearance";
 export * from "./compute-stored-animation";
 export * from "./compute-updated-sources";
 export * from "./export-effective-motion";

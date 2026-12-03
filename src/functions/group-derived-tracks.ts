@@ -1,5 +1,6 @@
 import type { AnimatableValue, DeprecatedComplexAnimatableValue, RawValue } from "@semio/data";
 import type { Track } from "../types";
+import { overriddenName, type ControlOverrides } from "./control-appearance";
 
 type AnimatableValueLike = AnimatableValue | DeprecatedComplexAnimatableValue;
 
@@ -23,6 +24,7 @@ export function groupDerivedTracks(
   trackIds: string[],
   tracks: Record<string, Track<RawValue>>,
   animatables: Record<string, AnimatableValueLike>,
+  controlOverrides?: ControlOverrides,
 ): DerivedTrackGroup[] {
   const groups = new Map<string, DerivedTrackGroup>();
 
@@ -44,19 +46,21 @@ export function groupDerivedTracks(
     const parentAnimatableId = track.animatableId.split(".")[0];
     const parentAnimatable = animatables[parentAnimatableId] ?? derivedAnimatable;
 
+    // A person's name for the control leads the group name the track stores.
+    const groupName = overriddenName(controlOverrides, parentAnimatableId) ?? track.groupName;
     const preferredName =
-      track.groupName ?? parentAnimatable?.name ?? derivedAnimatable?.name ?? track.name;
+      groupName ?? parentAnimatable?.name ?? derivedAnimatable?.name ?? track.name;
     const bucket: DerivedTrackGroup = groups.get(baseTrackId) ?? {
       baseTrackId,
       groupId: groupInfo?.id,
       groupType: groupInfo?.type,
       parentAnimatable,
-      name: track.groupName ?? parentAnimatable?.name ?? derivedAnimatable?.name ?? baseTrackId,
+      name: groupName ?? parentAnimatable?.name ?? derivedAnimatable?.name ?? baseTrackId,
       children: [],
     };
     bucket.parentAnimatable = parentAnimatable ?? bucket.parentAnimatable;
     bucket.name =
-      track.groupName ?? bucket.name ?? parentAnimatable?.name ?? preferredName ?? baseTrackId;
+      groupName ?? bucket.name ?? parentAnimatable?.name ?? preferredName ?? baseTrackId;
     bucket.groupId = groupInfo?.id ?? bucket.groupId;
     bucket.groupType = groupInfo?.type ?? bucket.groupType;
 
