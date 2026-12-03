@@ -12,6 +12,7 @@ export {
   MotionCubicBezierFill,
   type AnimatableControlProps,
   type AnimatableControlListProps,
+  type ControlListGroup,
   type AnimatableNumberFieldProps,
   type KeyStripProps,
   type RowNotice,

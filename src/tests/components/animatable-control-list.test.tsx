@@ -4,7 +4,10 @@ import { cleanup, render, screen } from "@testing-library/react";
 import { createStore } from "zustand/vanilla";
 import { AnimationContext } from "../../context";
 import type { AnimationStore } from "../../store";
-import { AnimatableControlList } from "../../components/animatable-control-list";
+import {
+  AnimatableControlList,
+  type ControlListGroup,
+} from "../../components/animatable-control-list";
 
 vi.mock("../../components/animatable-control", () => ({
   AnimatableControl: (props: {
@@ -12,7 +15,18 @@ vi.mock("../../components/animatable-control", () => ({
     groupId?: string;
     animatableId?: string;
     sourceRowId?: string;
-  }) => <div data-testid={props.groupId ?? props.animatableId} data-source={props.sourceRowId} />,
+    depth?: number;
+    childAnimatableIds?: string[];
+    sourceRow?: { id: string; data: { animatableId?: string }[] };
+  }) => (
+    <div
+      data-testid={props.groupId ?? props.animatableId}
+      data-source={props.sourceRowId}
+      data-depth={props.depth}
+      data-children={props.childAnimatableIds?.join(",")}
+      data-gathered={props.sourceRow?.data.map((datum) => datum.animatableId).join(",")}
+    />
+  ),
 }));
 afterEach(cleanup);
 
@@ -67,5 +81,92 @@ describe("animatable control source scope", () => {
     renderList("empty-instance");
     expect(screen.getByTestId("joint").hasAttribute("data-source")).toBe(false);
     expect(screen.getByTestId("arm").hasAttribute("data-source")).toBe(false);
+  });
+});
+
+describe("host-defined groups", () => {
+  function renderTree(tree: ControlListGroup[], expandedGroups?: Record<string, boolean>) {
+    const store = createStore(() => ({
+      selectionState: { instanceId: "i" },
+      animatables: {
+        x: { id: "x", name: "x", type: "number" },
+        y: { id: "y", name: "y", type: "number" },
+        yaw: { id: "yaw", name: "yaw", type: "number" },
+        "color-r": {
+          id: "color-r",
+          name: "Color R",
+          type: "number",
+          group: { id: "color", axis: "r", order: 0 },
+        },
+        "color-g": {
+          id: "color-g",
+          name: "Color G",
+          type: "number",
+          group: { id: "color", axis: "g", order: 1 },
+        },
+      },
+      instancedTrackSources: {
+        "e1@target/i/x": {
+          id: "e1@target/i/x",
+          data: [{ instanceId: "i", namespaceId: "e1@target", animatableId: "x" }],
+        },
+      },
+    }));
+    return render(
+      <AnimationContext.Provider value={store as unknown as AnimationStore}>
+        <AnimatableControlList
+          animatableIds={["x", "y", "yaw", "color-r", "color-g"]}
+          sourceNamespaceId="e1@target"
+          sourceInstanceId="i"
+          tree={tree}
+          expandedGroups={expandedGroups}
+        />
+      </AnimationContext.Provider>,
+    );
+  }
+  const rows = () =>
+    screen
+      .getAllByTestId(/.+/)
+      .map((row) => [row.dataset.testid, row.dataset.depth, row.dataset.children]);
+  const tree: ControlListGroup[] = [
+    {
+      id: "target",
+      label: "Head target",
+      children: [{ id: "translation", label: "Translation", animatableIds: ["x", "y"] }],
+      animatableIds: ["yaw"],
+    },
+    { id: "other", label: "Other", animatableIds: ["color-r", "color-g", "missing"] },
+  ];
+
+  it("draws each group as a row over every control beneath it, its sub-groups first, a vector's axes still grouped", () => {
+    renderTree(tree);
+    expect(rows()).toEqual([
+      ["target", "0", "x,y,yaw"],
+      ["translation", "1", "x,y"],
+      ["x", "2", undefined],
+      ["y", "2", undefined],
+      ["yaw", "1", undefined],
+      ["other", "0", "color-r,color-g"],
+      ["color", "1", "color-r,color-g"],
+      ["color-r", "2", undefined],
+      ["color-g", "2", undefined],
+    ]);
+  });
+
+  it("backs a group row only with a track group over exactly its controls, else gathers its children's tracks", () => {
+    renderTree(tree);
+    expect(screen.getByTestId("x").getAttribute("data-source")).toBe("e1@target/i/x");
+    const translation = screen.getByTestId("translation");
+    expect(translation.hasAttribute("data-source")).toBe(false);
+    // So selecting a parent's tracks shows on this row too.
+    expect(translation.dataset.gathered).toBe("x");
+    expect(screen.getByTestId("target").dataset.gathered).toBe("x");
+    // A group whose children have no tracks gathers nothing.
+    expect(screen.getByTestId("other").hasAttribute("data-gathered")).toBe(false);
+  });
+
+  it("hides a collapsed group's contents", () => {
+    renderTree(tree, { target: false });
+    expect(rows().map(([id]) => id)).toEqual(["target", "other", "color", "color-r", "color-g"]);
   });
 });

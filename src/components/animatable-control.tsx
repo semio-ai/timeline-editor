@@ -108,6 +108,11 @@ export interface AnimatableGroupControlProps extends AnimatableControlBaseProps 
    * Optional row id to enable key strip interactions when a matching group row exists.
    */
   sourceRowId?: string;
+  /**
+   * The row to key, select and tint by when no track group backs the group: a
+   * host-defined group's rows gathered from its children's tracks.
+   */
+  sourceRow?: SourceRow;
   /** Tree nesting depth for indentation (0 = top-level). */
   depth?: number;
 }
@@ -353,6 +358,7 @@ function AnimatableGroupControl({
   onAddTrack,
   addable,
   sourceRowId,
+  sourceRow: gatheredSourceRow,
   disabled = false,
   propertyControls,
   depth = 0,
@@ -363,7 +369,8 @@ function AnimatableGroupControl({
   // Store reads the group control needs for rendering, not for the menu.
   const { sourceRow, emphasisRowId, animations, tracks, animatables } = useAnimationStore(
     useShallow((state: AnimationData) => ({
-      sourceRow: sourceRowId ? state.instancedTrackSources[sourceRowId] : undefined,
+      sourceRow:
+        (sourceRowId ? state.instancedTrackSources[sourceRowId] : undefined) ?? gatheredSourceRow,
       emphasisRowId: state.emphasisRowId,
       animations: state.animations,
       tracks: state.tracks,
@@ -579,13 +586,15 @@ function AnimatableGroupControl({
         onMouseEnter={() => sourceRowId && setEmphasis(sourceRowId)}
         onMouseLeave={() => setEmphasis(null)}
         onPointerDown={(e) => {
-          if (!sourceRowId || groupTrackIds.length === 0) return;
+          // A gathered row selects its children's tracks like a track group does.
+          const rowId = sourceRowId ?? gatheredSourceRow?.id;
+          if (!rowId || groupTrackIds.length === 0) return;
           if (e.ctrlKey || e.metaKey) {
-            toggleTrackInSelection(sourceRowId, groupTrackIds);
+            toggleTrackInSelection(rowId, groupTrackIds);
           } else if (e.shiftKey && referenceRowId) {
-            rangeSelectTracks(referenceRowId, sourceRowId);
+            rangeSelectTracks(referenceRowId, rowId);
           } else {
-            selectTrack(sourceRowId, groupTrackIds);
+            selectTrack(rowId, groupTrackIds);
           }
         }}
       >
