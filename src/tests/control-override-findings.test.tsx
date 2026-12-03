@@ -126,15 +126,22 @@ describe("renaming a group of one control's axes", () => {
 });
 
 describe("the Controls list", () => {
-  function renderList(store: AnimationStore, animatableIds: string[]) {
+  function renderList(
+    store: AnimationStore,
+    animatableIds: string[],
+    getGroupLabel?: (groupId: string) => string,
+  ) {
     return render(
       <AnimationContext.Provider value={store}>
-        <AnimatableControlList animatableIds={animatableIds} sourceInstanceId={null} />
+        <AnimatableControlList
+          animatableIds={animatableIds}
+          sourceInstanceId={null}
+          getGroupLabel={getGroupLabel}
+        />
       </AnimationContext.Provider>,
     );
   }
-
-  it("labels a group of one control's axes with that control's override", () => {
+  function renamedAxes() {
     const store = createTestAnimationStore();
     store.setState({
       animatables: {
@@ -143,8 +150,17 @@ describe("the Controls list", () => {
       } as unknown as Record<string, AnimatableValue>,
       controlOverrides: { pos: { name: "Reach" } },
     });
-    renderList(store, ["pos.x", "pos.y"]);
+    return store;
+  }
+
+  it("labels a group of one control's axes with that control's override", () => {
+    renderList(renamedAxes(), ["pos.x", "pos.y"]);
     expect(screen.getByTestId("pos").dataset.label).toBe("Reach");
+  });
+
+  it("keeps a host's own group label over a control's override", () => {
+    renderList(renamedAxes(), ["pos.x", "pos.y"], () => "Position (world)");
+    expect(screen.getByTestId("pos").dataset.label).toBe("Position (world)");
   });
 });
 

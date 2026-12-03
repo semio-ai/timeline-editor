@@ -213,7 +213,11 @@ export function AnimatableControlList({
 
     const grouped = Array.from(groupLookup.values()).map((group) => ({
       ...group,
-      label: groupOverrideName(group.items, controlOverrides) ?? group.label,
+      // A host that labels groups itself keeps its label; a control's rename
+      // replaces only the default one, as for a leaf's label.
+      label: getGroupLabel
+        ? group.label
+        : (groupOverrideName(group.items, controlOverrides) ?? group.label),
       items: group.items.slice().sort(sortGroupChildren ?? defaultSortGroupChildren),
     }));
 
