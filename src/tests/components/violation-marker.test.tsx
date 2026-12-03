@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
-import { afterEach, describe, expect, it } from "vitest";
-import { cleanup, render, screen } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { AnimationContext } from "../../context";
 import { createTestAnimationStore } from "../../test-fixtures/animation-store-factory";
 import { ViolationMarker } from "../../components/controls/violation-marker";
@@ -136,5 +136,50 @@ describe("a track row's violation marker", () => {
     select(entityRowId("ns"));
     renderMarker(store);
     expect(marker()?.getAttribute("aria-label")).toBe("2 violations: Velocity Limit, Torque Limit");
+  });
+});
+
+describe("pressing a row's violation marker", () => {
+  // The popover's list measures itself, which jsdom cannot.
+  beforeEach(() => {
+    vi.stubGlobal(
+      "ResizeObserver",
+      class {
+        observe() {}
+        unobserve() {}
+        disconnect() {}
+      },
+    );
+  });
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it("opens the violation popover listing the row's violations, without the row's press", () => {
+    const store = storeWith([
+      violation("a", ViolationType.Velocity),
+      violation("b", ViolationType.Torque),
+    ]);
+    const rowPress = vi.fn();
+    render(
+      <AnimationContext.Provider value={store}>
+        {/* A row that selects on press, as track and control rows do. */}
+        <div
+          role="row"
+          tabIndex={-1}
+          onPointerDown={rowPress}
+          onClick={rowPress}
+          onKeyDown={rowPress}
+        >
+          <ViolationMarker sourceRowId="row" trackIds={["t1"]} color="#ff0000" />
+        </div>
+      </AnimationContext.Provider>,
+    );
+    expect(screen.queryByTestId("violation-panel")).toBeNull();
+    fireEvent.pointerDown(marker()!);
+    fireEvent.click(marker()!);
+    const panel = screen.getByTestId("violation-panel");
+    expect(within(panel).getAllByTestId("violation-show-details")).toHaveLength(2);
+    expect(rowPress).not.toHaveBeenCalled();
   });
 });

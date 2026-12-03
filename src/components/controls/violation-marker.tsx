@@ -1,7 +1,10 @@
-import { memo, useMemo } from "react";
-import { Icon, StaticIcon, Size, Tooltip } from "@semio/ui";
+import { memo, useContext, useMemo } from "react";
+import { Icon, Popover, StaticIcon, Size, Tooltip } from "@semio/ui";
 import { useShallow } from "zustand/shallow";
+import { AnimationContext } from "../../context";
 import { useAnimationStore } from "../../hooks";
+import type { ViolationSegment } from "../../types";
+import { ViolationPopover } from "../violation-panel";
 import { ViolationVisibility } from "../../store-types";
 import {
   VIOLATION_TYPE_LABELS,
@@ -17,7 +20,8 @@ import type { ViolationType } from "../../types";
  * for Never). Under Selected Tracks an entity's own violation counts only
  * while its entity's row is selected (`violationSelection`). It takes the row's colour; every violation is a hard limit's,
  * so all draw one glyph. Its tooltip names how many violations and of which
- * kinds. Nothing for a row without one.
+ * kinds; pressing it opens the violation popover a band opens on the canvas,
+ * listing every violation it counts. Nothing for a row without one.
  */
 export const ViolationMarker = memo(function ViolationMarker({
   sourceRowId,
@@ -46,23 +50,51 @@ export const ViolationMarker = memo(function ViolationMarker({
     const selection = violationSelection(selectionState);
     if (!trackIds.some((trackId) => selection.trackIds.has(trackId))) return [];
     return kept.filter(
-      (violation) =>
-        violation.trackId !== undefined || inViolationSelection(violation, selection),
+      (violation) => violation.trackId !== undefined || inViolationSelection(violation, selection),
     );
   }, [violations, visibility, trackIds, selectionState, hiddenTypes]);
 
-  if (shown.length === 0) return null;
+  // Every violation the marker counts, as one segment over their span: the
+  // popover a band opens on the canvas, for this row's whole timeline.
+  const segment = useMemo<ViolationSegment | undefined>(() => {
+    if (shown.length === 0) return undefined;
+    return {
+      id: `row:${sourceRowId}`,
+      stampRange: {
+        start: Math.min(...shown.map((violation) => violation.stampRange.start)),
+        end: Math.max(...shown.map((violation) => violation.stampRange.end)),
+      },
+      violations: shown.map((violation) => violation.id),
+    };
+  }, [shown, sourceRowId]);
+  const store = useContext(AnimationContext);
+
+  if (!segment || !violations) return null;
   const kinds = [...new Set(shown.map((violation) => violation.type))]
     .map((type: ViolationType) => VIOLATION_TYPE_LABELS[type])
     .join(", ");
   const summary = `${shown.length.toString()} ${shown.length === 1 ? "violation" : "violations"}: ${kinds}`;
   return (
-    <Tooltip content={summary} invert>
-      <div data-testid="violation-marker" aria-label={summary} role="img">
-        <StaticIcon size={Size.Sm} color={color}>
-          <Icon name="alert" />
-        </StaticIcon>
-      </div>
-    </Tooltip>
+    <Popover
+      trigger={
+        <button
+          type="button"
+          data-testid="violation-marker"
+          aria-label={summary}
+          className="grid cursor-pointer place-items-center"
+          // The row selects on press; opening its violations leaves the selection alone.
+          onPointerDown={(event) => event.stopPropagation()}
+          onClick={(event) => event.stopPropagation()}
+        >
+          <Tooltip content={summary} invert>
+            <StaticIcon size={Size.Sm} color={color}>
+              <Icon name="alert" />
+            </StaticIcon>
+          </Tooltip>
+        </button>
+      }
+    >
+      {store && <ViolationPopover store={store} segment={segment} violations={violations} />}
+    </Popover>
   );
 });
