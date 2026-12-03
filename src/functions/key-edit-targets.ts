@@ -1,6 +1,6 @@
 import type { AnimationData } from "../store-types";
 import { TrackRender } from "../types";
-import { computeLocalStamp } from "./compute-instance-time";
+import { findKeyAtStamp, localToWorld } from "./key-at-stamp";
 
 /** A track + the instance whose timing frames it, for clicked-time key edits. */
 export interface KeyTarget {
@@ -18,9 +18,6 @@ export interface KeyMenuContext {
   /** The right-clicked row's targets (non-spline). Omitted for the empty tracks area. */
   rowTargets?: KeyTarget[];
 }
-
-/** Frame-level tolerance for "is there already a key at this time" (ms). */
-const KEY_MATCH_EPSILON = 0.1;
 
 /** Resolve an instance's timing settings (offset/timescale) for world↔local conversion. */
 function resolveInstanceSettings(
@@ -51,9 +48,8 @@ export function findKeypointAtWorldStamp(
 ): string | undefined {
   const track = state.tracks[target.trackId];
   if (!track) return undefined;
-  const { offset, timescale } = resolveInstanceSettings(state, target.instanceId);
-  const localStamp = computeLocalStamp(worldStamp, timescale, offset);
-  return track.points.find((point) => Math.abs(point.stamp - localStamp) <= KEY_MATCH_EPSILON)?.id;
+  const timing = resolveInstanceSettings(state, target.instanceId);
+  return findKeyAtStamp(track.points, worldStamp, localToWorld(timing))?.id;
 }
 
 /**

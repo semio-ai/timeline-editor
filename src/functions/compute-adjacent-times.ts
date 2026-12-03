@@ -1,5 +1,6 @@
 import type { ComputedRowData, InstancedFrameInfo } from "../types";
 import { worldStampOf } from "./compute-instance-time";
+import { KEY_STAMP_TOLERANCE_MS } from "./key-at-stamp";
 
 /**
  * How close, in milliseconds, a key's stamp must be to the playhead to count
@@ -9,7 +10,7 @@ import { worldStampOf } from "./compute-instance-time";
  * 1000.0000000000001 ms). Everything that asks whether the playhead is at a
  * key uses this, so a key strip's prev/next and its at-a-key state agree.
  */
-export const SAME_STAMP_MS = 0.1;
+export const SAME_STAMP_MS = KEY_STAMP_TOLERANCE_MS;
 
 /**
  * Computes the next timestamp based on the provided tracks, instances, and current timestamp.
