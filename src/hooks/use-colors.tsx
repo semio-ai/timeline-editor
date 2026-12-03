@@ -20,17 +20,19 @@ export function ColorContextProvider({ children }: { children: ReactNode }) {
     useShallow((state) => [state.tracks, state.animatables]),
   );
 
+  // A new lookup each time, never the shared default: a context consumer
+  // re-renders only when the value it gets is a different object, so a lookup
+  // updated in place would leave every row showing its old colour.
   const colorMap = useMemo(() => {
-    const trackColors = Object.entries(tracks).reduce((acc, [id, track]) => {
-      acc[id] =
+    const lookup: ColorLookup = { ...DEFAULT_COLOR_MAP };
+    for (const [id, track] of Object.entries(tracks)) {
+      lookup[id] =
         track.settings?.color || animatables[track.animatableId]?.pub?.color || DEFAULT_COLOR;
-      return acc;
-    }, DEFAULT_COLOR_MAP);
-    const animatableColors = Object.entries(animatables).reduce((acc, [id, animatable]) => {
-      acc[id] = animatable.pub?.color || DEFAULT_COLOR;
-      return acc;
-    }, trackColors);
-    return animatableColors;
+    }
+    for (const [id, animatable] of Object.entries(animatables)) {
+      lookup[id] = animatable.pub?.color || DEFAULT_COLOR;
+    }
+    return lookup;
   }, [tracks, animatables]);
 
   return <ColorContext.Provider value={colorMap}>{children}</ColorContext.Provider>;
