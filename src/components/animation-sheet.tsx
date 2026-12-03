@@ -518,7 +518,7 @@ function InnerSheet({
     [removeView, viewIds],
   );
 
-  const { sourceRowLookup, sourceRows, tracks, animatables } = useAnimationStore(
+  const { sourceRowLookup, sourceRows, tracks, animatables, controlOverrides } = useAnimationStore(
     useShallow((state) => ({
       sourceRowLookup: normalizeVisibleSourceRowIds(
         state.sourceRowIdsByView[resolvedViewId] ?? state.sourceRowIds,
@@ -526,6 +526,7 @@ function InnerSheet({
       sourceRows: state.instancedTrackSources,
       tracks: state.tracks,
       animatables: state.animatables,
+      controlOverrides: state.controlOverrides,
     })),
   );
 
@@ -536,9 +537,10 @@ function InnerSheet({
           sourceRows,
           tracks,
           animatables,
+          controlOverrides,
         }),
       ),
-    [animatables, sourceRowLookup, sourceRows, trackFilter, tracks],
+    [animatables, controlOverrides, sourceRowLookup, sourceRows, trackFilter, tracks],
   );
 
   const expanded = height > MIN_SHEET_HEIGHT;

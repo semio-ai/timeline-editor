@@ -3,6 +3,7 @@ import { GROUP_TYPES } from "../constants";
 import { Animation, AnimationInstance, Source, SourceGroup, SourceTrack, Track } from "../types";
 import type { TrackGroup } from "../types/data/track-group";
 import { getIconCode } from "./get-icon-code";
+import type { ControlOverrides } from "./control-appearance";
 import { groupDerivedTracks } from "./group-derived-tracks";
 
 const DEFAULT_SOURCE_TRACK_FLAGS = { visible: true, locked: false } as const;
@@ -13,6 +14,7 @@ export function computeDefaultSourcesFromInstance(
   animations: Record<string, Animation>,
   animatables: Record<string, AnimatableValue>,
   tracks: Record<string, Track<RawValue>>,
+  controlOverrides?: ControlOverrides,
 ): Source[] {
   const sources: Source[] = [];
 
@@ -78,7 +80,7 @@ export function computeDefaultSourcesFromInstance(
     return sources;
   }
 
-  const grouped = groupDerivedTracks(animation.tracks, tracks, animatables);
+  const grouped = groupDerivedTracks(animation.tracks, tracks, animatables, controlOverrides);
   grouped.forEach((group) => {
     const hasMultipleChildren = group.children.length > 1;
     const hasDerivedAxis = group.children.some((child) => child.axis);

@@ -54,6 +54,7 @@ export function matchesSourceRowQuery(
     sourceRows: Record<string, SourceRow | undefined>;
     tracks: Record<string, { name?: string } | undefined>;
     animatables: Record<string, { name?: string } | undefined>;
+    controlOverrides?: Record<string, { name?: string } | undefined>;
   },
 ): boolean {
   const row = lookups.sourceRows[rowId];
@@ -65,9 +66,11 @@ export function matchesSourceRowQuery(
     row.data.some((datum) => {
       const trackName = lookups.tracks[datum.trackId]?.name;
       const animatableName = lookups.animatables[datum.animatableId]?.name;
+      const overrideName = lookups.controlOverrides?.[datum.animatableId]?.name;
       return (
         includesQuery(trackName, normalizedQuery) ||
         includesQuery(animatableName, normalizedQuery) ||
+        includesQuery(overrideName, normalizedQuery) ||
         includesQuery(datum.trackId, normalizedQuery) ||
         includesQuery(datum.animatableId, normalizedQuery)
       );

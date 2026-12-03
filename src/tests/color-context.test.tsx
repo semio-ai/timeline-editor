@@ -55,3 +55,36 @@ test("one provider's colours do not appear in another's", () => {
   const [, other] = screen.getAllByTestId("row");
   expect(other.textContent).not.toBe("#111111");
 });
+
+test("a control's override colours it and its track ahead of the track's own colour", () => {
+  const store = createAnimationStore({ animatables: { a: animatable("#111111") } });
+  act(() =>
+    store.setState({
+      tracks: {
+        t: { id: "t", animatableId: "a", points: [], settings: { color: "#222222" } },
+      } as never,
+    }),
+  );
+  function Rows() {
+    return (
+      <>
+        <span data-testid="control">{useColors("a")}</span>
+        <span data-testid="track">{useColors("t")}</span>
+      </>
+    );
+  }
+  render(
+    <AnimationContext.Provider value={store}>
+      <ColorContextProvider>
+        <Rows />
+      </ColorContextProvider>
+    </AnimationContext.Provider>,
+  );
+  expect(screen.getByTestId("track").textContent).toBe("#222222");
+  act(() => store.getState().setControlOverride("a", { color: "#333333" }));
+  expect(screen.getByTestId("control").textContent).toBe("#333333");
+  expect(screen.getByTestId("track").textContent).toBe("#333333");
+  // The model and the animation keep the colours their authors gave them.
+  expect(store.getState().animatables.a.pub?.color).toBe("#111111");
+  expect(store.getState().tracks.t.settings?.color).toBe("#222222");
+});

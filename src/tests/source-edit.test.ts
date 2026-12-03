@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
+import { controlName } from "../functions/control-appearance";
 import { resolveSourceRef } from "../functions/source-ref";
-import type { SourceRow, SourceRowData } from "../types/util/source";
+import type { Source, SourceRow, SourceRowData } from "../types/util/source";
 import {
   createTestAnimationStore,
   TRACK_IDS,
@@ -88,43 +89,72 @@ describe("resolveSourceRef", () => {
 describe("editSource default (animation package ownership)", () => {
   it("renames a track via the track ref", () => {
     const store = createTestAnimationStore();
-    const handled = store.getState().editSource({ kind: "track", trackId: TRACK_IDS.OPACITY }, {
-      name: "Alpha",
-    });
+    const handled = store.getState().editSource(
+      { kind: "track", trackId: TRACK_IDS.OPACITY },
+      {
+        name: "Alpha",
+      },
+    );
     expect(handled).toBe(true);
-    expect(store.getState().tracks[TRACK_IDS.OPACITY].name).toBe("Alpha");
-  });
-
-  it("renames an animatable via the animatable ref", () => {
-    const store = createTestAnimationStore();
-    const handled = store
-      .getState()
-      .editSource({ kind: "animatable", animatableId: ANIMATABLE_IDS.OPACITY }, { name: "Alpha A" });
-    expect(handled).toBe(true);
-    expect(store.getState().animatables[ANIMATABLE_IDS.OPACITY].name).toBe("Alpha A");
-  });
-
-  it("syncs the cached group label on every track of the renamed animatable", () => {
-    const store = createTestAnimationStore();
-    // Pick an animatable that actually has tracks in the fixture.
-    const tracksBefore = store.getState().tracks;
-    const animatableId = Object.values(tracksBefore)[0]?.animatableId;
-    expect(animatableId).toBeTruthy();
-    const targetTrackIds = Object.values(tracksBefore)
-      .filter((track) => track.animatableId === animatableId)
-      .map((track) => track.id);
-    expect(targetTrackIds.length).toBeGreaterThan(0);
-
-    const handled = store
-      .getState()
-      .editSource({ kind: "animatable", animatableId }, { name: "Renamed" });
-    expect(handled).toBe(true);
-
-    // `track.groupName` is the track-list's cached label; refreshing it on every
-    // track of the animatable is what stops the track-list from reverting while
-    // the sidebar (which reads the live animatable name) updates.
+    // A track's rename names its control; the animation's track is unchanged.
     const state = store.getState();
-    targetTrackIds.forEach((id) => expect(state.tracks[id].groupName).toBe("Renamed"));
+    const track = state.tracks[TRACK_IDS.OPACITY];
+    expect(state.controlOverrides?.[track.animatableId]).toEqual({ name: "Alpha" });
+    expect(track.name).not.toBe("Alpha");
+  });
+
+  it("renames a track of no control as the track itself", () => {
+    const store = createTestAnimationStore();
+    store.setState((state) => ({
+      tracks: {
+        ...state.tracks,
+        [TRACK_IDS.OPACITY]: { ...state.tracks[TRACK_IDS.OPACITY], animatableId: "" },
+      },
+    }));
+    store.getState().editSource({ kind: "track", trackId: TRACK_IDS.OPACITY }, { name: "Alpha" });
+    expect(store.getState().tracks[TRACK_IDS.OPACITY].name).toBe("Alpha");
+    expect(store.getState().controlOverrides ?? {}).toEqual({});
+  });
+
+  it("renames an animatable as its control override, leaving the model's name", () => {
+    const store = createTestAnimationStore();
+    const before = store.getState().animatables[ANIMATABLE_IDS.OPACITY];
+    const handled = store
+      .getState()
+      .editSource(
+        { kind: "animatable", animatableId: ANIMATABLE_IDS.OPACITY },
+        { name: "Alpha A" },
+      );
+    expect(handled).toBe(true);
+    const state = store.getState();
+    expect(state.controlOverrides?.[ANIMATABLE_IDS.OPACITY]).toEqual({ name: "Alpha A" });
+    expect(state.animatables[ANIMATABLE_IDS.OPACITY]).toBe(before);
+    expect(controlName(state, ANIMATABLE_IDS.OPACITY)).toBe("Alpha A");
+  });
+
+  it("names the renamed animatable's group rows ahead of the group name its tracks store", () => {
+    const store = createTestAnimationStore();
+    const tracksBefore = store.getState().tracks;
+    const grouped = Object.values(tracksBefore).find((track) => track.groupName !== undefined);
+    expect(grouped).toBeTruthy();
+    const animatableId = grouped!.animatableId.split(".")[0];
+
+    store.getState().editSource({ kind: "animatable", animatableId }, { name: "Renamed" });
+
+    // The animation keeps the group name it stores; the row shows the control's name.
+    const state = store.getState();
+    expect(state.tracks[grouped!.id].groupName).toBe(grouped!.groupName);
+    const groupId = grouped!.id.split(".")[0];
+    const names: string[] = [];
+    const visit = (sources: Source[]) =>
+      sources.forEach((source) => {
+        if (!("children" in source)) return;
+        if (source.groupId === groupId) names.push(source.name ?? "");
+        visit(source.children);
+      });
+    visit(state.globalSourceTree);
+    expect(names.length).toBeGreaterThan(0);
+    names.forEach((name) => expect(name).toBe("Renamed"));
   });
 
   it("updates the group label via a trackGroup ref", () => {
@@ -132,11 +162,33 @@ describe("editSource default (animation package ownership)", () => {
     const childIds = Object.keys(store.getState().tracks).filter((id) =>
       id.startsWith(`${TRACK_IDS.POSITION}.`),
     );
-    const handled = store.getState().editSource({ kind: "trackGroup", trackIds: childIds }, {
-      name: "Pos",
-    });
+    const handled = store.getState().editSource(
+      { kind: "trackGroup", trackIds: childIds },
+      {
+        name: "Pos",
+      },
+    );
     expect(handled).toBe(true);
-    childIds.forEach((id) => expect(store.getState().tracks[id].groupName).toBe("Pos"));
+    // The group of one control's axis tracks names that control.
+    const state = store.getState();
+    const parent = state.tracks[childIds[0]].animatableId.split(".")[0];
+    expect(state.controlOverrides?.[parent]).toEqual({ name: "Pos" });
+  });
+
+  it("keeps the group name a grouping of several controls' tracks stores", () => {
+    const store = createTestAnimationStore();
+    const tracks = Object.values(store.getState().tracks);
+    const [first] = tracks;
+    const other = tracks.find(
+      (track) => track.animatableId.split(".")[0] !== first.animatableId.split(".")[0],
+    )!;
+    store
+      .getState()
+      .editSource({ kind: "trackGroup", trackIds: [first.id, other.id] }, { name: "Mixed" });
+    const state = store.getState();
+    expect(state.tracks[first.id].groupName).toBe("Mixed");
+    expect(state.tracks[other.id].groupName).toBe("Mixed");
+    expect(state.controlOverrides ?? {}).toEqual({});
   });
 
   it("canEditSource reports only the kinds the animation default owns", () => {
@@ -154,9 +206,9 @@ describe("editSource default (animation package ownership)", () => {
 
   it("does not own entity or animation sources (returns false for host override)", () => {
     const store = createTestAnimationStore();
-    expect(
-      store.getState().editSource({ kind: "entity", namespaceId: "e@t" }, { name: "X" }),
-    ).toBe(false);
+    expect(store.getState().editSource({ kind: "entity", namespaceId: "e@t" }, { name: "X" })).toBe(
+      false,
+    );
     expect(
       store
         .getState()

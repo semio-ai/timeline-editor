@@ -2,6 +2,7 @@ import type { AnimatableValue, RawValue } from "@semio/data";
 import { DEFAULT_COLOR } from "../constants";
 import type { AnimationData } from "../store-types";
 import { ViolationType, type DerivedTrackSnapshot, type TrackKey, type Violation } from "../types";
+import { controlColor, overriddenName } from "./control-appearance";
 import { entityRowId } from "./entity-row";
 import { violationSubjectKey, violationWorldRange } from "./violation-types";
 
@@ -61,6 +62,7 @@ export type ViolationEntryState = Pick<
   | "derivedSnapshot"
   | "tracks"
   | "animatables"
+  | "controlOverrides"
   | "namespaces"
   | "instancedTrackSources"
   | "sourceRowIds"
@@ -123,7 +125,12 @@ export function violationEntries(
       const animatable = animatableId ? state.animatables[animatableId] : undefined;
       // The track list's own fallbacks, so a track reads the same in both.
       const name =
-        track?.name || animatable?.name || track?.animatableId || violation.trackId || key;
+        overriddenName(state.controlOverrides, animatableId) ||
+        track?.name ||
+        animatable?.name ||
+        track?.animatableId ||
+        violation.trackId ||
+        key;
       const rowId = rowOf.get(key)?.rowId ?? null;
       entries.push({
         violation,
@@ -137,7 +144,7 @@ export function violationEntries(
         name,
         context: severalNamespaces ? state.namespaces[violation.namespace]?.name : undefined,
         iconCode: (rowId && sources[rowId]?.data[0]?.iconCode) || "none",
-        color: track?.settings?.color || animatable?.pub?.color || DEFAULT_COLOR,
+        color: controlColor(state, animatableId, track) || DEFAULT_COLOR,
         range: violationWorldRange(violation, state.namespaces),
       });
     }
