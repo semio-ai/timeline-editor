@@ -23,6 +23,7 @@ import {
 import { AnimationActions, AnimationData, ControlStripMode } from "../store-types";
 import { SourceRow, SourceRowData } from "../types";
 import { getIconCode, getSemanticLabelForIconCode } from "../functions/get-icon-code";
+import { controlRowLabel } from "../functions/control-appearance";
 import { COMPLEX_TYPES, DEFAULT_COLOR } from "../constants";
 import { usePlayer } from "../hooks/use-player";
 import { useKeyValue } from "../hooks/use-key-value";
@@ -194,12 +195,16 @@ function AnimatableLeafControl({
     [canDisarm, disabled, onValueChange, running],
   );
 
-  const displayLabel = useMemo(() => {
-    if (label) return label;
-    const axis = animatable?.group?.axis;
-    if (axis) return axis;
-    return overrideName || animatable?.name || "";
-  }, [animatable?.group?.axis, animatable?.name, label, overrideName]);
+  const displayLabel = useMemo(
+    () =>
+      controlRowLabel({
+        label,
+        overrideName,
+        axis: animatable?.group?.axis,
+        name: animatable?.name,
+      }),
+    [animatable?.group?.axis, animatable?.name, label, overrideName],
+  );
 
   // Draft-while-focused so the derived label (recomputed by a subscription
   // one render after the rename write) doesn't drop keystrokes.

@@ -107,6 +107,7 @@ import {
 import {
   computeStoredAnimation,
   computeUpdatedSources,
+  controlParentId,
   findKeypointAtWorldStamp,
   getNonEditableTrackIds,
   withControlOverride,
@@ -388,7 +389,10 @@ export const AnimationSlice = (
           // Likewise a group of one control's axis tracks names that control;
           // any other grouping keeps the group name its tracks store.
           const parents = new Set(
-            ref.trackIds.map((id) => get().tracks[id]?.animatableId?.split(".")[0]),
+            ref.trackIds.map((id) => {
+              const animatableId = get().tracks[id]?.animatableId;
+              return animatableId ? controlParentId(animatableId) : undefined;
+            }),
           );
           const [parent] = parents;
           if (parents.size === 1 && parent) get().setControlOverride(parent, { name });
