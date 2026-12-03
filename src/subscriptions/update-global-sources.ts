@@ -35,13 +35,22 @@ export function updateGlobalSources(
       tracks: state.tracks,
       animatables: state.animatables,
       controlOverrides: state.controlOverrides,
+      controlGroups: state.controlGroups,
       // Which entities the host checks as a whole, as one string, so a host
       // writing new violations rebuilds no tree.
       checkedEntities: Object.keys(state.hostEntityViolations ?? {})
         .sort()
         .join("\n"),
     }),
-    ({ namespaces, animations, tracks, animatables, controlOverrides, checkedEntities }) => {
+    ({
+      namespaces,
+      animations,
+      tracks,
+      animatables,
+      controlOverrides,
+      controlGroups,
+      checkedEntities,
+    }) => {
       const previousTree = get().globalSourceTree;
       const previousByInstance = collectSourcesByInstanceFromTree(previousTree);
 
@@ -60,6 +69,7 @@ export function updateGlobalSources(
             animatables,
             tracks,
             controlOverrides,
+            controlGroups?.[namespaceId],
           );
           sourcesByInstance[animationInstance.id] = mergeSourceState(
             sources,

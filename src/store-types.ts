@@ -5,6 +5,7 @@ import type { StoreApi } from "zustand";
 import type { PlayerStore } from "./player/player-store";
 import type { PersistedAnimation } from "./functions/stored-animation-format";
 import type { ControlOverride, ControlOverrides } from "./functions/control-appearance";
+import type { ControlListGroup } from "./types/data/control-group";
 import type {
   Animation,
   StoredAnimation,
@@ -353,6 +354,14 @@ export interface AnimationData {
    * `controlName`). A host that persists them supplies them here.
    */
   controlOverrides?: ControlOverrides;
+
+  /**
+   * How each namespace's controls are organized, keyed by namespace id. A
+   * namespace with groups here shows its tracks in them, in place of the
+   * groups an animation saves: the structure belongs to the controls, which
+   * a person does not rearrange, so every animation reads the same.
+   */
+  controlGroups?: Record<string, ControlListGroup[]>;
 
   /**
    * Current drag state for virtual dragging functionality.

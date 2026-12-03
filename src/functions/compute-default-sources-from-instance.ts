@@ -2,6 +2,7 @@ import { RawValue, AnimatableValue, AnimatableGroupType } from "@semio/data";
 import { GROUP_TYPES } from "../constants";
 import { Animation, AnimationInstance, Source, SourceGroup, SourceTrack, Track } from "../types";
 import type { TrackGroup } from "../types/data/track-group";
+import type { ControlListGroup } from "../types/data/control-group";
 import { getIconCode } from "./get-icon-code";
 import type { ControlOverrides } from "./control-appearance";
 import { groupDerivedTracks } from "./group-derived-tracks";
@@ -15,12 +16,144 @@ export function computeDefaultSourcesFromInstance(
   animatables: Record<string, AnimatableValue>,
   tracks: Record<string, Track<RawValue>>,
   controlOverrides?: ControlOverrides,
+  controlGroups?: ControlListGroup[],
 ): Source[] {
   const sources: Source[] = [];
 
   const animation = animations[animationInstance.animationId];
   if (!animation) {
     console.warn(`Animation with ID ${animationInstance.animationId} not found.`);
+    return sources;
+  }
+
+  // Tracks grouped by what they are: a vector's axes under one row, the
+  // rest each a row of its own.
+  const derivedSources = (trackIds: string[]): Source[] => {
+    const derived: Source[] = [];
+    const grouped = groupDerivedTracks(trackIds, tracks, animatables, controlOverrides);
+    grouped.forEach((group) => {
+      const hasMultipleChildren = group.children.length > 1;
+      const hasDerivedAxis = group.children.some((child) => child.axis);
+      const shouldGroup = hasMultipleChildren || hasDerivedAxis;
+      const groupName =
+        group.name ??
+        tracks[group.baseTrackId]?.groupName ??
+        group.children[0]?.track.groupName ??
+        group.children[0]?.track.name ??
+        group.baseTrackId;
+
+      const parentType = group.parentAnimatable?.type;
+      const groupType = getGroupType(group.groupType, parentType);
+
+      if (shouldGroup) {
+        const childrenSources: SourceTrack[] = group.children.map((child) => {
+          const childAnimatable =
+            child.derivedAnimatable ??
+            animatables[child.track.animatableId] ??
+            group.parentAnimatable;
+          return {
+            id: `${namespaceId}/${animationInstance.id}/${child.trackId}`,
+            animationId: animation.id,
+            namespaceId,
+            instanceId: animationInstance.id,
+            trackId: child.trackId,
+            animatableId: child.track.animatableId,
+            type: "number",
+            iconCode: childAnimatable
+              ? getIconCode(childAnimatable.type, childAnimatable.pub?.units)
+              : undefined,
+            muted: child.track.settings?.muted ?? false,
+            ...DEFAULT_SOURCE_TRACK_FLAGS,
+          };
+        });
+
+        const representative =
+          group.children[0]?.derivedAnimatable ??
+          animatables[group.children[0]?.track.animatableId] ??
+          group.parentAnimatable;
+
+        derived.push({
+          id: `${namespaceId}/${animationInstance.id}/${group.baseTrackId}`,
+          animationId: animation.id,
+          namespaceId,
+          instanceId: animationInstance.id,
+          name: groupName ?? group.parentAnimatable?.name ?? group.baseTrackId,
+          groupId: group.baseTrackId,
+          type: groupType,
+          iconCode: representative
+            ? getIconCode(
+                groupType as
+                  | "string"
+                  | "number"
+                  | "boolean"
+                  | "vector2"
+                  | "vector3"
+                  | "euler"
+                  | "rgb"
+                  | "hsl"
+                  | "group",
+                representative.pub?.units,
+              )
+            : undefined,
+          children: childrenSources,
+          expanded: true,
+        });
+      } else {
+        const child = group.children[0];
+        if (!child) return;
+        const animatable = animatables[child.track.animatableId];
+        derived.push({
+          id: `${namespaceId}/${animationInstance.id}/${child.trackId}`,
+          animationId: animation.id,
+          namespaceId,
+          instanceId: animationInstance.id,
+          trackId: child.trackId,
+          animatableId: child.track.animatableId,
+          type: (animatable?.type as "string" | "number" | "boolean") ?? "number",
+          iconCode: animatable ? getIconCode(animatable.type, animatable.pub?.units) : undefined,
+          muted: child.track.settings?.muted ?? false,
+          ...DEFAULT_SOURCE_TRACK_FLAGS,
+        });
+      }
+    });
+
+    return derived;
+  };
+
+  if (controlGroups && controlGroups.length > 0) {
+    const byAnimatable = new Map<string, string[]>();
+    for (const trackId of animation.tracks) {
+      const animatableId = tracks[trackId]?.animatableId;
+      if (animatableId === undefined) continue;
+      byAnimatable.set(animatableId, [...(byAnimatable.get(animatableId) ?? []), trackId]);
+    }
+    const placed = new Set<string>();
+    const visitControlGroup = (group: ControlListGroup): SourceGroup | undefined => {
+      const nested = (group.children ?? []).flatMap((child) => visitControlGroup(child) ?? []);
+      const own = (group.animatableIds ?? [])
+        .flatMap((animatableId) => byAnimatable.get(animatableId) ?? [])
+        .filter((trackId) => !placed.has(trackId));
+      own.forEach((trackId) => placed.add(trackId));
+      const children = [...nested, ...derivedSources(own)];
+      if (children.length === 0) return undefined;
+      return {
+        id: `${namespaceId}/${animationInstance.id}/${group.id}`,
+        groupId: group.id,
+        name: group.label,
+        animationId: animation.id,
+        namespaceId,
+        instanceId: animationInstance.id,
+        type: "group",
+        expanded: true,
+        children,
+      };
+    };
+    controlGroups.forEach((group) => {
+      const source = visitControlGroup(group);
+      if (source) sources.push(source);
+    });
+    // A track on a control the host does not place still shows, after the groups.
+    sources.push(...derivedSources(animation.tracks.filter((trackId) => !placed.has(trackId))));
     return sources;
   }
 
@@ -80,94 +213,7 @@ export function computeDefaultSourcesFromInstance(
     return sources;
   }
 
-  const grouped = groupDerivedTracks(animation.tracks, tracks, animatables, controlOverrides);
-  grouped.forEach((group) => {
-    const hasMultipleChildren = group.children.length > 1;
-    const hasDerivedAxis = group.children.some((child) => child.axis);
-    const shouldGroup = hasMultipleChildren || hasDerivedAxis;
-    const groupName =
-      group.name ??
-      tracks[group.baseTrackId]?.groupName ??
-      group.children[0]?.track.groupName ??
-      group.children[0]?.track.name ??
-      group.baseTrackId;
-
-    const parentType = group.parentAnimatable?.type;
-    const groupType = getGroupType(group.groupType, parentType);
-
-    if (shouldGroup) {
-      const childrenSources: SourceTrack[] = group.children.map((child) => {
-        const childAnimatable =
-          child.derivedAnimatable ??
-          animatables[child.track.animatableId] ??
-          group.parentAnimatable;
-        return {
-          id: `${namespaceId}/${animationInstance.id}/${child.trackId}`,
-          animationId: animation.id,
-          namespaceId,
-          instanceId: animationInstance.id,
-          trackId: child.trackId,
-          animatableId: child.track.animatableId,
-          type: "number",
-          iconCode: childAnimatable
-            ? getIconCode(childAnimatable.type, childAnimatable.pub?.units)
-            : undefined,
-          muted: child.track.settings?.muted ?? false,
-          ...DEFAULT_SOURCE_TRACK_FLAGS,
-        };
-      });
-
-      const representative =
-        group.children[0]?.derivedAnimatable ??
-        animatables[group.children[0]?.track.animatableId] ??
-        group.parentAnimatable;
-
-      sources.push({
-        id: `${namespaceId}/${animationInstance.id}/${group.baseTrackId}`,
-        animationId: animation.id,
-        namespaceId,
-        instanceId: animationInstance.id,
-        name: groupName ?? group.parentAnimatable?.name ?? group.baseTrackId,
-        groupId: group.baseTrackId,
-        type: groupType,
-        iconCode: representative
-          ? getIconCode(
-              groupType as
-                | "string"
-                | "number"
-                | "boolean"
-                | "vector2"
-                | "vector3"
-                | "euler"
-                | "rgb"
-                | "hsl"
-                | "group",
-              representative.pub?.units,
-            )
-          : undefined,
-        children: childrenSources,
-        expanded: true,
-      });
-    } else {
-      const child = group.children[0];
-      if (!child) return;
-      const animatable = animatables[child.track.animatableId];
-      sources.push({
-        id: `${namespaceId}/${animationInstance.id}/${child.trackId}`,
-        animationId: animation.id,
-        namespaceId,
-        instanceId: animationInstance.id,
-        trackId: child.trackId,
-        animatableId: child.track.animatableId,
-        type: (animatable?.type as "string" | "number" | "boolean") ?? "number",
-        iconCode: animatable ? getIconCode(animatable.type, animatable.pub?.units) : undefined,
-        muted: child.track.settings?.muted ?? false,
-        ...DEFAULT_SOURCE_TRACK_FLAGS,
-      });
-    }
-  });
-
-  return sources;
+  return derivedSources(animation.tracks);
 }
 
 function getGroupType(groupType?: string, parentType?: string): AnimatableGroupType {

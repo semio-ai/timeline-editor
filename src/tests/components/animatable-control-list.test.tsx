@@ -17,14 +17,12 @@ vi.mock("../../components/animatable-control", () => ({
     sourceRowId?: string;
     depth?: number;
     childAnimatableIds?: string[];
-    sourceRow?: { id: string; data: { animatableId?: string }[] };
   }) => (
     <div
       data-testid={props.groupId ?? props.animatableId}
       data-source={props.sourceRowId}
       data-depth={props.depth}
       data-children={props.childAnimatableIds?.join(",")}
-      data-gathered={props.sourceRow?.data.map((datum) => datum.animatableId).join(",")}
     />
   ),
 }));
@@ -105,12 +103,25 @@ describe("host-defined groups", () => {
           group: { id: "color", axis: "g", order: 1 },
         },
       },
-      instancedTrackSources: {
-        "e1@target/i/x": {
-          id: "e1@target/i/x",
-          data: [{ instanceId: "i", namespaceId: "e1@target", animatableId: "x" }],
-        },
-      },
+      // As the track list builds them from the same groups: one row per
+      // group holding tracks, each over every track beneath it, its entries
+      // tagged as a group's. With x the only track, every row has one entry.
+      instancedTrackSources: Object.fromEntries(
+        ["target", "translation", "x"].map((id) => [
+          `e1@target/i/${id}`,
+          {
+            id: `e1@target/i/${id}`,
+            data: [
+              {
+                instanceId: "i",
+                namespaceId: "e1@target",
+                animatableId: "x",
+                type: id === "x" ? "number" : "group",
+              },
+            ],
+          },
+        ]),
+      ),
     }));
     return render(
       <AnimationContext.Provider value={store as unknown as AnimationStore}>
@@ -153,16 +164,15 @@ describe("host-defined groups", () => {
     ]);
   });
 
-  it("backs a group row only with a track group over exactly its controls, else gathers its children's tracks", () => {
+  it("backs each group row with the track list's row for that group, at any depth", () => {
     renderTree(tree);
     expect(screen.getByTestId("x").getAttribute("data-source")).toBe("e1@target/i/x");
-    const translation = screen.getByTestId("translation");
-    expect(translation.hasAttribute("data-source")).toBe(false);
-    // So selecting a parent's tracks shows on this row too.
-    expect(translation.dataset.gathered).toBe("x");
-    expect(screen.getByTestId("target").dataset.gathered).toBe("x");
-    // A group whose children have no tracks gathers nothing.
-    expect(screen.getByTestId("other").hasAttribute("data-gathered")).toBe(false);
+    expect(screen.getByTestId("translation").getAttribute("data-source")).toBe(
+      "e1@target/i/translation",
+    );
+    expect(screen.getByTestId("target").getAttribute("data-source")).toBe("e1@target/i/target");
+    // A group with no tracks has no row in the track list to back it.
+    expect(screen.getByTestId("other").hasAttribute("data-source")).toBe(false);
   });
 
   it("hides a collapsed group's contents", () => {

@@ -5,7 +5,7 @@ import { AnimatePresence, motion } from "motion/react";
 import { clsx } from "clsx";
 import type { AnimatableValue } from "@semio/data";
 import { useAnimationStore } from "../hooks";
-import type { SourceRow } from "../types";
+import type { ControlListGroup } from "../types";
 import {
   AnimatableControl,
   type AnimatableControlMode,
@@ -43,14 +43,7 @@ export interface AnimatableControlListProps {
   tree?: ControlListGroup[];
 }
 
-/** A host-defined group of controls: its sub-groups, then its own controls. */
-export interface ControlListGroup {
-  /** Stable across renders; it keys the group's expanded state. */
-  id: string;
-  label: string;
-  children?: ControlListGroup[];
-  animatableIds?: string[];
-}
+export type { ControlListGroup };
 
 type ControlRowData =
   | {
@@ -59,8 +52,6 @@ type ControlRowData =
       label: string;
       childAnimatableIds: string[];
       sourceRowId?: string;
-      /** A host group's children's track rows, when no track group backs it. */
-      gatheredSourceRow?: SourceRow;
       expanded: boolean;
       addable: boolean;
       depth: number;
@@ -166,7 +157,9 @@ export function AnimatableControlList({
   const rowByAnimatableId = useMemo(() => {
     const lookup = new Map<string, string>();
     rowsForInstance.forEach((row) => {
-      if (row.data.length !== 1) return;
+      // A group holding a single track has a one-entry row too; its entry is
+      // tagged as a group's, and the leaf's own row is the one to use.
+      if (row.data.length !== 1 || row.data[0]?.type === "group") return;
       const animatableId = row.data[0]?.animatableId;
       if (animatableId) {
         lookup.set(animatableId, row.id);
@@ -240,7 +233,9 @@ export function AnimatableControlList({
     const result: ControlRowData[] = [];
 
     if (tree) {
-      const rowById = new Map(rowsForInstance.map((row) => [row.id, row]));
+      const groupRowIdByTreeId = new Map(
+        rowsForInstance.map((row) => [row.id.slice(row.id.lastIndexOf("/") + 1), row.id]),
+      );
       const known = (id: string) => storeAnimatables[id] !== undefined;
       const descendants = (node: ControlListGroup): string[] => [
         ...(node.children ?? []).flatMap(descendants),
@@ -308,24 +303,14 @@ export function AnimatableControlList({
         const childIds = descendants(node);
         if (childIds.length === 0) return;
         const expanded = expandedLookup[node.id] ?? defaultExpanded;
-        // Only a track group over exactly these controls backs the row. Without
-        // one, the row gathers its children's track rows, so it keys, selects
-        // and tints by them as a track group would.
-        const sourceRowId = groupRowIdByChildKey.get(childIds.slice().sort().join("|"));
-        const gathered = childIds.flatMap((id) => {
-          const rowId = rowByAnimatableId.get(id);
-          return (rowId && rowById.get(rowId)?.data) || [];
-        });
         result.push({
           kind: "group",
           groupId: node.id,
           label: node.label,
           childAnimatableIds: childIds,
-          sourceRowId,
-          gatheredSourceRow:
-            sourceRowId || gathered.length === 0
-              ? undefined
-              : { id: `tree/${node.id}`, data: gathered },
+          // The track list builds a row for each of the host's groups that
+          // holds tracks (`controlGroups`), its id ending in the group's.
+          sourceRowId: groupRowIdByTreeId.get(node.id),
           expanded,
           addable: childIds.some((id) => !rowByAnimatableId.has(id)),
           depth,
@@ -458,7 +443,6 @@ export function AnimatableControlList({
                         groupId={row.groupId}
                         label={resolvedLabel}
                         childAnimatableIds={row.childAnimatableIds}
-                        sourceRow={row.gatheredSourceRow}
                         sourceRowId={resolvedSourceRowId}
                         expanded={resolvedExpanded}
                         addable={resolvedAddable}
