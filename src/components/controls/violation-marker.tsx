@@ -60,7 +60,7 @@ export const ViolationMarker = memo(function ViolationMarker({
     <Tooltip content={summary} invert>
       <div data-testid="violation-marker" aria-label={summary} role="img">
         <StaticIcon size={Size.Sm} color={color}>
-          <Icon name="status-error" />
+          <Icon name="alert" />
         </StaticIcon>
       </div>
     </Tooltip>
