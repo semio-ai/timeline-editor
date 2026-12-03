@@ -20,7 +20,7 @@ import * as THREE from "three";
 import { uniq } from "lodash";
 import { isOrthographicCamera } from "@semio/utils";
 import { namespaceEntity } from "@semio/data";
-import { useAnimationStore, useColors } from "../../hooks";
+import { useAnimationStore, useColors, useRowEmphasis } from "../../hooks";
 import {
   keyRowOf,
   filterHandlesByVisibility,
@@ -248,10 +248,11 @@ const AuthoredDataRenderer = memo(function AuthoredDataRenderer({
   const focusSelectionInstance = useAnimationStore(
     useShallow((state: StoreState) => state.focusSelectionInstance),
   );
-  const emphasis = useAnimationStore(
-    useShallow((state: StoreState) => state.emphasisRowId === sourceRowId),
-  );
+  const emphasis = useRowEmphasis(sourceRowId);
   const setEmphasis = useAnimationStore(useShallow((state: StoreState) => state.setEmphasis));
+  const releaseEmphasis = useAnimationStore(
+    useShallow((state: StoreState) => state.releaseEmphasis),
+  );
   const selectTrack = useAnimationStore(useShallow((state: StoreState) => state.selectTrack));
   const toggleTrackInSelection = useAnimationStore(
     useShallow((state: StoreState) => state.toggleTrackInSelection),
@@ -343,16 +344,16 @@ const AuthoredDataRenderer = memo(function AuthoredDataRenderer({
   }, [computedData?.render?.markers, isGroupRow]);
   const baseColor = useColors(trackIds);
   const color = rowMuted ? DEFAULT_COLOR : baseColor;
-  const hoverCountRef = useRef(0);
-  const [isRowHovered, setIsRowHovered] = useState(false);
-
-  const handleSegmentHoverChange = useCallback((hovering: boolean) => {
-    hoverCountRef.current = Math.max(0, hoverCountRef.current + (hovering ? 1 : -1));
-    if (hoverCountRef.current < 0) {
-      hoverCountRef.current = 0;
-    }
-    setIsRowHovered(hoverCountRef.current > 0);
-  }, []);
+  // A line, a key or a handle under the pointer emphasizes its row, as the
+  // row's place in the track list does. Released only while it is still this
+  // row's, since the canvas may deliver the next row's enter first.
+  const handleRowHoverChange = useCallback(
+    (hovering: boolean) => {
+      if (hovering) setEmphasis(sourceRowId);
+      else releaseEmphasis(sourceRowId);
+    },
+    [releaseEmphasis, setEmphasis, sourceRowId],
+  );
 
   const uniqueInstanceId = useMemo(() => {
     if (!sourceRow) return undefined;
@@ -586,8 +587,8 @@ const AuthoredDataRenderer = memo(function AuthoredDataRenderer({
                   segment={segment}
                   theme={theme}
                   verticalAxisRange={axisRange}
-                  onHoverChange={handleSegmentHoverChange}
-                  isRowHovered={isRowHovered}
+                  onHoverChange={handleRowHoverChange}
+                  emphasized={emphasis}
                   color={resolvedSegmentColor}
                   layer={transitionLayer}
                   renderSampleCache={renderSampleCache}
@@ -658,7 +659,7 @@ const AuthoredDataRenderer = memo(function AuthoredDataRenderer({
               rowId={sourceRow.id}
               color={resolvedSegmentColor}
               layer={transitionLayer}
-              isHighlighted={isRowHovered}
+              isHighlighted={emphasis}
               appearance={handlesAppearance}
               theme={theme}
               xTransform={xTransform}
@@ -690,7 +691,7 @@ const AuthoredDataRenderer = memo(function AuthoredDataRenderer({
           color={hasForegroundData ? color : DEFAULT_COLOR}
           height={height - 1}
           z={Z.Background}
-          onHoverChange={(hovered) => setEmphasis(hovered ? sourceRowId : null)}
+          onHoverChange={handleRowHoverChange}
           onTrackClick={({ ctrl, shift }) => {
             if (ctrl) {
               toggleTrackInSelection(sourceRowId, trackIds);

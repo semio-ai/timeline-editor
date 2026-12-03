@@ -18,12 +18,15 @@ import {
   useColors,
   useControlMenu,
   useEditableLabel,
+  useAnimatableEmphasis,
   useRowBackground,
+  useRowEmphasis,
 } from "../hooks";
 import { AnimationActions, AnimationData, ControlStripMode } from "../store-types";
 import { SourceRow, SourceRowData } from "../types";
 import { getIconCode, getSemanticLabelForIconCode } from "../functions/get-icon-code";
 import { controlRowLabel } from "../functions/control-appearance";
+import { isAnimatableEmphasized } from "../functions/emphasis";
 import { COMPLEX_TYPES, DEFAULT_COLOR } from "../constants";
 import { usePlayer } from "../hooks/use-player";
 import { useKeyValue } from "../hooks/use-key-value";
@@ -52,6 +55,12 @@ export interface AnimatableControlBaseProps {
   /** Host-supplied property state for direct controls and mixed groups. */
   propertyControls?: TrackPropertiesStripProps;
   disabled?: boolean;
+  /**
+   * The namespace the controlled animatables live in. A control hovered with
+   * it emphasizes its animatables on every surface that shows them, track or
+   * no track; without it, only a control with a row emphasizes, by its row.
+   */
+  namespaceId?: string;
 }
 
 export interface AnimatableLeafControlProps extends AnimatableControlBaseProps {
@@ -129,6 +138,7 @@ function AnimatableLeafControl({
   propertyControls,
   depth = 0,
   notice,
+  namespaceId,
 }: AnimatableLeafControlProps) {
   const resolvedMode: AnimatableControlMode = mode ?? (sourceRowId ? "track" : "direct");
   const stripMode = useAnimationStore((state) => state.preferences.controlStripMode);
@@ -239,6 +249,12 @@ function AnimatableLeafControl({
 
   const { menuOpen, setMenuOpen } = useTrackMenuState();
   const [hovered, setHovered] = useState(false);
+  const emphasized = useAnimatableEmphasis(namespaceId, animatableId);
+  const setEmphasis = useAnimationStore((state) => state.setEmphasis);
+  const emphasisTargets = useMemo(
+    () => (namespaceId === undefined ? [] : [{ namespaceId, animatableId }]),
+    [namespaceId, animatableId],
+  );
 
   if (!animatable) {
     return <div className="h-9 w-full animate-pulse rounded bg-neutral-700/30" />;
@@ -259,12 +275,21 @@ function AnimatableLeafControl({
     <ContextMenu content={leafMenuContent} disabled={menuOpen} onOpenChange={setMenuOpen}>
       <div
         className="relative w-full"
-        onMouseEnter={() => setHovered(true)}
-        onMouseLeave={() => setHovered(false)}
+        data-emphasis={hovered || emphasized ? "on" : "off"}
+        onMouseEnter={() => {
+          setHovered(true);
+          setEmphasis(sourceRowId ?? null, emphasisTargets);
+        }}
+        onMouseLeave={() => {
+          setHovered(false);
+          setEmphasis(null);
+        }}
       >
         <div
           className="pointer-events-none absolute inset-0 transition-colors duration-150 ease-out"
-          style={{ backgroundColor: hovered ? `${resolvedColor}26` : `${resolvedColor}00` }}
+          style={{
+            backgroundColor: hovered || emphasized ? `${resolvedColor}26` : `${resolvedColor}00`,
+          }}
         />
         <ControlRow
           className="pr-0.5"
@@ -361,15 +386,15 @@ function AnimatableGroupControl({
   disabled = false,
   propertyControls,
   depth = 0,
+  namespaceId,
 }: AnimatableGroupControlProps) {
   const stripMode = useAnimationStore((state) => state.preferences.controlStripMode);
   const running = usePlayer(useShallow((state) => state.player.running));
 
   // Store reads the group control needs for rendering, not for the menu.
-  const { sourceRow, emphasisRowId, animations, tracks, animatables } = useAnimationStore(
+  const { sourceRow, animations, tracks, animatables } = useAnimationStore(
     useShallow((state: AnimationData) => ({
       sourceRow: sourceRowId ? state.instancedTrackSources[sourceRowId] : undefined,
-      emphasisRowId: state.emphasisRowId,
       animations: state.animations,
       tracks: state.tracks,
       animatables: state.animatables,
@@ -381,7 +406,23 @@ function AnimatableGroupControl({
       activeAnimationId ? Boolean(state.readonlyAnimations[activeAnimationId]) : false,
     ),
   );
-  const emphasis = sourceRowId ? emphasisRowId === sourceRowId : false;
+  // The group shows as emphasized when its row is, or when every animatable
+  // it holds is, as `isRowEmphasized` judges a group row.
+  const rowEmphasis = useRowEmphasis(sourceRowId);
+  const childrenEmphasis = useAnimationStore(
+    (state) =>
+      namespaceId !== undefined &&
+      (childAnimatableIds?.length ?? 0) > 0 &&
+      childAnimatableIds!.every((id) => isAnimatableEmphasized(state, namespaceId, id)),
+  );
+  const emphasis = rowEmphasis || childrenEmphasis;
+  const childTargets = useMemo(
+    () =>
+      namespaceId === undefined
+        ? []
+        : (childAnimatableIds ?? []).map((animatableId) => ({ namespaceId, animatableId })),
+    [namespaceId, childAnimatableIds],
+  );
 
   // Store actions for selection, track creation, and emphasis.
   const { setEmphasis, selectTrack, toggleTrackInSelection, rangeSelectTracks, createTrack } =
@@ -581,7 +622,7 @@ function AnimatableGroupControl({
     <ContextMenu content={groupMenuContent} disabled={menuOpen} onOpenChange={setMenuOpen}>
       <div
         className="relative w-full"
-        onMouseEnter={() => sourceRowId && setEmphasis(sourceRowId)}
+        onMouseEnter={() => setEmphasis(sourceRowId ?? null, childTargets)}
         onMouseLeave={() => setEmphasis(null)}
         onPointerDown={(e) => {
           if (!sourceRowId || groupTrackIds.length === 0) return;

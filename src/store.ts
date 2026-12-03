@@ -4,6 +4,7 @@ import { subscribeWithSelector } from "zustand/middleware";
 import { produce, enableMapSet } from "immer";
 import { create } from "zustand";
 import type { PersistedAnimation } from "./functions/stored-animation-format";
+import type { EmphasisTarget } from "./functions/emphasis";
 import {
   Track,
   StoredAnimation,
@@ -76,6 +77,8 @@ import {
   setEntityControlMode as setEntityControlModeAction,
   setEntityStates as setEntityStatesAction,
   setEmphasis as setEmphasisAction,
+  releaseEmphasis as releaseEmphasisAction,
+  setLinkedEmphasis as setLinkedEmphasisAction,
   selectTrack as selectTrackAction,
   toggleTrackInSelection as toggleTrackInSelectionAction,
   rangeSelectTracks as rangeSelectTracksAction,
@@ -681,7 +684,11 @@ export const AnimationSlice = (
       setEntityControlModeAction(set, get, entityId, mode, instanceId),
     setEntityStates: (states: Record<string, EntityAnimationState>) =>
       setEntityStatesAction(set, states),
-    setEmphasis: (rowId: string | null) => setEmphasisAction(set, rowId),
+    setEmphasis: (rowId: string | null, targets?: readonly EmphasisTarget[]) =>
+      setEmphasisAction(set, rowId, targets),
+    releaseEmphasis: (rowId: string) => releaseEmphasisAction(set, rowId),
+    setLinkedEmphasis: (targets: readonly EmphasisTarget[]) =>
+      setLinkedEmphasisAction(set, targets),
     selectTrack: (rowId: string, trackIds: string[]) => selectTrackAction(set, rowId, trackIds),
     toggleTrackInSelection: (rowId: string, trackIds: string[]) =>
       toggleTrackInSelectionAction(set, rowId, trackIds),

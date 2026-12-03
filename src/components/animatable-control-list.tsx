@@ -353,6 +353,7 @@ export function AnimatableControlList({
                         label={resolvedLabel}
                         childAnimatableIds={row.childAnimatableIds}
                         sourceRowId={resolvedSourceRowId}
+                        namespaceId={sourceNamespaceId}
                         expanded={resolvedExpanded}
                         addable={resolvedAddable}
                         depth={row.depth}
@@ -392,6 +393,7 @@ export function AnimatableControlList({
                     <AnimatableControl
                       animatableId={row.animatableId}
                       sourceRowId={resolvedSourceRowId}
+                      namespaceId={sourceNamespaceId}
                       mode={resolvedMode}
                       depth={row.depth}
                       {...leafProps}

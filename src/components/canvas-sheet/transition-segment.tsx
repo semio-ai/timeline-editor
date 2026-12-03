@@ -65,7 +65,8 @@ export interface TransitionSegmentProps {
   color: string;
   layer?: LayerBand;
   onHoverChange?: (hovered: boolean) => void;
-  isRowHovered?: boolean;
+  /** Whether the segment's row shows as emphasized (`isRowEmphasized`). */
+  emphasized?: boolean;
   renderMorphProgress?: MotionValue<number>;
   renderSampleCache?: RenderSampleCache;
 }
@@ -85,7 +86,7 @@ export const TransitionSegment = memo(function TransitionSegment({
   theme,
   layer = LayerBand.Background,
   onHoverChange,
-  isRowHovered = false,
+  emphasized = false,
   verticalAxisRange,
   renderMorphProgress,
   renderSampleCache,
@@ -337,7 +338,7 @@ export const TransitionSegment = memo(function TransitionSegment({
     () => computeOklabMix(bufferColor, theme === Theme.Dark ? "#FFFFFF" : "#000000", 0.4),
     [bufferColor, theme],
   );
-  const emphasize = isInteractive && isRowHovered;
+  const emphasize = isInteractive && emphasized;
   const lineDisplayColor = emphasize ? hoverColor : bufferColor;
   const fillDisplayColor = color;
   const gl = useThree((s) => s.gl);
@@ -483,7 +484,7 @@ export const TransitionSegment = memo(function TransitionSegment({
           ref={lineRef as any}
           points={linePointsWithDepth}
           color={lineDisplayColor}
-          lineWidth={lineWidth + (isRowHovered ? 0.5 : 0)}
+          lineWidth={lineWidth + (emphasize ? 0.5 : 0)}
           opacity={isEmpty && trackRender === TrackRender.Transition ? 0 : 1}
           transparent
           dashed={false}

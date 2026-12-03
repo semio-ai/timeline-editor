@@ -36,6 +36,7 @@ vi.mock("../../hooks", () => ({
   useNames: () => "Lamp",
   useRowBackground: () => "transparent",
   useRowEditState: () => ({ isActiveDriverForOwningEntity: true, isFocusedEntity: true }),
+  useRowEmphasis: () => false,
 }));
 vi.mock("../../hooks/use-track-value-reader", () => ({ useTrackValueReader: () => () => undefined }));
 vi.mock("../../hooks/use-player", async () => {
