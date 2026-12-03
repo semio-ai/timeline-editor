@@ -5,6 +5,7 @@ import {
   SAME_STAMP_MS,
   adjacentKeyTime,
   computeLocalStamp,
+  keysNearStamp,
   rowStampOf,
   worldStampOf,
 } from "../functions";
@@ -59,6 +60,8 @@ export interface KeysNow extends KeysAtStamp {
    * by up to `SAME_STAMP_MS`.
    */
   keyedStamp?: number;
+  /** Where a key added for a track goes, in its instance's local time: `keyedStamp`, else the playhead. */
+  addStampIn: (entry: InstanceRef) => number;
 }
 
 /** The keys a row holds at one local stamp, and which of its tracks lack one. */
@@ -125,17 +128,25 @@ export function keysAtStamp(
   targetEntries: SourceRow["data"],
   host?: HostCurve,
 ): KeysAtStamp {
-  const currentFrame = frameAt(computed?.virtualFrames ?? [], localStamp);
+  const frames = computed?.virtualFrames ?? [];
+  const currentFrame = frameAt(frames, localStamp);
   return keysInFrame(
     currentFrame,
+    frames,
     targetEntries,
     inSpans(host?.follows, localStamp, SAME_STAMP_MS),
     followerKeyAt(host?.followerKeys, localStamp, SAME_STAMP_MS),
   );
 }
 
+/**
+ * The keys at `currentFrame`: those of every frame within `SAME_STAMP_MS` of
+ * it, since a row groups its keys into frames by exact stamp and each track's
+ * own lookup counts a key within the tolerance as there.
+ */
 function keysInFrame(
   currentFrame: InstancedFrameInfo | undefined,
+  frames: readonly InstancedFrameInfo[],
   targetEntries: SourceRow["data"],
   follows: boolean,
   followerKey: boolean,
@@ -143,7 +154,9 @@ function keysInFrame(
   const targetKeys = new Set(targetEntries.map(entryKey));
   const targetPoints =
     currentFrame && targetKeys.size > 0
-      ? currentFrame.points.filter((point) => targetKeys.has(entryKey(point)))
+      ? keysNearStamp(frames, currentFrame.stamp).flatMap((frame) =>
+          frame.points.filter((point) => targetKeys.has(entryKey(point))),
+        )
       : [];
   const keyedKeys = new Set(targetPoints.map(entryKey));
   const missingEntries =
@@ -220,8 +233,15 @@ export function useKeyControlState(source: SourceRow): KeyControlState {
 
   const targetEntries = useMemo(() => keyTargets(source.data), [source.data]);
   const { keyState, targetPoints, missingEntries } = useMemo(
-    () => keysInFrame(currentFrame, targetEntries, follows, followerKey),
-    [currentFrame, targetEntries, follows, followerKey],
+    () =>
+      keysInFrame(
+        currentFrame,
+        computedData?.virtualFrames ?? [],
+        targetEntries,
+        follows,
+        followerKey,
+      ),
+    [currentFrame, computedData, targetEntries, follows, followerKey],
   );
 
   const store = useContext(AnimationContext);
@@ -233,6 +253,7 @@ export function useKeyControlState(source: SourceRow): KeyControlState {
         ...keysAtStamp(undefined, 0, targetEntries),
         entries: source.data,
         playheadIn: () => 0,
+        addStampIn: () => 0,
       };
     }
     const state = store.getState();
@@ -240,11 +261,11 @@ export function useKeyControlState(source: SourceRow): KeyControlState {
     // entries may name tracks or instances that are gone.
     const row = state.instancedTrackSources[source.id] ?? { ...source, data: [] };
     const stampNow = state.playerStore.getState().player.stamp;
-    const playheadIn = (entry: InstanceRef) => {
+    const localIn = (entry: InstanceRef, worldStamp: number) => {
       const instance = instanceIn(state.namespaces, entry);
       return instance
-        ? computeLocalStamp(stampNow, instance.settings.timescale, instance.settings.offset)
-        : stampNow;
+        ? computeLocalStamp(worldStamp, instance.settings.timescale, instance.settings.offset)
+        : worldStamp;
     };
     const computedNow = currentDerivedSnapshot(state)?.rows?.[source.id]?.computed;
     const localNow = rowStampOf(computedNow?.time, stampNow);
@@ -253,7 +274,13 @@ export function useKeyControlState(source: SourceRow): KeyControlState {
       keys.currentFrame === undefined
         ? undefined
         : worldStampOf(computedNow?.time, keys.currentFrame.stamp);
-    return { ...keys, entries: row.data, playheadIn, keyedStamp };
+    return {
+      ...keys,
+      entries: row.data,
+      playheadIn: (entry) => localIn(entry, stampNow),
+      keyedStamp,
+      addStampIn: (entry) => localIn(entry, keyedStamp ?? stampNow),
+    };
   }, [source, store, targetEntries]);
 
   const [backFn, forwardFn, addPreview, removePreview] = useAnimationStore(

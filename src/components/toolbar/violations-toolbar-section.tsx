@@ -180,7 +180,7 @@ export const ViolationsToolbarSection = memo(function ViolationsToolbarSection()
           color={color}
           visuals="inverted"
           size={Size.Sm}
-          leftIcon={<Icon name="status-error" />}
+          leftIcon={<Icon name="alert" />}
           aria-pressed={listOpen}
           data-testid="violation-count"
           onClick={() => setViolationListOpen(!listOpen)}
@@ -222,7 +222,7 @@ export const ViolationsToolbarSection = memo(function ViolationsToolbarSection()
               color={color}
               visuals="inverted"
               size={Size.Sm}
-              leftIcon={<Icon name="status-error" />}
+              leftIcon={<Icon name="alert" />}
               data-testid="violations-menu"
               className="rounded-xs bg-neutral-500/10 hover:bg-neutral-500/25"
             />

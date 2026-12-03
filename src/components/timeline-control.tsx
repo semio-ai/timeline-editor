@@ -177,8 +177,15 @@ export function TimelineControl({ viewId }: { viewId: string }): ReactNode {
           if (controlsDisabled) return;
           // The keys at the playhead as the state has them now: the strip
           // shows the published snapshot, which can trail it.
-          const { keyState, currentFrame, missingEntries, targetPoints, entries, playheadIn } =
-            keyStateNow();
+          const {
+            keyState,
+            currentFrame,
+            missingEntries,
+            targetPoints,
+            entries,
+            keyedStamp,
+            addStampIn,
+          } = keyStateNow();
           if (keyState === "full" && currentFrame) {
             const removals: { trackId: string; keypointId: string }[] = targetPoints.map((p) => ({
               trackId: p.trackId,
@@ -190,12 +197,13 @@ export function TimelineControl({ viewId }: { viewId: string }): ReactNode {
 
           // Read stamp at click-fire time so this control doesn't have to
           // re-render every 25ms playback tick just to keep the closure's
-          // stamp fresh.
-          const stamp = playerStore.getState().player.stamp;
+          // stamp fresh. Keys added beside the row's key at the playhead go
+          // at that key's time, so the row's keys there stay one frame.
+          const stamp = keyedStamp ?? playerStore.getState().player.stamp;
           const targets = keyState === "partial" ? missingEntries : entries;
           const updates: { trackId: string; keypoint: Partial<SimpleKeypoint> }[] = targets
             .map((datum) => {
-              const localStamp = playheadIn(datum);
+              const localStamp = addStampIn(datum);
               const valueKey = buildTrackKey(
                 datum.namespaceId as string,
                 datum.instanceId as string,
