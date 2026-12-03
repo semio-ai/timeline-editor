@@ -831,12 +831,6 @@ export interface AnimationActions {
    */
   getAnimationsToSave: () => (PersistedAnimation | StoredAnimation)[];
   /**
-   * Update the color of a control.
-   * @param controlId - The ID of the control.
-   * @param color - The color to set.
-   */
-  updateControlColor: (controlId: string, color: string) => void;
-  /**
    * Sets or clears a control's override (`ControlOverride`): the one write
    * behind every recolour and rename of a control or of its tracks, so each
    * surface shows the same thing. A field set to `undefined` clears it. A

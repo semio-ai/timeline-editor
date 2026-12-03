@@ -43,7 +43,6 @@ import {
   addAnimation,
   removeAnimation,
   createDefaultAnimation,
-  updateControlColor,
   insertKeypointAtWorldStamp as insertKeyAtWorldStampAction,
   updateNewKeyTransitionDefaults as updateNewKeyTransitionDefaultsAction,
   updateSelectedKeyTransitions as updateSelectedKeyTransitionsAction,
@@ -700,13 +699,6 @@ export const AnimationSlice = (
       set({
         controlOverrides: withControlOverride(get().controlOverrides, animatableId, patch),
       }),
-    updateControlColor: (controlId: string, color: string) => {
-      set(
-        produce((state: AnimationData): void => {
-          updateControlColor(state, controlId, color);
-        }),
-      );
-    },
     setTracksMuted: (sourceIds: string | string[], muted: boolean) =>
       setTracksMutedAction(set, sourceIds, muted),
     setTracksVisible: (sourceIds: string | string[], visible: boolean) =>
