@@ -12,6 +12,7 @@ export * from "./control-appearance";
 export * from "./compute-stored-animation";
 export * from "./compute-updated-sources";
 export * from "./export-effective-motion";
+export * from "./field-unit-display";
 export * from "./compute-track-violations";
 export * from "./feedback-provider";
 export * from "./compute-tree-options-from-sources";

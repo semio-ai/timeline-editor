@@ -94,6 +94,30 @@ describe("AnimatableNumberField", () => {
     expect(onChange.mock.lastCall?.[0]).toBeCloseTo(0.012, 12);
   });
 
+  test("shows a range of exactly 0.2 m in millimetres and one just over it in metres", () => {
+    const at = renderField("m", 0.05, -0.1, 0.1);
+    expect(at.field.value).toBe("50.00");
+    expect(at.suffix?.value).toBe("mm");
+    cleanup();
+    const over = renderField("m", 0.05, -0.1, 0.1001);
+    expect(Number(over.field.value)).toBeCloseTo(0.05);
+    expect(over.suffix?.value).toBe("m");
+  });
+
+  test("leaves a small range in another unit as that unit shows it", () => {
+    const angle = renderField("rad", 0.05, -0.1, 0.1);
+    expect(Number(angle.field.value)).toBeCloseTo((0.05 * 180) / Math.PI);
+    expect(angle.suffix?.value).toBe("°");
+    type(angle.field, "2");
+    expect(angle.onChange.mock.lastCall?.[0]).toBeCloseTo((2 * Math.PI) / 180, 12);
+    cleanup();
+    const plain = renderField("dimensionless", 0.05, 0, 0.1);
+    expect(Number(plain.field.value)).toBeCloseTo(0.05);
+    expect(plain.suffix).toBeNull();
+    type(plain.field, "0.07");
+    expect(plain.onChange.mock.lastCall?.[0]).toBeCloseTo(0.07, 12);
+  });
+
   test("shows no suffix for a dimensionless value", () => {
     const { suffix } = renderField("dimensionless", 0.25, 0, 1);
     expect(suffix).toBeNull();
