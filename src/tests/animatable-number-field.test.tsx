@@ -104,6 +104,13 @@ describe("AnimatableNumberField", () => {
     expect(over.suffix?.value).toBe("m");
   });
 
+  test("treats a 0.2 m range the same wherever it sits, though its subtraction rounds over", () => {
+    // 1.1 − 0.9 computes as 0.20000000000000007.
+    const offset = renderField("m", 1, 0.9, 1.1);
+    expect(offset.field.value).toBe("1000.00");
+    expect(offset.suffix?.value).toBe("mm");
+  });
+
   test("leaves a small range in another unit as that unit shows it", () => {
     const angle = renderField("rad", 0.05, -0.1, 0.1);
     expect(Number(angle.field.value)).toBeCloseTo((0.05 * 180) / Math.PI);

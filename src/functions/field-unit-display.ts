@@ -4,6 +4,14 @@ import { unitDisplay, type UnitDisplay } from "@semio/utils";
 export const MILLIMETRE_DISPLAY_MAX_SPAN_M = 0.2;
 
 /**
+ * How far over the widest span a range may compute and still count as within
+ * it: subtracting limits leaves rounding error (1.1 − 0.9 is
+ * 0.20000000000000007), which must not decide the unit. A nanometre is far
+ * below any span a person sets.
+ */
+const SPAN_TOLERANCE_M = 1e-9;
+
+/**
  * How a number field shows a value with these units and declared limits: as
  * `unitDisplay` does, except that a number in metres whose finite range spans at
  * most {@link MILLIMETRE_DISPLAY_MAX_SPAN_M} is shown and edited in millimetres.
@@ -23,7 +31,7 @@ export function fieldUnitDisplay(
     max === undefined ||
     !Number.isFinite(min) ||
     !Number.isFinite(max) ||
-    max - min > MILLIMETRE_DISPLAY_MAX_SPAN_M
+    max - min > MILLIMETRE_DISPLAY_MAX_SPAN_M + SPAN_TOLERANCE_M
   ) {
     return display;
   }
