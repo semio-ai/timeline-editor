@@ -1,6 +1,7 @@
 import type { AnimationData } from "../store-types";
 import { Keypoint } from "../types";
 import { trackCurve } from "../functions/track-curve";
+import { findKeyAtStamp } from "../functions/key-at-stamp";
 import {
   findInsertionNeighbors,
   resolveNewKeyTransitionPreferences,
@@ -38,13 +39,26 @@ export function updateKeypoint(
   const currentStamp = state.playerStore.getState().player.stamp;
   const matchStamp = keypoint.stamp ?? currentStamp;
   // An explicit id selects only that key; stamps can intentionally coincide.
-  const existingPoints = points.filter((point) =>
-    keypoint.id !== undefined ? point.id === keypoint.id : point.stamp === matchStamp,
-  );
+  // A write naming a time edits the key at that time, matched as every
+  // key-at-a-time path matches, and keeps that key's time so the write does
+  // not nudge it.
+  const atStamp =
+    keypoint.id === undefined && typeof matchStamp === "number"
+      ? findKeyAtStamp(points, matchStamp)
+      : undefined;
+  const existingPoints =
+    keypoint.id !== undefined
+      ? points.filter((point) => point.id === keypoint.id)
+      : atStamp
+        ? [atStamp]
+        : [];
   if (existingPoints.length > 0) {
     // Stamp-only edits choose the first existing key without discarding its peers.
     const existingPoint = existingPoints[0];
-    const updatedPoint = getUpdatedPoint(existingPoint, keypoint);
+    const updatedPoint = getUpdatedPoint(
+      existingPoint,
+      atStamp ? { ...keypoint, stamp: atStamp.stamp } : keypoint,
+    );
     state.tracks[trackId].points = points.flatMap((point) => {
       if (point === existingPoint) return [updatedPoint];
       if (point.id === existingPoint.id) return [];
