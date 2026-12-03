@@ -15,6 +15,7 @@ export * from "./use-key-control-state";
 export * from "./use-local-global-transforms";
 export * from "./use-names";
 export * from "./use-playback-gestures";
+export * from "./use-playhead-snap";
 export * from "./use-player-subscription";
 export * from "./use-playhead-spring";
 export * from "./use-row-background";

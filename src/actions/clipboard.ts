@@ -4,6 +4,7 @@ import {
   computeLocalStamp,
   computeWorldStamp,
   getNonEditableTrackIds,
+  isSameKeyStamp,
 } from "../functions";
 import type {
   AnimationData,
@@ -153,9 +154,9 @@ export function pasteAtStamp(
           const targetWorldStamp = worldStamp + clipKp.stampOffset;
           const localStamp = computeLocalStamp(targetWorldStamp, timescale, offset);
 
-          // Delete existing keypoints within 1ms of paste stamp (replace behavior)
+          // A pasted key replaces the key already at its time.
           track.points.forEach((p) => {
-            if (Math.abs(p.stamp - localStamp) <= 1) {
+            if (isSameKeyStamp(computeWorldStamp(p.stamp, timescale, offset), targetWorldStamp)) {
               diffs.push({ type: "deleteKeypoint", trackId: targetTrackKey, keypointId: p.id });
             }
           });
