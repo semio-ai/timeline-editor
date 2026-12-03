@@ -1,19 +1,19 @@
 import type { ReactNode } from "react";
-import { useEffect, useMemo, useRef } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useShallow } from "zustand/react/shallow";
 import { clsx } from "clsx";
-import { ScrollArea } from "@semio/ui";
+import { ScrollArea, TreeNavRoot } from "@semio/ui";
 import { AnimatePresence, motion } from "motion/react";
 import { useAnimationStore } from "../hooks";
 import { AnimationData } from "../store-types";
 import type { SourceRow, VisibleSourceRowIds } from "../types";
 import { SIDEBAR_WIDTH } from "../constants";
 import { normalizeVisibleSourceRowIds } from "../functions/filter-visible-source-row-ids";
-import { computeAncestorIsLast } from "../functions/compute-ancestor-is-last";
 import { trackScrollMotion, setTrackScroll } from "../viewport-state";
 import { ComputedValueControl } from "./computed-value-control";
 import { TrackControl } from "./track-control";
 import { TrackMenuProvider } from "./track-menu-context";
+import { RowNavContext, rowNavPositions, type RowNavPosition } from "./controls/row-nav-item";
 
 export interface TrackListProps {
   height?: number;
@@ -41,11 +41,19 @@ export function TrackList({ height = 240, rowIdLookup }: TrackListProps): ReactN
     [flatRowIds, instancedTrackSources],
   );
 
-  // Compute ancestor chain for tree connector lines
-  const ancestorMap = useMemo(
-    () => computeAncestorIsLast(flatRowIds, instancedTrackSources),
-    [flatRowIds, instancedTrackSources],
-  );
+  // The keyboard cursor runs over the track rows in the order the store gives
+  // them, which is the order the canvas draws: the list reuses that order and
+  // the store's collapse rather than flattening the tree a second time.
+  // Host-computed rows take no part, since they offer nothing to act on.
+  const navPositions = useMemo(() => {
+    const trackRows = sourceRows.filter((row) => row.kind !== "computed");
+    const positions = rowNavPositions(trackRows.map((row) => row.depth ?? 0));
+    return new Map<string, RowNavPosition>(trackRows.map((row, i) => [row.id, positions[i]]));
+  }, [sourceRows]);
+  const [cursor, setCursor] = useState(0);
+  const navTotal = navPositions.size;
+  const safeCursor = Math.min(cursor, Math.max(0, navTotal - 1));
+  const nav = useMemo(() => ({ highlight: setCursor }), []);
 
   // Shared track-scroll MotionValue: drives both the ScrollArea here and
   // the canvas camera Y in non-spline modes.
@@ -109,27 +117,39 @@ export function TrackList({ height = 240, rowIdLookup }: TrackListProps): ReactN
             style={{ maxHeight: height }}
             motionScrollY={trackScrollMotion}
           >
-            <div className="w-full">
-              <AnimatePresence>
-                {sourceRows.map((sourceRow) => (
-                  <motion.div
-                    key={sourceRow.id}
-                    initial={{ opacity: 0, y: -20 }}
-                    animate={{ opacity: 1, y: 0 }}
-                    exit={{ opacity: 0, y: -20, transition: { duration: 0.15, ease: "easeInOut" } }}
-                  >
-                    {sourceRow.kind === "computed" ? (
-                      <ComputedValueControl row={sourceRow} />
-                    ) : (
-                      <TrackControl
-                        sourceRow={sourceRow}
-                        ancestorIsLast={ancestorMap.get(sourceRow.id) ?? []}
-                      />
-                    )}
-                  </motion.div>
-                ))}
-              </AnimatePresence>
-            </div>
+            <RowNavContext.Provider value={nav}>
+              <TreeNavRoot
+                highlightedIndex={safeCursor}
+                onHighlightedIndexChange={setCursor}
+                total={navTotal}
+                ariaLabel="Tracks"
+                className="w-full outline-none"
+              >
+                <AnimatePresence>
+                  {sourceRows.map((sourceRow) => (
+                    <motion.div
+                      key={sourceRow.id}
+                      initial={{ opacity: 0, y: -20 }}
+                      animate={{ opacity: 1, y: 0 }}
+                      exit={{
+                        opacity: 0,
+                        y: -20,
+                        transition: { duration: 0.15, ease: "easeInOut" },
+                      }}
+                    >
+                      {sourceRow.kind === "computed" ? (
+                        <ComputedValueControl row={sourceRow} />
+                      ) : (
+                        <TrackControl
+                          sourceRow={sourceRow}
+                          navPosition={navPositions.get(sourceRow.id)}
+                        />
+                      )}
+                    </motion.div>
+                  ))}
+                </AnimatePresence>
+              </TreeNavRoot>
+            </RowNavContext.Provider>
           </ScrollArea>
         </div>
       </div>

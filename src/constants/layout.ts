@@ -5,14 +5,17 @@
  * a structure ending with a fixed-width scrollbar gutter so the visible
  * scrollbar (Radix overlay; ~10px wide) doesn't sit on top of any control:
  *
- *   [intrinsic] [flex] [fixed] [slotA] [slotB] [slotC] [slotD] [gutter]
- *      auto       1fr    auto   16px    16px    16px    16px    12px
+ *   [intrinsic] [flex] [fixed] [slotA] [slotB] [slotC] [slotD] [slotE] [gutter]
+ *      auto       1fr    auto   16px    16px    16px    16px    16px    12px
  *
  * Different row types span these columns differently:
- * - Filter row:   col 1-3 span (search) | A (mode) | B (eye) | C (speaker) | D (lock) | gutter
- * - Track leaf:   col 1 (tree) | col 2 (label) | col 3 (slider) | A (⋮) | B-D (strip) | gutter
- * - Track group:  col 1 (tree) | col 2-3 span (label) | A (⋮) | B-D (strip) | gutter
- * - Bottom rows:  col 1-A span (content) | B | C | D | gutter
+ * - Filter row:   col 1-3 span (search) | A (mode) | B (eye) | C (speaker) | D (lock) | E | gutter
+ * - Track leaf:   col 1 (tree) | col 2 (label) | col 3 (slider) | A (⋮) | B-D (strip) | E (status) | gutter
+ * - Track group:  col 1 (tree) | col 2-3 span (label) | A (⋮) | B-D (strip) | E (status) | gutter
+ * - Bottom rows:  col 1-A span (content) | B | C | D | E | gutter
+ *
+ * Slot E holds what a track row reports about itself (a violation, a host's
+ * notice); rows with nothing there leave it empty so B-D stay in line.
  *
  * The gutter is left empty by every row (no item placed in it). It exists
  * purely to reserve space inside the row's grid for the vertical scrollbar
@@ -37,8 +40,8 @@ export const SLOT_SIZE = 16;
 /** Gap between slots in pixels. */
 export const SLOT_GAP = 4;
 
-/** Number of control slots on the right side. */
-export const SLOT_COUNT = 4;
+/** Number of control slots on the right side: options, the 3-button strip, status. */
+export const SLOT_COUNT = 5;
 
 /**
  * Fixed width of the slider/value editor column for leaf track rows.
@@ -60,7 +63,7 @@ export const SCROLLBAR_GUTTER = 12;
  * Used by the outer grid and matched by inner track row grids.
  */
 export const LEFT_COLUMN_GRID =
-  `auto 1fr ${EDITOR_COLUMN_WIDTH}px ${SLOT_SIZE}px ${SLOT_SIZE}px ${SLOT_SIZE}px ${SLOT_SIZE}px ${SCROLLBAR_GUTTER}px`;
+  `auto 1fr ${EDITOR_COLUMN_WIDTH}px repeat(${SLOT_COUNT}, ${SLOT_SIZE}px) ${SCROLLBAR_GUTTER}px`;
 
 /**
  * Total width of the 4-slot control area (including gaps and padding).

@@ -28,24 +28,24 @@ import { DataIcon } from "./data-icon";
 import {
   ControlRow,
   GroupToggle,
-  LabelWithNotice,
   TrackPropertiesStrip,
   useRowNotice,
   type TrackPropertiesStripProps,
 } from "./controls";
 import { ViolationMarker } from "./controls/violation-marker";
-import { TreeIconColumn } from "./controls/tree-connector";
+import { RowNavItem, type RowNavPosition } from "./controls/row-nav-item";
 
 export interface TrackControlProps {
   propertyControls?: TrackPropertiesStripProps;
   sourceRow: SourceRow;
-  ancestorIsLast?: boolean[];
+  /** The row's place in its list's keyboard navigation; none outside a navigable list. */
+  navPosition?: RowNavPosition;
   /** Override the depth from sourceRow (used when rendered inside AnimatableControlList). */
   depthOverride?: number;
   /** Override the control strip mode (e.g., force KeySkip in the animatable control list). */
   controlStripOverride?: ControlStripMode;
   /**
-   * Shown beside the label: a statement about the row, such as how a paired
+   * Shown in the row's status slot: a statement about the row, such as how a paired
    * device differs on its input. When not given, a one-track row shows the
    * host's {@link RowNoticeContext} for its track.
    */
@@ -58,6 +58,7 @@ function InnerTrackControl({
   controlStripOverride,
   notice,
   propertyControls,
+  navPosition,
 }: TrackControlProps) {
   const trackIds = uniq(sourceRow.data.map((d) => d.trackId));
   const allReadonly = sourceRow.data.every((d) => !d.editable);
@@ -213,86 +214,81 @@ function InnerTrackControl({
     (state: AnimationData) => state.selectionState.reference?.rowId ?? null,
   );
 
+  // One gesture for a click and for Space on the focused row.
+  const selectRow = ({ toggle, range }: { toggle: boolean; range: boolean }) => {
+    // Any interaction with a row that ISN'T currently the editable
+    // one switches focus / activates that instance as a side effect.
+    // Covers: clicking a non-active instance of the focused entity,
+    // AND clicking any row of a non-focused entity. focusSelectionInstance
+    // is idempotent when the click would land on the already-editable row.
+    if (!isFocusedEntityActive && uniqueInstanceId) {
+      handleActivate();
+    }
+    // Track selection: plain click selects, Ctrl/Cmd toggles, Shift range-selects.
+    // Only fires when the row is already the focused entity's active
+    // instance — otherwise the click above is purely a focus/activate
+    // gesture and selection is intentionally cleared by focusSelectionInstance.
+    if (isFocusedEntityActive) {
+      if (toggle) {
+        toggleTrackInSelection(sourceRow.id, trackIds);
+      } else if (range && referenceRowId) {
+        rangeSelectTracks(referenceRowId, sourceRow.id);
+      } else {
+        selectTrack(sourceRow.id, trackIds);
+      }
+    }
+  };
+
   return (
     <ContextMenu content={menuContent} disabled={menuOpen} onOpenChange={setMenuOpen}>
       <div
         className="relative w-full"
         onMouseEnter={() => setEmphasis(sourceRow.id)}
         onMouseLeave={() => setEmphasis(null)}
-        onPointerDown={(e) => {
-          // Any interaction with a row that ISN'T currently the editable
-          // one switches focus / activates that instance as a side effect.
-          // Covers: clicking a non-active instance of the focused entity,
-          // AND clicking any row of a non-focused entity. focusSelectionInstance
-          // is idempotent when the click would land on the already-editable row.
-          if (!isFocusedEntityActive && uniqueInstanceId) {
-            handleActivate();
-          }
-          // Track selection: plain click selects, Ctrl/Cmd toggles, Shift range-selects.
-          // Only fires when the row is already the focused entity's active
-          // instance — otherwise the click above is purely a focus/activate
-          // gesture and selection is intentionally cleared by focusSelectionInstance.
-          if (isFocusedEntityActive) {
-            if (e.ctrlKey || e.metaKey) {
-              toggleTrackInSelection(sourceRow.id, trackIds);
-            } else if (e.shiftKey && referenceRowId) {
-              rangeSelectTracks(referenceRowId, sourceRow.id);
-            } else {
-              selectTrack(sourceRow.id, trackIds);
-            }
-          }
-        }}
+        onPointerDown={(e) => selectRow({ toggle: e.ctrlKey || e.metaKey, range: e.shiftKey })}
       >
-        {/* Full-row track-colored background tint — always rendered for CSS transition */}
-        <div
-          className="pointer-events-none absolute inset-0 transition-colors duration-150 ease-out"
-          style={{ backgroundColor: rowBackground }}
-        />
-        <ControlRow
-          className={clsx(rowMuted && isActive && "opacity-60", "pr-0.5")}
+        <RowNavItem
+          position={navPosition}
+          depth={depthOverride ?? sourceRow.depth ?? 0}
           isGroup={isGroup}
-          target={
-            isTrackInSelection ? (
-              <div
-                className="h-full w-full transition-colors duration-150 ease-out"
-                style={{ backgroundColor: trueColor }}
-              />
-            ) : undefined
-          }
-          treeIcon={
-            <TreeIconColumn
-              depth={depthOverride ?? sourceRow.depth ?? 0}
-              icon={
-                isGroup ? (
-                  <Tooltip content={sourceRow.expanded ? "Collapse Group" : "Expand Group"} invert>
-                    <GroupToggle
-                      expanded={sourceRow.expanded}
-                      onToggle={updateExpanded}
-                      disabled={false}
-                      color={color}
-                    />
-                  </Tooltip>
-                ) : (
-                  <Tooltip content={getSemanticLabelForIconCode(iconCode)} invert>
-                    <div>
-                      <StaticIcon size={Size.Md} color={color}>
-                        <DataIcon iconCode={iconCode} />
-                      </StaticIcon>
-                    </div>
-                  </Tooltip>
-                )
-              }
-            />
-          }
-          label={
-            <LabelWithNotice
-              notice={
-                <>
-                  {shownNotice}
-                  <ViolationMarker sourceRowId={sourceRow.id} trackIds={trackIds} color={color} />
-                </>
-              }
-            >
+          expanded={sourceRow.expanded}
+          selected={isTrackInSelection}
+          onExpandedChange={updateExpanded}
+          onSelect={selectRow}
+        >
+          <ControlRow
+            className={clsx(rowMuted && isActive && "opacity-60", "pr-0.5")}
+            isGroup={isGroup}
+            bar={isTrackInSelection ? trueColor : undefined}
+            background={rowBackground}
+            depth={depthOverride ?? sourceRow.depth ?? 0}
+            icon={
+              isGroup ? (
+                <Tooltip content={sourceRow.expanded ? "Collapse Group" : "Expand Group"} invert>
+                  <GroupToggle
+                    expanded={sourceRow.expanded}
+                    onToggle={updateExpanded}
+                    disabled={false}
+                    color={color}
+                  />
+                </Tooltip>
+              ) : (
+                <Tooltip content={getSemanticLabelForIconCode(iconCode)} invert>
+                  <div>
+                    <StaticIcon size={Size.Md} color={color}>
+                      <DataIcon iconCode={iconCode} />
+                    </StaticIcon>
+                  </div>
+                </Tooltip>
+              )
+            }
+            status={
+              <>
+                {shownNotice}
+                <ViolationMarker sourceRowId={sourceRow.id} trackIds={trackIds} color={color} />
+              </>
+            }
+            label={
               <TextField
                 size={Size.Sm}
                 color={color}
@@ -306,131 +302,131 @@ function InnerTrackControl({
                 onBlur={nameField.onBlur}
                 onKeyDown={nameField.onKeyDown}
               />
-            </LabelWithNotice>
-          }
-          editor={
-            !isGroup ? (
-              <AnimatableEditor
-                hideLabel
-                rowId={sourceRow.id}
-                data={sourceRow.data[0]}
-                active={isActive}
-                colorOverride={color}
-                playing={playing}
-                emphasis={emphasis}
-                handleValueChange={(change) => {
-                  // Read stamp at handler-fire time so this row doesn't have
-                  // to re-render every 25ms playback tick just to keep the
-                  // closure's stamp fresh.
-                  const playerStamp = playerStore.getState().player.stamp;
-                  const datumAnimatablePairs = sourceRow.data.map((datum) => ({
-                    datum,
-                    animatableId: datum.animatableId,
-                  }));
-                  const updates = datumAnimatablePairs
-                    .map(({ datum, animatableId }) => {
-                      const toLocal = localGlobalTransformLookup.toLocal[datum.instanceId];
-                      const localStamp =
-                        typeof toLocal === "function" ? toLocal(playerStamp) : playerStamp;
-                      const valueKey = buildTrackKey(
-                        datum.namespaceId,
-                        datum.instanceId,
-                        datum.trackId,
+            }
+            editor={
+              !isGroup ? (
+                <AnimatableEditor
+                  hideLabel
+                  rowId={sourceRow.id}
+                  data={sourceRow.data[0]}
+                  active={isActive}
+                  colorOverride={color}
+                  playing={playing}
+                  emphasis={emphasis}
+                  handleValueChange={(change) => {
+                    // Read stamp at handler-fire time so this row doesn't have
+                    // to re-render every 25ms playback tick just to keep the
+                    // closure's stamp fresh.
+                    const playerStamp = playerStore.getState().player.stamp;
+                    const datumAnimatablePairs = sourceRow.data.map((datum) => ({
+                      datum,
+                      animatableId: datum.animatableId,
+                    }));
+                    const updates = datumAnimatablePairs
+                      .map(({ datum, animatableId }) => {
+                        const toLocal = localGlobalTransformLookup.toLocal[datum.instanceId];
+                        const localStamp =
+                          typeof toLocal === "function" ? toLocal(playerStamp) : playerStamp;
+                        const valueKey = buildTrackKey(
+                          datum.namespaceId,
+                          datum.instanceId,
+                          datum.trackId,
+                        );
+                        const value = readTrackValue(valueKey, playerStamp);
+                        const defaultValue = animatables[animatableId]?.default as
+                          | SimpleRawValue
+                          | undefined;
+                        if (typeof change === "function") {
+                          const resolvedValue = value ?? defaultValue;
+                          if (resolvedValue === undefined) {
+                            return null;
+                          }
+                          const newValue = change(resolvedValue) as SimpleRawValue;
+                          if (newValue === undefined) {
+                            return null;
+                          }
+                          return {
+                            trackId: datum.trackId,
+                            keypoint: {
+                              value: newValue,
+                              stamp: localStamp,
+                            },
+                          };
+                        } else {
+                          return {
+                            trackId: datum.trackId,
+                            keypoint: {
+                              value: change as SimpleRawValue,
+                              stamp: localStamp,
+                            },
+                          };
+                        }
+                      })
+                      .filter(
+                        (
+                          u,
+                        ): u is {
+                          trackId: string;
+                          keypoint: { value: SimpleRawValue; stamp: number };
+                        } => {
+                          if (!u) return false;
+                          return u.keypoint.value !== undefined;
+                        },
                       );
-                      const value = readTrackValue(valueKey, playerStamp);
-                      const defaultValue = animatables[animatableId]?.default as
-                        | SimpleRawValue
-                        | undefined;
-                      if (typeof change === "function") {
-                        const resolvedValue = value ?? defaultValue;
-                        if (resolvedValue === undefined) {
-                          return null;
-                        }
-                        const newValue = change(resolvedValue) as SimpleRawValue;
-                        if (newValue === undefined) {
-                          return null;
-                        }
-                        return {
-                          trackId: datum.trackId,
-                          keypoint: {
-                            value: newValue,
-                            stamp: localStamp,
-                          },
-                        };
-                      } else {
-                        return {
-                          trackId: datum.trackId,
-                          keypoint: {
-                            value: change as SimpleRawValue,
-                            stamp: localStamp,
-                          },
-                        };
-                      }
-                    })
-                    .filter(
-                      (
-                        u,
-                      ): u is {
-                        trackId: string;
-                        keypoint: { value: SimpleRawValue; stamp: number };
-                      } => {
-                        if (!u) return false;
-                        return u.keypoint.value !== undefined;
-                      },
-                    );
-                  updateKeypoints(updates, true);
-                }}
-              />
-            ) : undefined
-          }
-          controls={
-            controlStripMode === ControlStripMode.Properties ? (
-              <TrackPropertiesStrip
-                color={color}
-                disabled={playing}
-                isGroup={isGroup}
-                visible={rowVisible}
-                muted={rowMuted}
-                locked={rowLocked}
-                readonly={rowReadonly === true}
-                onToggleVisible={handleToggleVisible}
-                onToggleMuted={handleToggleMuted}
-                onToggleLocked={handleToggleLocked}
-                {...propertyControls}
-              />
-            ) : (
-              <KeyStrip
-                // `disabled` blanks the whole strip during playback;
-                // `authoringDisabled` only blanks the center hex when the
-                // row is non-editable (readonly or user-locked) so prev/
-                // next navigation remains usable for inspection.
-                disabled={playing}
-                authoringDisabled={allReadonly}
-                source={sourceRow}
-                color={color}
-                onHexClick={handleToggleKeyframe}
-              />
-            )
-          }
-          options={
-            <Dropdown
-              disabled={playing || menuOpen}
-              onOpenChange={setMenuOpen}
-              side="right"
-              trigger={
-                <Button
-                  size={Size.Xs}
-                  className="flex items-center justify-center"
-                  visuals="inverted"
-                  leftIcon="menu"
-                  data-testid="track-row-options"
+                    updateKeypoints(updates, true);
+                  }}
                 />
-              }
-            >
-              {menuContent}
-            </Dropdown>
-          }
-        />
+              ) : undefined
+            }
+            controls={
+              controlStripMode === ControlStripMode.Properties ? (
+                <TrackPropertiesStrip
+                  color={color}
+                  disabled={playing}
+                  isGroup={isGroup}
+                  visible={rowVisible}
+                  muted={rowMuted}
+                  locked={rowLocked}
+                  readonly={rowReadonly === true}
+                  onToggleVisible={handleToggleVisible}
+                  onToggleMuted={handleToggleMuted}
+                  onToggleLocked={handleToggleLocked}
+                  {...propertyControls}
+                />
+              ) : (
+                <KeyStrip
+                  // `disabled` blanks the whole strip during playback;
+                  // `authoringDisabled` only blanks the center hex when the
+                  // row is non-editable (readonly or user-locked) so prev/
+                  // next navigation remains usable for inspection.
+                  disabled={playing}
+                  authoringDisabled={allReadonly}
+                  source={sourceRow}
+                  color={color}
+                  onHexClick={handleToggleKeyframe}
+                />
+              )
+            }
+            options={
+              <Dropdown
+                disabled={playing || menuOpen}
+                onOpenChange={setMenuOpen}
+                side="right"
+                trigger={
+                  <Button
+                    size={Size.Xs}
+                    className="flex items-center justify-center"
+                    visuals="inverted"
+                    leftIcon="menu"
+                    data-testid="track-row-options"
+                  />
+                }
+              >
+                {menuContent}
+              </Dropdown>
+            }
+          />
+        </RowNavItem>
       </div>
     </ContextMenu>
   );

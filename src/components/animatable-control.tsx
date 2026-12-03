@@ -33,11 +33,11 @@ import {
   ControlRow,
   ControlStrip,
   GroupToggle,
-  LabelWithNotice,
   TrackPropertiesStrip,
   type TrackPropertiesStripProps,
 } from "./controls";
-import { TreeIconColumn } from "./controls/tree-connector";
+import { ViolationMarker } from "./controls/violation-marker";
+import { RowNavItem, type RowNavPosition } from "./controls/row-nav-item";
 import { KeyStrip } from "./key-strip";
 import {
   AnimatableLeafMenuContent,
@@ -51,6 +51,8 @@ export interface AnimatableControlBaseProps {
   /** Host-supplied property state for direct controls and mixed groups. */
   propertyControls?: TrackPropertiesStripProps;
   disabled?: boolean;
+  /** The row's place in its list's keyboard navigation; none outside a navigable list. */
+  navPosition?: RowNavPosition;
 }
 
 export interface AnimatableLeafControlProps extends AnimatableControlBaseProps {
@@ -90,7 +92,7 @@ export interface AnimatableLeafControlProps extends AnimatableControlBaseProps {
   onRename?: (name: string) => void;
   /** Tree nesting depth for indentation (0 = top-level). */
   depth?: number;
-  /** Shown beside the label: a statement about the control, such as how a paired device differs on its input. */
+  /** Shown in the row's status slot: a statement about the control, such as how a paired device differs on its input. */
   notice?: ReactNode;
 }
 
@@ -127,6 +129,7 @@ function AnimatableLeafControl({
   disabled = false,
   propertyControls,
   depth = 0,
+  navPosition,
   notice,
 }: AnimatableLeafControlProps) {
   const resolvedMode: AnimatableControlMode = mode ?? (sourceRowId ? "track" : "direct");
@@ -244,6 +247,7 @@ function AnimatableLeafControl({
       <TrackControl
         sourceRow={sourceRow}
         depthOverride={depth}
+        navPosition={navPosition}
         propertyControls={propertyControls}
         notice={notice}
       />
@@ -257,28 +261,22 @@ function AnimatableLeafControl({
         onMouseEnter={() => setHovered(true)}
         onMouseLeave={() => setHovered(false)}
       >
-        <div
-          className="pointer-events-none absolute inset-0 transition-colors duration-150 ease-out"
-          style={{ backgroundColor: hovered ? `${resolvedColor}26` : `${resolvedColor}00` }}
-        />
-        <ControlRow
-          className="pr-0.5"
-          treeIcon={
-            <TreeIconColumn
-              depth={depth}
-              icon={
-                <Tooltip content={getSemanticLabelForIconCode(iconCode)} disabled={false} invert>
-                  <div>
-                    <StaticIcon size={Size.Md} color={resolvedColor}>
-                      <DataIcon iconCode={iconCode} />
-                    </StaticIcon>
-                  </div>
-                </Tooltip>
-              }
-            />
-          }
-          label={
-            <LabelWithNotice notice={notice}>
+        <RowNavItem position={navPosition} depth={depth} isGroup={false}>
+          <ControlRow
+            className="pr-0.5"
+            background={hovered ? `${resolvedColor}26` : `${resolvedColor}00`}
+            depth={depth}
+            icon={
+              <Tooltip content={getSemanticLabelForIconCode(iconCode)} disabled={false} invert>
+                <div>
+                  <StaticIcon size={Size.Md} color={resolvedColor}>
+                    <DataIcon iconCode={iconCode} />
+                  </StaticIcon>
+                </div>
+              </Tooltip>
+            }
+            status={notice}
+            label={
               <TextField
                 size={Size.Sm}
                 color={resolvedColor}
@@ -289,55 +287,55 @@ function AnimatableLeafControl({
                 onBlur={labelField.onBlur}
                 onKeyDown={labelField.onKeyDown}
               />
-            </LabelWithNotice>
-          }
-          editor={
-            <DirectAnimatableEditor
-              animatable={animatable}
-              valueLookupKey={valueLookupKey}
-              color={resolvedColor}
-              disabled={editorDisabled}
-              canDisarm={canDisarm}
-              onChange={handleValueChange}
-            />
-          }
-          controls={
-            stripMode === ControlStripMode.Properties && propertyControls ? (
-              <TrackPropertiesStrip color={resolvedColor} {...propertyControls} />
-            ) : (
-              <ControlStrip
+            }
+            editor={
+              <DirectAnimatableEditor
+                animatable={animatable}
+                valueLookupKey={valueLookupKey}
                 color={resolvedColor}
                 disabled={editorDisabled}
-                prevEnabled={false}
-                nextEnabled={false}
-                prevVisible={false}
-                nextVisible={false}
-                centerIcon="plus"
-                centerAltText="Add Track"
-                onCenter={addTrackAction}
+                canDisarm={canDisarm}
+                onChange={handleValueChange}
               />
-            )
-          }
-          options={
-            <Dropdown
-              disabled={editorDisabled || menuOpen}
-              onOpenChange={setMenuOpen}
-              side="right"
-              trigger={
-                <span>
-                  <Button
-                    size={Size.Xs}
-                    className="flex items-center justify-center"
-                    visuals="inverted"
-                    leftIcon="menu"
-                  />
-                </span>
-              }
-            >
-              {leafMenuContent}
-            </Dropdown>
-          }
-        />
+            }
+            controls={
+              stripMode === ControlStripMode.Properties && propertyControls ? (
+                <TrackPropertiesStrip color={resolvedColor} {...propertyControls} />
+              ) : (
+                <ControlStrip
+                  color={resolvedColor}
+                  disabled={editorDisabled}
+                  prevEnabled={false}
+                  nextEnabled={false}
+                  prevVisible={false}
+                  nextVisible={false}
+                  centerIcon="plus"
+                  centerAltText="Add Track"
+                  onCenter={addTrackAction}
+                />
+              )
+            }
+            options={
+              <Dropdown
+                disabled={editorDisabled || menuOpen}
+                onOpenChange={setMenuOpen}
+                side="right"
+                trigger={
+                  <span>
+                    <Button
+                      size={Size.Xs}
+                      className="flex items-center justify-center"
+                      visuals="inverted"
+                      leftIcon="menu"
+                    />
+                  </span>
+                }
+              >
+                {leafMenuContent}
+              </Dropdown>
+            }
+          />
+        </RowNavItem>
       </div>
     </ContextMenu>
   );
@@ -356,6 +354,7 @@ function AnimatableGroupControl({
   disabled = false,
   propertyControls,
   depth = 0,
+  navPosition,
 }: AnimatableGroupControlProps) {
   const stripMode = useAnimationStore((state) => state.preferences.controlStripMode);
   const running = usePlayer(useShallow((state) => state.player.running));
@@ -572,84 +571,92 @@ function AnimatableGroupControl({
     );
   }
 
+  // One gesture for a click and for Space on the focused row.
+  const selectGroup = ({ toggle, range }: { toggle: boolean; range: boolean }) => {
+    if (!sourceRowId || groupTrackIds.length === 0) return;
+    if (toggle) {
+      toggleTrackInSelection(sourceRowId, groupTrackIds);
+    } else if (range && referenceRowId) {
+      rangeSelectTracks(referenceRowId, sourceRowId);
+    } else {
+      selectTrack(sourceRowId, groupTrackIds);
+    }
+  };
+
   return (
     <ContextMenu content={groupMenuContent} disabled={menuOpen} onOpenChange={setMenuOpen}>
       <div
         className="relative w-full"
         onMouseEnter={() => sourceRowId && setEmphasis(sourceRowId)}
         onMouseLeave={() => setEmphasis(null)}
-        onPointerDown={(e) => {
-          if (!sourceRowId || groupTrackIds.length === 0) return;
-          if (e.ctrlKey || e.metaKey) {
-            toggleTrackInSelection(sourceRowId, groupTrackIds);
-          } else if (e.shiftKey && referenceRowId) {
-            rangeSelectTracks(referenceRowId, sourceRowId);
-          } else {
-            selectTrack(sourceRowId, groupTrackIds);
-          }
-        }}
+        onPointerDown={(e) => selectGroup({ toggle: e.ctrlKey || e.metaKey, range: e.shiftKey })}
       >
-        <div
-          className="pointer-events-none absolute inset-0 transition-colors duration-150 ease-out"
-          style={{ backgroundColor: groupBackground }}
-        />
-        <ControlRow
+        <RowNavItem
+          position={navPosition}
+          depth={depth}
           isGroup
-          className="pr-0.5"
-          target={
-            isGroupSelected ? (
-              <div
-                className="h-full w-full transition-colors duration-150 ease-out"
-                style={{ backgroundColor: color }}
+          expanded={expanded}
+          selected={isGroupSelected}
+          onExpandedChange={onToggle}
+          onSelect={selectGroup}
+        >
+          <ControlRow
+            isGroup
+            className="pr-0.5"
+            bar={isGroupSelected ? color : undefined}
+            background={groupBackground}
+            depth={depth}
+            icon={
+              <GroupToggle
+                expanded={expanded}
+                onToggle={onToggle}
+                disabled={disabled}
+                color={resolvedColor}
               />
-            ) : undefined
-          }
-          treeIcon={
-            <TreeIconColumn
-              depth={depth}
-              icon={
-                <GroupToggle
-                  expanded={expanded}
-                  onToggle={onToggle}
-                  disabled={disabled}
+            }
+            status={
+              sourceRowId ? (
+                <ViolationMarker
+                  sourceRowId={sourceRowId}
+                  trackIds={groupTrackIds}
                   color={resolvedColor}
                 />
-              }
-            />
-          }
-          label={
-            <TextField
-              size={Size.Sm}
-              color={resolvedColor}
-              value={labelField.value}
-              readOnly={disabled || running || !onRename}
-              outline="hidden"
-              onChange={(val) => labelField.onChange(val)}
-              onBlur={labelField.onBlur}
-              onKeyDown={labelField.onKeyDown}
-            />
-          }
-          controls={groupControls}
-          options={
-            <Dropdown
-              disabled={disabled || running || menuOpen}
-              onOpenChange={setMenuOpen}
-              side="right"
-              trigger={
-                <span>
-                  <Button
-                    size={Size.Xs}
-                    className="flex items-center justify-center"
-                    visuals="inverted"
-                    leftIcon="menu"
-                  />
-                </span>
-              }
-            >
-              {groupMenuContent}
-            </Dropdown>
-          }
-        />
+              ) : undefined
+            }
+            label={
+              <TextField
+                size={Size.Sm}
+                color={resolvedColor}
+                value={labelField.value}
+                readOnly={disabled || running || !onRename}
+                outline="hidden"
+                onChange={(val) => labelField.onChange(val)}
+                onBlur={labelField.onBlur}
+                onKeyDown={labelField.onKeyDown}
+              />
+            }
+            controls={groupControls}
+            options={
+              <Dropdown
+                disabled={disabled || running || menuOpen}
+                onOpenChange={setMenuOpen}
+                side="right"
+                trigger={
+                  <span>
+                    <Button
+                      size={Size.Xs}
+                      className="flex items-center justify-center"
+                      visuals="inverted"
+                      leftIcon="menu"
+                    />
+                  </span>
+                }
+              >
+                {groupMenuContent}
+              </Dropdown>
+            }
+          />
+        </RowNavItem>
       </div>
     </ContextMenu>
   );
