@@ -42,6 +42,7 @@ export * from "./three-way-aggregate";
 export * from "./track-editability";
 export * from "./row-edit-state";
 export * from "./source-ref";
+export * from "./key-at-stamp";
 export * from "./key-edit-targets";
 export * from "./track-curve";
 export { resolveAnimationDuration } from "./compute-animation-extent";

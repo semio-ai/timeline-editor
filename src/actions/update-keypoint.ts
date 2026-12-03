@@ -1,6 +1,7 @@
 import type { AnimationData } from "../store-types";
 import { Keypoint } from "../types";
 import { trackCurve } from "../functions/track-curve";
+import { findKeyAtStamp } from "../functions/key-at-stamp";
 import {
   findInsertionNeighbors,
   resolveNewKeyTransitionPreferences,
@@ -35,12 +36,23 @@ export function updateKeypoint(
     return;
   }
   const points = track.points;
-  const existingPoints = points.filter(
-    (point) => point.id === keypoint.id || point.stamp === keypoint.stamp,
-  );
+  // A write naming no key but a time is a write at that time: it edits the
+  // key there, matched as every key-at-a-time path matches, and keeps that
+  // key's time so the write does not nudge it. A write naming a key edits
+  // that key, and exact times decide what else it collides with.
+  const atStamp =
+    keypoint.id === undefined && typeof keypoint.stamp === "number"
+      ? findKeyAtStamp(points, keypoint.stamp)
+      : undefined;
+  const existingPoints = atStamp
+    ? [atStamp]
+    : points.filter((point) => point.id === keypoint.id || point.stamp === keypoint.stamp);
   if (existingPoints.length === 1) {
     const existingPoint = existingPoints[0];
-    const updatedPoint = getUpdatedPoint(existingPoint, keypoint);
+    const updatedPoint = getUpdatedPoint(
+      existingPoint,
+      atStamp ? { ...keypoint, stamp: atStamp.stamp } : keypoint,
+    );
     // Remove any points already present that have the same stamp or id
     const newPoints = points.filter(
       (p) => p.id !== existingPoint.id || p.stamp !== existingPoint.stamp,

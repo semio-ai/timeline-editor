@@ -207,8 +207,8 @@ export function useControlMenu({
   // the row last rendered them.
   const handleAddKeyframe = useCallback(() => {
     if (playing || allReadonly) return;
-    const stamp = playerStore.getState().player.stamp;
-    const { keyState: keyStateAtCall, missingEntries, entries } = keyStateNow();
+    const { keyState: keyStateAtCall, missingEntries, entries, keyWorldStamp } = keyStateNow();
+    const stamp = keyWorldStamp ?? playerStore.getState().player.stamp;
     const targets = keyStateAtCall === "partial" ? missingEntries : entries;
     // Batched so adding keys across a row's tracks is one undoable edit.
     insertKeypointsAtWorldStamp(

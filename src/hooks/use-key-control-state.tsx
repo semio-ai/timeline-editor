@@ -1,7 +1,14 @@
 import { useCallback, useContext, useMemo } from "react";
 import { useShallow } from "zustand/react/shallow";
 import { uniq } from "lodash";
-import { adjacentKeyTime, computeLocalStamp, rowStampOf } from "../functions";
+import {
+  adjacentKeyTime,
+  computeLocalStamp,
+  findKeyAtStamp,
+  keysNearStamp,
+  rowStampOf,
+  worldStampOf,
+} from "../functions";
 import { type AnimationActions, type AnimationData } from "../store-types";
 import { buildTrackKey } from "../utils/track-key";
 import { SemanticTime, SourceRow, InstancedFrameInfo, LayerBand } from "../types";
@@ -44,6 +51,14 @@ export interface KeysNow extends KeysAtStamp {
   entries: SourceRow["data"];
   /** The playhead in a track's instance's local time, by its time transform now. */
   playheadIn: (entry: InstanceRef) => number;
+  /**
+   * The world time of the row's key at the playhead, where there is one. Keys
+   * added beside it go at this time rather than the playhead's, which is
+   * within the key tolerance of it but not necessarily equal.
+   */
+  keyWorldStamp?: number;
+  /** Where a key added for a track goes, in its instance's local time: `keyWorldStamp`, else the playhead. */
+  addStampIn: (entry: InstanceRef) => number;
 }
 
 /** The keys a row holds at one local stamp, and which of its tracks lack one. */
@@ -87,17 +102,27 @@ function keyTargets(data: SourceRow["data"]): SourceRow["data"] {
 const entryKey = (entry: { namespaceId?: string; instanceId?: string; trackId: string }) =>
   buildTrackKey(entry.namespaceId ?? "", entry.instanceId ?? "", entry.trackId);
 
-/** The keys `computed` holds at `localStamp`, among `targetEntries`. */
+/**
+ * The keys `computed` holds at `localStamp` (in the row's time), among
+ * `targetEntries`. A row groups its keys into frames by exact time, so the
+ * keys at the playhead are those of every frame within the key tolerance, as
+ * each track's own lookup finds them; `currentFrame` is the nearest of them.
+ */
 export function keysAtStamp(
   computed: ComputedRowData | undefined,
   localStamp: number,
   targetEntries: SourceRow["data"],
 ): KeysAtStamp {
-  const currentFrame = computed?.virtualFrames?.find((frame) => frame.stamp === localStamp);
+  const toWorld = (stamp: number) => worldStampOf(computed?.time, stamp);
+  const frames = computed?.virtualFrames ?? [];
+  const worldStamp = toWorld(localStamp);
+  const currentFrame = findKeyAtStamp(frames, worldStamp, toWorld);
   const targetKeys = new Set(targetEntries.map(entryKey));
   const targetPoints =
     currentFrame && targetKeys.size > 0
-      ? currentFrame.points.filter((point) => targetKeys.has(entryKey(point)))
+      ? keysNearStamp(frames, worldStamp, toWorld).flatMap((frame) =>
+          frame.points.filter((point) => targetKeys.has(entryKey(point))),
+        )
       : [];
   const keyedKeys = new Set(targetPoints.map(entryKey));
   const missingEntries =
@@ -175,6 +200,7 @@ export function useKeyControlState(source: SourceRow): KeyControlState {
         ...keysAtStamp(undefined, 0, targetEntries),
         entries: source.data,
         playheadIn: () => 0,
+        addStampIn: () => 0,
       };
     }
     const state = store.getState();
@@ -182,18 +208,24 @@ export function useKeyControlState(source: SourceRow): KeyControlState {
     // entries may name tracks or instances that are gone.
     const row = state.instancedTrackSources[source.id] ?? { ...source, data: [] };
     const stampNow = state.playerStore.getState().player.stamp;
-    const playheadIn = (entry: InstanceRef) => {
+    const localIn = (entry: InstanceRef, worldStamp: number) => {
       const instance = instanceIn(state.namespaces, entry);
       return instance
-        ? computeLocalStamp(stampNow, instance.settings.timescale, instance.settings.offset)
-        : stampNow;
+        ? computeLocalStamp(worldStamp, instance.settings.timescale, instance.settings.offset)
+        : worldStamp;
     };
     const computedNow = currentDerivedSnapshot(state)?.rows?.[source.id]?.computed;
     const localNow = rowStampOf(computedNow?.time, stampNow);
+    const keys = keysAtStamp(computedNow, localNow, keyTargets(row.data));
+    const keyWorldStamp = keys.currentFrame
+      ? worldStampOf(computedNow?.time, keys.currentFrame.stamp)
+      : undefined;
     return {
-      ...keysAtStamp(computedNow, localNow, keyTargets(row.data)),
+      ...keys,
       entries: row.data,
-      playheadIn,
+      playheadIn: (entry) => localIn(entry, stampNow),
+      keyWorldStamp,
+      addStampIn: (entry) => localIn(entry, keyWorldStamp ?? stampNow),
     };
   }, [source, store, targetEntries]);
 

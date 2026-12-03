@@ -1,5 +1,6 @@
 import type { ComputedRowData, InstancedFrameInfo } from "../types";
 import { worldStampOf } from "./compute-instance-time";
+import { KEY_STAMP_TOLERANCE_MS } from "./key-at-stamp";
 
 /**
  * Computes the next timestamp based on the provided tracks, instances, and current timestamp.
@@ -17,12 +18,11 @@ export function computeNextTime(
   respectBounds: boolean,
 ): number | undefined {
   // In the time of the stamps given: world time, from `adjacentKeyTime`.
-  const EPSILON = 0.1;
   const stamps = data.map((f) => f.stamp);
   if (stamps.length === 0) return undefined;
 
   // Find the next stamp after the current player stamp
-  const nextStamps = stamps.filter((s) => s > stamp + EPSILON);
+  const nextStamps = stamps.filter((s) => s > stamp + KEY_STAMP_TOLERANCE_MS);
   if (nextStamps.length === 0) return undefined;
   const nextStampDirect = Math.min(...nextStamps);
 
@@ -50,12 +50,11 @@ export function computePreviousTime(
   respectBounds: boolean,
 ): number | undefined {
   // In the time of the stamps given: world time, from `adjacentKeyTime`.
-  const EPSILON = 0.1;
   const stamps = data.map((f) => f.stamp);
   if (stamps.length === 0) return undefined;
 
   // Find the previous stamp before the current player stamp
-  const previousStamps = stamps.filter((s) => s < stamp - EPSILON);
+  const previousStamps = stamps.filter((s) => s < stamp - KEY_STAMP_TOLERANCE_MS);
   if (previousStamps.length === 0) return undefined;
   const previousStampDirect = Math.max(...previousStamps);
 
