@@ -2,7 +2,7 @@ import { memo, useCallback, useMemo, useRef, useState } from "react";
 import { clsx } from "clsx";
 import { SliderNumberField, Size, TextField, ToggleSquare } from "@semio/ui";
 import { RawValue } from "@semio/data";
-import { toDegrees, toRadians, unitDisplay } from "@semio/utils";
+import { toDegrees, toRadians } from "@semio/utils";
 import { useShallow } from "zustand/react/shallow";
 import { SourceRowData } from "../types";
 import { useAnimationStore, useColors } from "../hooks";
@@ -10,6 +10,7 @@ import { AnimationActions, AnimationData } from "../store-types";
 import { DEFAULT_COLOR } from "../constants";
 import { buildTrackKey } from "../utils/track-key";
 import { useTrackValue } from "../hooks/use-track-value";
+import { fieldUnitDisplay } from "../functions/field-unit-display";
 
 export interface AnimatableEditorProps {
   rowId: string;
@@ -91,13 +92,6 @@ function InnerAnimatableEditor({
     return scalarStoredValue ?? animatableValue.default;
   }, [animatableValue, scalarStoredValue]);
 
-  // Display only: the field shows degrees and percentages, and every value it
-  // hands back — typed, committed or dragged — is converted to the stored unit.
-  const display = unitDisplay(animatableValue?.pub?.units);
-  const angular = data.iconCode === "rad" || display.code === "rad";
-  const renderTransformer = angular ? toDegrees : display.toDisplay;
-  const renderInverse = angular ? toRadians : display.fromDisplay;
-
   const limits = useMemo(() => {
     if (animatableValue?.type !== "number") {
       return { min: undefined, max: undefined };
@@ -107,6 +101,14 @@ function InnerAnimatableEditor({
       max: animatableValue.constraints?.max ?? undefined,
     };
   }, [animatableValue]);
+
+  // Display only: the field shows degrees, percentages, and millimetres for a
+  // small range in metres, and every value it hands back — typed, committed or
+  // dragged — is converted to the stored unit.
+  const display = fieldUnitDisplay(animatableValue?.pub?.units, limits.min, limits.max);
+  const angular = data.iconCode === "rad" || display.code === "rad";
+  const renderTransformer = angular ? toDegrees : display.toDisplay;
+  const renderInverse = angular ? toRadians : display.fromDisplay;
   const hasFiniteBounds =
     limits.min !== undefined &&
     limits.max !== undefined &&

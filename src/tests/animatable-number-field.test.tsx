@@ -85,6 +85,15 @@ describe("AnimatableNumberField", () => {
     expect(onChange.mock.lastCall?.[0]).toBeCloseTo(0.5);
   });
 
+  test("shows metres with a small range in millimetres and stores what is typed back in metres", () => {
+    const { field, suffix, onChange } = renderField("m", 0.004, -0.015, 0.015);
+    expect(field.value).toBe("4.00");
+    expect(suffix?.value).toBe("mm");
+
+    type(field, "12");
+    expect(onChange.mock.lastCall?.[0]).toBeCloseTo(0.012, 12);
+  });
+
   test("shows no suffix for a dimensionless value", () => {
     const { suffix } = renderField("dimensionless", 0.25, 0, 1);
     expect(suffix).toBeNull();
