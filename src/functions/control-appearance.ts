@@ -36,13 +36,40 @@ export function controlColor(
   animatableId: string | undefined,
   track?: Pick<Track<RawValue>, "settings">,
 ): string | undefined {
-  const own = animatableId === undefined ? undefined : source.animatables[animatableId];
+  // An empty id is a track of no control; it has no override of its own, and
+  // reading one under "" would give every such track the same colour.
+  const own = animatableId ? source.animatables[animatableId] : undefined;
   return (
-    (animatableId === undefined ? undefined : source.controlOverrides?.[animatableId]?.color) ||
+    (animatableId ? source.controlOverrides?.[animatableId]?.color : undefined) ||
     track?.settings?.color ||
     own?.pub?.color ||
     undefined
   );
+}
+
+/**
+ * What a Controls row reads as: a label the host gives it, else a person's
+ * name for the control, an axis's included, so a rename made from the track
+ * row shows here too; else the axis it is of a vector, else the model's name.
+ */
+export function controlRowLabel(parts: {
+  label?: string;
+  overrideName?: string;
+  axis?: string;
+  name?: string;
+}): string {
+  return parts.label || parts.overrideName || parts.axis || parts.name || "";
+}
+
+/**
+ * The control an axis belongs to: an animatable id up to its last dot, so
+ * "arm.position.x" is an axis of "arm.position", or the id itself for a
+ * control with no axes. A composite control's name and colour are stored
+ * under this id.
+ */
+export function controlParentId(animatableId: string): string {
+  const dot = animatableId.lastIndexOf(".");
+  return dot > 0 ? animatableId.slice(0, dot) : animatableId;
 }
 
 /**

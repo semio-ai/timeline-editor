@@ -112,6 +112,7 @@ export function useControlMenu({
 
   const {
     setControlOverride,
+    updateTrack,
     setTracksVisible,
     setTracksMuted,
     setTracksLocked,
@@ -127,6 +128,7 @@ export function useControlMenu({
   } = useAnimationStore(
     useShallow((state: AnimationActions) => ({
       setControlOverride: state.setControlOverride,
+      updateTrack: state.updateTrack,
       setTracksVisible: state.setTracksVisible,
       setTracksMuted: state.setTracksMuted,
       setTracksLocked: state.setTracksLocked,
@@ -201,8 +203,17 @@ export function useControlMenu({
       uniq(
         trackIds
           .map((id) => state.tracks[id]?.animatableId)
-          .filter((id): id is string => id !== undefined),
+          .filter((id): id is string => Boolean(id)),
       ),
+    ),
+  );
+  // Tracks of no control: they have no control to carry a colour, so each
+  // keeps its own.
+  const controlFreeTracks = useAnimationStore(
+    useShallow((state: AnimationData) =>
+      trackIds
+        .map((id) => state.tracks[id])
+        .filter((track): track is NonNullable<typeof track> => !!track && !track.animatableId),
     ),
   );
 
@@ -210,8 +221,11 @@ export function useControlMenu({
     (v: string) => {
       // Every track of a control shares its colour, so a row's recolour is the control's.
       rowAnimatableIds.forEach((id) => setControlOverride(id, { color: v }));
+      controlFreeTracks.forEach((track) =>
+        updateTrack({ id: track.id, settings: { ...track.settings, color: v } }),
+      );
     },
-    [rowAnimatableIds, setControlOverride],
+    [rowAnimatableIds, controlFreeTracks, setControlOverride, updateTrack],
   );
 
   // ── Keyframe callbacks ───────────────────────────────────────────────

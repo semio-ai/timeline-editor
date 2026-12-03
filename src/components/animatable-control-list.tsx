@@ -6,6 +6,11 @@ import { clsx } from "clsx";
 import type { AnimatableValue } from "@semio/data";
 import { useAnimationStore } from "../hooks";
 import {
+  controlParentId,
+  overriddenName,
+  type ControlOverrides,
+} from "../functions/control-appearance";
+import {
   AnimatableControl,
   type AnimatableControlMode,
   type AnimatableGroupControlProps,
@@ -98,6 +103,7 @@ export function AnimatableControlList({
     useShallow((state) => state.selectionState.instanceId),
   );
   const storeAnimatables = useAnimationStore(useShallow((state) => state.animatables));
+  const controlOverrides = useAnimationStore((state) => state.controlOverrides);
 
   const [localExpandedGroups, setLocalExpandedGroups] = useState<Record<string, boolean>>({});
   const expandedLookup = expandedGroups ?? localExpandedGroups;
@@ -117,10 +123,14 @@ export function AnimatableControlList({
   const rowsForInstance = useMemo(() => {
     if (sourceInstanceId === null) return [];
     if (sourceNamespaceId !== undefined) {
-      return rows.filter((row) =>
-        row.data.length > 0 && row.data.every((datum) =>
-          datum.namespaceId === sourceNamespaceId &&
-          (sourceInstanceId === undefined || datum.instanceId === sourceInstanceId)),
+      return rows.filter(
+        (row) =>
+          row.data.length > 0 &&
+          row.data.every(
+            (datum) =>
+              datum.namespaceId === sourceNamespaceId &&
+              (sourceInstanceId === undefined || datum.instanceId === sourceInstanceId),
+          ),
       );
     }
     if (selectionInstanceId) {
@@ -203,6 +213,11 @@ export function AnimatableControlList({
 
     const grouped = Array.from(groupLookup.values()).map((group) => ({
       ...group,
+      // A host that labels groups itself keeps its label; a control's rename
+      // replaces only the default one, as for a leaf's label.
+      label: getGroupLabel
+        ? group.label
+        : (groupOverrideName(group.items, controlOverrides) ?? group.label),
       items: group.items.slice().sort(sortGroupChildren ?? defaultSortGroupChildren),
     }));
 
@@ -210,7 +225,14 @@ export function AnimatableControlList({
     ungroupedAnimatables.sort(sortUngrouped ?? defaultSortByName);
 
     return { groups: grouped, ungrouped: ungroupedAnimatables };
-  }, [getGroupLabel, resolvedAnimatables, sortGroupChildren, sortGroups, sortUngrouped]);
+  }, [
+    controlOverrides,
+    getGroupLabel,
+    resolvedAnimatables,
+    sortGroupChildren,
+    sortGroups,
+    sortUngrouped,
+  ]);
 
   const controlRows: ControlRowData[] = useMemo(() => {
     const result: ControlRowData[] = [];
@@ -286,101 +308,101 @@ export function AnimatableControlList({
 
   return (
     <TrackMenuProvider>
-    <div className={clsx("flex h-full w-full flex-col", className)}>
-      <div className={clsx("flex flex-col gap-0", listClassName)}>
-        {hasRows && (
-          <AnimatePresence>
-            {controlRows.map((row) => {
-              if (row.kind === "group") {
-                const groupOverrides = getGroupProps?.({
-                  groupId: row.groupId,
-                  label: row.label,
-                  childAnimatableIds: row.childAnimatableIds,
+      <div className={clsx("flex h-full w-full flex-col", className)}>
+        <div className={clsx("flex flex-col gap-0", listClassName)}>
+          {hasRows && (
+            <AnimatePresence>
+              {controlRows.map((row) => {
+                if (row.kind === "group") {
+                  const groupOverrides = getGroupProps?.({
+                    groupId: row.groupId,
+                    label: row.label,
+                    childAnimatableIds: row.childAnimatableIds,
+                    sourceRowId: row.sourceRowId,
+                    expanded: row.expanded,
+                    addable: row.addable,
+                  });
+                  const {
+                    sourceRowId: overrideSourceRowId,
+                    label: overrideLabel,
+                    expanded: overrideExpanded,
+                    addable: overrideAddable,
+                    onToggle: overrideOnToggle,
+                    ...groupProps
+                  } = groupOverrides ?? {};
+                  const resolvedSourceRowId = overrideSourceRowId ?? row.sourceRowId;
+                  const resolvedLabel = overrideLabel ?? row.label;
+                  const resolvedExpanded = overrideExpanded ?? row.expanded;
+                  const resolvedAddable = overrideAddable ?? row.addable;
+
+                  return (
+                    <motion.div
+                      key={`group-${row.groupId}`}
+                      initial={{ opacity: 0, y: -20 }}
+                      animate={{ opacity: 1, y: 0 }}
+                      exit={{
+                        opacity: 0,
+                        y: -20,
+                        transition: { duration: 0.15, ease: "easeInOut" },
+                      }}
+                      className={itemClassName}
+                    >
+                      <AnimatableControl
+                        kind="group"
+                        groupId={row.groupId}
+                        label={resolvedLabel}
+                        childAnimatableIds={row.childAnimatableIds}
+                        sourceRowId={resolvedSourceRowId}
+                        expanded={resolvedExpanded}
+                        addable={resolvedAddable}
+                        depth={row.depth}
+                        onToggle={(next) => {
+                          handleToggle(row.groupId, next);
+                          overrideOnToggle?.(next);
+                        }}
+                        {...groupProps}
+                      />
+                    </motion.div>
+                  );
+                }
+
+                const leafMode: AnimatableControlMode = row.sourceRowId ? "track" : "track-missing";
+                const leafOverrides = getLeafProps?.({
+                  animatableId: row.animatableId,
                   sourceRowId: row.sourceRowId,
-                  expanded: row.expanded,
-                  addable: row.addable,
+                  mode: leafMode,
                 });
                 const {
                   sourceRowId: overrideSourceRowId,
-                  label: overrideLabel,
-                  expanded: overrideExpanded,
-                  addable: overrideAddable,
-                  onToggle: overrideOnToggle,
-                  ...groupProps
-                } = groupOverrides ?? {};
+                  mode: overrideMode,
+                  ...leafProps
+                } = leafOverrides ?? {};
                 const resolvedSourceRowId = overrideSourceRowId ?? row.sourceRowId;
-                const resolvedLabel = overrideLabel ?? row.label;
-                const resolvedExpanded = overrideExpanded ?? row.expanded;
-                const resolvedAddable = overrideAddable ?? row.addable;
+                const resolvedMode =
+                  overrideMode ?? (resolvedSourceRowId ? "track" : "track-missing");
 
                 return (
                   <motion.div
-                    key={`group-${row.groupId}`}
+                    key={row.animatableId}
                     initial={{ opacity: 0, y: -20 }}
                     animate={{ opacity: 1, y: 0 }}
-                    exit={{
-                      opacity: 0,
-                      y: -20,
-                      transition: { duration: 0.15, ease: "easeInOut" },
-                    }}
+                    exit={{ opacity: 0, y: -20, transition: { duration: 0.15, ease: "easeInOut" } }}
                     className={itemClassName}
                   >
                     <AnimatableControl
-                      kind="group"
-                      groupId={row.groupId}
-                      label={resolvedLabel}
-                      childAnimatableIds={row.childAnimatableIds}
+                      animatableId={row.animatableId}
                       sourceRowId={resolvedSourceRowId}
-                      expanded={resolvedExpanded}
-                      addable={resolvedAddable}
+                      mode={resolvedMode}
                       depth={row.depth}
-                      onToggle={(next) => {
-                        handleToggle(row.groupId, next);
-                        overrideOnToggle?.(next);
-                      }}
-                      {...groupProps}
+                      {...leafProps}
                     />
                   </motion.div>
                 );
-              }
-
-              const leafMode: AnimatableControlMode = row.sourceRowId ? "track" : "track-missing";
-              const leafOverrides = getLeafProps?.({
-                animatableId: row.animatableId,
-                sourceRowId: row.sourceRowId,
-                mode: leafMode,
-              });
-              const {
-                sourceRowId: overrideSourceRowId,
-                mode: overrideMode,
-                ...leafProps
-              } = leafOverrides ?? {};
-              const resolvedSourceRowId = overrideSourceRowId ?? row.sourceRowId;
-              const resolvedMode =
-                overrideMode ?? (resolvedSourceRowId ? "track" : "track-missing");
-
-              return (
-                <motion.div
-                  key={row.animatableId}
-                  initial={{ opacity: 0, y: -20 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  exit={{ opacity: 0, y: -20, transition: { duration: 0.15, ease: "easeInOut" } }}
-                  className={itemClassName}
-                >
-                  <AnimatableControl
-                    animatableId={row.animatableId}
-                    sourceRowId={resolvedSourceRowId}
-                    mode={resolvedMode}
-                    depth={row.depth}
-                    {...leafProps}
-                  />
-                </motion.div>
-              );
-            })}
-          </AnimatePresence>
-        )}
+              })}
+            </AnimatePresence>
+          )}
+        </div>
       </div>
-    </div>
     </TrackMenuProvider>
   );
 }
@@ -402,6 +424,21 @@ function defaultSortGroupChildren(left: AnimatableValue, right: AnimatableValue)
 
 function defaultSortGroups(left: GroupBucket, right: GroupBucket): number {
   return left.label.localeCompare(right.label);
+}
+
+/**
+ * A person's name for the control a group's items are the axes of, as the
+ * track list names that group: only when every item belongs to that one
+ * control, since one control's name is not a group of several's.
+ */
+function groupOverrideName(
+  items: readonly AnimatableValue[],
+  overrides: ControlOverrides | undefined,
+): string | undefined {
+  const controls = new Set(items.map((item) => controlParentId(item.id)));
+  if (controls.size !== 1) return undefined;
+  const [control] = controls;
+  return overriddenName(overrides, control);
 }
 
 function resolveGroupLabel(
