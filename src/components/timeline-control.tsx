@@ -183,7 +183,7 @@ export function TimelineControl({ viewId }: { viewId: string }): ReactNode {
             missingEntries,
             targetPoints,
             entries,
-            keyWorldStamp,
+            keyedStamp,
             addStampIn,
           } = keyStateNow();
           if (keyState === "full" && currentFrame) {
@@ -199,7 +199,7 @@ export function TimelineControl({ viewId }: { viewId: string }): ReactNode {
           // re-render every 25ms playback tick just to keep the closure's
           // stamp fresh. Keys added beside the row's key at the playhead go
           // at that key's time, so the row's keys there stay one frame.
-          const stamp = keyWorldStamp ?? playerStore.getState().player.stamp;
+          const stamp = keyedStamp ?? playerStore.getState().player.stamp;
           const targets = keyState === "partial" ? missingEntries : entries;
           const updates: { trackId: string; keypoint: Partial<SimpleKeypoint> }[] = targets
             .map((datum) => {
