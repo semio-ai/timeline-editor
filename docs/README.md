@@ -32,6 +32,7 @@ This README is the source of truth for package architecture and current behavior
 - `AnimationSheet` composes controls + canvas and is the primary consumer-facing editor surface.
 - `canvas-sheet/` owns marker/segment/handle rendering and gesture-driven interactions.
 - The three canvases draw on demand by default (`frameloop="demand"`), so an idle sheet draws nothing and requests no animation frames. The timeline keeps its own setting, apart from `@semio/utils`' shared one, so a host's other canvases are unaffected: `setTimelineFrameloop(CanvasFrameloop.Always)` draws every frame, and `setTimelineFrameloop(undefined)` follows the shared setting. See [Drawing on demand](#drawing-on-demand).
+- [`bench/`](../bench/) is a benchmark page that measures the timeline from inside the browser, so it runs in Chrome and Safari on real GPUs; `scripts/build-bench.sh` builds it around this checkout and a base ref for comparison. See its [README](../bench/README.md).
 - Storybook stories live in [`stories/`](../stories/). Run `npm run storybook` from the package root for port 6008, or `npm run build-storybook` for a static site. In Studio, `npx turbo run storybook --filter=@semio/timeline-editor` from Studio's root builds workspace dependencies first.
 
 ### Drawing on demand
@@ -44,7 +45,9 @@ the frame itself, through `canvas-sheet/shared/redraw.ts`:
   animation store or its player (playback, scrubbing, selection, drag previews
   and the host's writes, however they arrive) and registers the canvas so that
   the viewport's shared motion values (pan, zoom, vertical scroll, the spline
-  camera, edge scroll) redraw all three.
+  camera, edge scroll) redraw all three. It also redraws its canvas when the
+  browser restores a lost WebGL context: the loss discards the last frame, and
+  without a change to prompt one the canvas would stay blank.
 - `useCanvasMotionValueEvent` replaces motion's `useMotionValueEvent` inside the
   canvases and redraws after each change, so springs, tweens and the view-switch
   morph draw until they settle. ESLint bars motion's own hook in `canvas-sheet/`

@@ -29,6 +29,9 @@ import {
  *   through {@link useCanvasMotionValueEvent}, which redraws that canvas on
  *   each change, so springs, tweens and morphs draw until they settle.
  * - A `useFrame` that animates by itself calls `invalidate()` while it moves.
+ * - A canvas whose WebGL context the browser restores after losing it redraws
+ *   at once: the lost context took the last frame with it, and nothing else
+ *   would ask for a new one until the next change.
  *
  * A `useFrame` that only follows the camera needs nothing: it runs in every
  * frame something else asked for.
@@ -98,13 +101,21 @@ function addCanvas(invalidate: Invalidate): () => void {
 
 /**
  * Redraws the canvas it is mounted in whenever the viewport, the animation
- * store or its player changes. One per timeline canvas.
+ * store or its player changes, or its WebGL context is restored. One per
+ * timeline canvas.
  */
 export function RedrawOnChange(): null {
   const invalidate = useThree((state) => state.invalidate);
+  const canvas = useThree((state) => state.gl.domElement);
   const store = useContext(AnimationContext);
 
   useEffect(() => addCanvas(invalidate), [invalidate]);
+
+  useEffect(() => {
+    const redraw = () => invalidate();
+    canvas.addEventListener("webglcontextrestored", redraw);
+    return () => canvas.removeEventListener("webglcontextrestored", redraw);
+  }, [canvas, invalidate]);
 
   useEffect(() => {
     if (!store) return;

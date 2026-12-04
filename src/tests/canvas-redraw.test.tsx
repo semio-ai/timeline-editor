@@ -14,10 +14,13 @@ import {
 } from "../components/canvas-sheet/shared/redraw";
 
 const invalidate = vi.fn();
+const canvas = document.createElement("canvas");
 
 vi.mock("@react-three/fiber", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@react-three/fiber")>()),
-  useThree: (selector: (state: { invalidate: () => void }) => unknown) => selector({ invalidate }),
+  useThree: (
+    selector: (state: { invalidate: () => void; gl: { domElement: HTMLCanvasElement } }) => unknown,
+  ) => selector({ invalidate, gl: { domElement: canvas } }),
 }));
 
 function sheetStore() {
@@ -50,6 +53,22 @@ it("redraws when the viewport's shared values change, and stops once unmounted",
   unmount();
   invalidate.mockClear();
   act(() => viewportMotion.set([20, 4000]));
+  expect(invalidate).not.toHaveBeenCalled();
+});
+
+it("redraws when its WebGL context is restored, and stops once unmounted", () => {
+  const { unmount } = renderRedraw(sheetStore());
+  invalidate.mockClear();
+  act(() => {
+    canvas.dispatchEvent(new Event("webglcontextrestored"));
+  });
+  expect(invalidate).toHaveBeenCalledTimes(1);
+
+  unmount();
+  invalidate.mockClear();
+  act(() => {
+    canvas.dispatchEvent(new Event("webglcontextrestored"));
+  });
   expect(invalidate).not.toHaveBeenCalled();
 });
 
