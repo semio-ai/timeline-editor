@@ -35,12 +35,28 @@ npx vite build --config bench/vite.config.mjs   # writes bench-dist/local
    stay in that browser's local storage. **Copy results** on a build, or
    **Copy all results** on the comparison page, sends them to someone else.
 
+## Running every combination on a Mac
+
+```sh
+scripts/run-bench-mac.sh
+```
+
+The script builds `bench-dist/` if it is missing, serves it with
+`scripts/bench-server.mjs`, and opens each build at each size in Chrome and
+then Safari, one run at a time, keeping the Mac awake. Each page posts its run
+back to the server, which saves it under `bench-results/`. At the end, the
+session's runs are merged into one `bench-results/combined-*.json`.
+`BENCH_BROWSERS` and `BENCH_SIZES` narrow what runs. macOS asks once for
+permission to let the terminal control each browser, which the script uses to
+close a finished run's tab.
+
 ## Driving it from a script
 
 `?autorun` on a build's URL starts a run three seconds after the page loads.
 When it ends, `document.body.dataset.benchDone` is `"true"` and
 `window.benchResult` holds the run's results, which a WebDriver or Playwright
-script can read. `?size=large` picks 29 tracks × 300 keys, and
+script can read. `?report=/results` also posts the run to the server that
+serves the page. `?size=large` picks 29 tracks × 300 keys, and
 `?only=hover sweep,resize` runs only the named scenarios after opening.
 
 ## What each scenario does

@@ -100,6 +100,14 @@ function Bench(): ReactNode {
     setRunning(false);
     // For a script driving the page: the run's results, and a marker it can wait for.
     (window as unknown as { benchResult?: RunResult }).benchResult = outcome;
+    // `?report=/results` posts the run to the server that serves the page, so
+    // a script can collect runs from browsers it does not drive.
+    const report = params.get("report");
+    if (report) {
+      await fetch(report, { method: "POST", body: JSON.stringify(outcome) }).catch(() => {
+        setStatus("Done, but the results could not be posted; use Copy results.");
+      });
+    }
     document.body.dataset.benchDone = "true";
   }, [size]);
 
