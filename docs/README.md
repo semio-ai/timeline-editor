@@ -81,18 +81,26 @@ segment as a component of its own. A longer row is drawn by
   the other. The view-switch morph and the selected backdrop's spring are
   replayed on the batch.
 - **Interaction is the real components.** An invisible plane across the row
-  (it never stops an event) follows the pointer along the row. The keys within
+  follows the pointer along it. The keys within
   `PROMOTE_RADIUS_PX` (12 px) of it, at most `PROMOTE_CAP` (24), are mounted as
   `DataPoint`s and leave the batch's mesh, since hover recolours them. The
   segments within that distance are mounted as `TransitionSegment`s drawing only
   their hit line (`hitOnly`), since the batch's curve already matches them,
   emphasis included. Hover, drag, menus, clicks and notes therefore behave as
   they do on a short row, because they are the same code.
-- **Promotion holds through a drag**, and the dragged key (the drag state's
-  `anchorFrameId`) stays mounted wherever it moves, so the component holding the
-  gesture is never unmounted. The promoted keys share one instanced mesh whose
-  key does not change with their count (`stableInstances`), so keys coming and
-  going near the pointer never remount the one under it.
+- **Promotion holds while a button is down and through a drag**, and the
+  dragged key (the drag state's `anchorFrameId`) stays mounted wherever it
+  moves, by id, so the component holding the gesture and its pointer capture is
+  never unmounted. The promoted keys share one instanced mesh whose key does not
+  change with their count (`stableInstances`), so keys coming and going near the
+  pointer never remount the one under it.
+- **A press that reaches a key before its component does is replayed.** A tap
+  on a touch screen or with a pen has no pointer move before it, and a pointer
+  that jumps and presses at once mounts the key in the same frame; a newly
+  mounted key takes the pointer only from the next frame. The row's plane sits
+  behind the row's data, so it gets only the presses no key took; one that lands
+  on a key's hexagon is held, with the events after it, and dispatched again
+  once the key has been drawn.
 
 A row's keys are drawn this way at every zoom, so nothing appears or disappears
 as the view zooms. Spline handles are drawn as on any row.

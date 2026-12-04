@@ -36,7 +36,7 @@ import {
   type BatchedKey,
   type BatchedSegment,
 } from "../../functions/batched-row-data";
-import { ROW_DEPTH_EPSILON } from "../../constants";
+import { ROW_DEPTH_EPSILON, Z } from "../../constants";
 import { colorOfTracks, useColorLookup, useInvariantScaleX, useInvariantScaleY } from "../../hooks";
 import { computeRenderScale } from "./utils/render-scale";
 import { getLayerZ } from "./utils/layers";
@@ -73,6 +73,12 @@ import {
 
 /** How far from the pointer, in pixels, keys and segments are mounted as components of their own. */
 export const PROMOTE_RADIUS_PX = 12;
+
+/** The probe's depth: behind the row's data, which reaches down to the background band. */
+const PROBE_Z = Z.BackgroundData - 1;
+
+/** How far from a key's centre, in pixels, a press is on it: the selected backdrop's radius. */
+const KEY_HIT_RADIUS_PX = KEY_HEXAGON_ARGS[0] * KEY_SELECTED_BACKDROP_SCALE;
 
 /** The most keys, and the most segments, mounted at once near the pointer. */
 export const PROMOTE_CAP = 24;
@@ -219,6 +225,7 @@ export const BatchedRow = memo(function BatchedRow({
     return {
       positions: Float64Array.from(order, (index) => keys[index].x),
       ids: order.map((index) => keys[index].id),
+      indices: order,
     };
   }, [keys]);
   const segmentSpans = useMemo(
@@ -265,6 +272,59 @@ export const BatchedRow = memo(function BatchedRow({
     [dragging, keyOrder, scaleX, segmentSpans, segments],
   );
 
+  const connected = useThree(
+    (state) => (state.events.connected as HTMLElement | undefined) ?? state.gl.domElement,
+  );
+  const invalidate = useThree((state) => state.invalidate);
+  const replay = useRef<(() => void) | null>(null);
+  useEffect(() => () => replay.current?.(), []);
+  const handlePress = useCallback(
+    (keyId: string, event: ThreeEvent<PointerEvent>) => {
+      if (replay.current) return;
+      setPromoted((previous) =>
+        previous.keys.has(keyId)
+          ? previous
+          : { ...previous, keys: new Set([...previous.keys, keyId]) },
+      );
+      replay.current = replayPress(connected, event.nativeEvent, invalidate, () => {
+        replay.current = null;
+      });
+    },
+    [connected, invalidate],
+  );
+
+  // A press the real keys did not take reaches the probe. When it lands on a
+  // key's hexagon, that key was still in the batch, or was mounted too late
+  // in the same frame to take it: a tap with no move before it, or a pointer
+  // that jumped and pressed at once. Either way it goes to the key.
+  const scaleY = useInvariantScaleY();
+  const handleProbeDown = useCallback(
+    (event: ThreeEvent<PointerEvent>) => {
+      if (!drawsKeys) return;
+      const probe = event.eventObject;
+      const local = probe.parent ? probe.parent.worldToLocal(event.point.clone()) : event.point;
+      const radiusX = KEY_HIT_RADIUS_PX * scaleX.get();
+      const radiusY = KEY_HIT_RADIUS_PX * scaleY.get();
+      let hit: string | undefined;
+      let nearest = Infinity;
+      for (const index of nearestWithin(keyOrder.positions, local.x, radiusX, PROMOTE_CAP)) {
+        const key = keys[keyOrder.indices[index]];
+        if (!key.hexagon) continue;
+        const dx = (key.x - local.x) / radiusX;
+        const dy = ((isSpline ? renderScaleY(key.value) : 0) - local.y) / radiusY;
+        const distance = dx * dx + dy * dy;
+        if (distance <= 1 && distance < nearest) {
+          nearest = distance;
+          hit = key.id;
+        }
+      }
+      if (hit === undefined) return;
+      event.stopPropagation();
+      handlePress(hit, event);
+    },
+    [drawsKeys, keyOrder, keys, scaleX, scaleY, isSpline, renderScaleY, handlePress],
+  );
+
   const shownKeys = useMemo(() => {
     if (!draggedFrameId || promoted.keys.has(draggedFrameId)) return promoted.keys;
     return new Set([...promoted.keys, draggedFrameId]);
@@ -292,7 +352,7 @@ export const BatchedRow = memo(function BatchedRow({
 
   return (
     <>
-      <RowProbe height={height} onPointerMove={handlePointerMove} />
+      <RowProbe height={height} onPointerMove={handlePointerMove} onPointerDown={handleProbeDown} />
       {drawsKeys && (
         <BatchedKeys
           keys={keys}
@@ -321,17 +381,123 @@ export const BatchedRow = memo(function BatchedRow({
   );
 });
 
+const REPLAYED_TYPES = [
+  "pointermove",
+  "pointerup",
+  "pointercancel",
+  "click",
+  "contextmenu",
+  "lostpointercapture",
+] as const;
+
+/** A copy of `event` to dispatch again: the same pointer, place, buttons and keys. */
+function copyEvent(event: MouseEvent, type = event.type): MouseEvent {
+  const init: PointerEventInit = {
+    bubbles: true,
+    cancelable: true,
+    composed: true,
+    clientX: event.clientX,
+    clientY: event.clientY,
+    screenX: event.screenX,
+    screenY: event.screenY,
+    button: event.button,
+    buttons: event.buttons,
+    ctrlKey: event.ctrlKey,
+    shiftKey: event.shiftKey,
+    altKey: event.altKey,
+    metaKey: event.metaKey,
+  };
+  if (event instanceof PointerEvent) {
+    return new PointerEvent(type, {
+      ...init,
+      pointerId: event.pointerId,
+      pointerType: event.pointerType,
+      isPrimary: event.isPrimary,
+      width: event.width,
+      height: event.height,
+      pressure: event.pressure,
+    });
+  }
+  return new MouseEvent(type, init);
+}
+
+/**
+ * Hands a press that landed on a batched key to the key of its own mounted
+ * for it. A press with no pointer move before it (a tap on a touch screen or
+ * with a pen) reaches the row before its key is mounted, and a newly mounted
+ * key takes the pointer only from the next frame. So the press is held, the
+ * events that follow it are held behind it, and once the key has been drawn
+ * the press and those events are dispatched again in order, where the key
+ * takes them as it would have taken the originals. Returns a function that
+ * drops whatever is still held.
+ */
+function replayPress(
+  target: HTMLElement,
+  press: PointerEvent,
+  invalidate: () => void,
+  done: () => void,
+): () => void {
+  const held: MouseEvent[] = [];
+  let replaying = false;
+  let finished = false;
+  const hold = (event: Event) => {
+    if (replaying) return;
+    if (event instanceof PointerEvent && event.pointerId !== press.pointerId) return;
+    event.stopImmediatePropagation();
+    held.push(event as MouseEvent);
+  };
+  for (const type of REPLAYED_TYPES) target.addEventListener(type, hold, { capture: true });
+  const finish = () => {
+    if (finished) return;
+    finished = true;
+    for (const type of REPLAYED_TYPES) target.removeEventListener(type, hold, { capture: true });
+    done();
+  };
+  // The key mounts on the next render; its instance takes the pointer once a
+  // frame has drawn it, so wait for that frame and one more.
+  invalidate();
+  requestAnimationFrame(() => {
+    invalidate();
+    requestAnimationFrame(() => {
+      if (finished) return;
+      replaying = true;
+      // A pointer already lifted (a tap held behind its press) cannot be
+      // captured; the held events that follow carry the rest of the gesture.
+      const capture = target.setPointerCapture;
+      target.setPointerCapture = (pointerId: number) => {
+        try {
+          capture.call(target, pointerId);
+        } catch {
+          // The pointer is no longer active.
+        }
+      };
+      try {
+        target.dispatchEvent(copyEvent(press, "pointerdown"));
+        for (const event of held) target.dispatchEvent(copyEvent(event));
+      } finally {
+        target.setPointerCapture = capture;
+        replaying = false;
+        finish();
+      }
+    });
+  });
+  return finish;
+}
+
 /**
  * An invisible plane across the row that reports where the pointer is along
- * it. It never stops an event, so whatever lies under it gets the event as
- * though the plane were not there.
+ * it, and the presses no key of its own took. It stops only a press it hands
+ * to a key, so whatever lies under it gets every other event as though the
+ * plane were not there.
  */
 const RowProbe = memo(function RowProbe({
   height,
   onPointerMove,
+  onPointerDown,
 }: {
   height: number;
   onPointerMove: (event: ThreeEvent<PointerEvent>) => void;
+  onPointerDown: (event: ThreeEvent<PointerEvent>) => void;
 }) {
   const meshRef = useRef<THREE.Mesh>(null);
   useFrame(({ camera }) => {
@@ -342,7 +508,14 @@ const RowProbe = memo(function RowProbe({
     meshRef.current.scale.x = width;
   });
   return (
-    <mesh ref={meshRef} onPointerMove={onPointerMove}>
+    // Behind every layer of the row's data, so a key or segment of its own
+    // takes a press before the probe does, and in front of the background.
+    <mesh
+      ref={meshRef}
+      position={[0, 0, PROBE_Z]}
+      onPointerMove={onPointerMove}
+      onPointerDown={onPointerDown}
+    >
       <planeGeometry args={[1, height]} />
       {/* Not drawn; a mesh whose material is not visible still takes the pointer. */}
       <meshBasicMaterial visible={false} />
@@ -391,6 +564,7 @@ const BatchedKeys = memo(function BatchedKeys({
     const instanced = new THREE.InstancedMesh(geometry, material, capacity);
     // Its instances span the row; the shared geometry's bounds do not.
     instanced.frustumCulled = false;
+    // Presses on its keys are found by the row's probe (`BatchedRow`).
     instanced.raycast = () => {};
     return instanced;
   }, [geometry, material, capacity]);

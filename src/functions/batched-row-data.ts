@@ -25,6 +25,27 @@ import { markerKey } from "./row-key-index";
  * the other changes with it.
  */
 
+/**
+ * `look(base, theme)` remembered by its arguments. A row's keys share a few
+ * base colours, and the colour mixes are the costliest part of working out a
+ * key, which happens for every key on every preview of a drag.
+ */
+function remembered(look: (base: string, theme: Theme.Light | Theme.Dark) => string) {
+  const seen = new Map<string, string>();
+  return (base: string, theme: Theme.Light | Theme.Dark) => {
+    const key = `${theme}|${base}`;
+    let value = seen.get(key);
+    if (value === undefined) {
+      value = look(base, theme);
+      seen.set(key, value);
+    }
+    return value;
+  };
+}
+const fadedOf = remembered((base, theme) => fadeColor(base, theme));
+const backdropOf = remembered(keyBackdropColor);
+const selectionOf = remembered(keySelectionColor);
+
 /** The views where every key draws a line at its stamp. */
 const RENDERS_WITH_LINES: readonly TrackRender[] = [TrackRender.Preview, TrackRender.Transition];
 
@@ -135,15 +156,15 @@ export function batchedKeys(
     const override =
       context.colorOverride ??
       (inSpans(context.unused, frame.stamp)
-        ? fadeColor(allForegroundMuted ? DEFAULT_COLOR : tracksColor, theme)
+        ? fadedOf(allForegroundMuted ? DEFAULT_COLOR : tracksColor, theme)
         : undefined);
     const base = override ?? (allForegroundMuted ? DEFAULT_COLOR : tracksColor);
-    const selection = keySelectionColor(base, theme);
+    const selection = selectionOf(base, theme);
 
     // Fill: the selection colour on the reference key, else the base colour
     // (hover, the third, belongs to a key of its own). Backdrop: the base
     // colour on the reference key, the selection colour on a selected one.
-    let backdrop = keyBackdropColor(base, theme);
+    let backdrop = backdropOf(base, theme);
     if (reference) backdrop = base;
     else if (selected) backdrop = selection;
     const fill = reference ? selection : base;
