@@ -20,6 +20,8 @@ vi.mock("../../components/animatable-control", () => ({
     label?: string;
     expanded?: boolean;
     onToggle?: (next: boolean) => void;
+    addTrackRefusal?: string;
+    addTrackRefusals?: Record<string, string>;
   }) => (
     <button
       type="button"
@@ -29,6 +31,9 @@ vi.mock("../../components/animatable-control", () => ({
       data-children={props.childAnimatableIds?.join(",")}
       data-label={props.label}
       data-expanded={props.expanded === undefined ? undefined : String(props.expanded)}
+      data-refusal={
+        props.addTrackRefusal ?? (Object.keys(props.addTrackRefusals ?? {}).join(",") || undefined)
+      }
       onClick={() => props.onToggle?.(!props.expanded)}
     />
   ),
@@ -205,9 +210,11 @@ describe("host groups beside the list's own grouping", () => {
       getGroupLabel,
       onGroupToggle,
       getGroupProps,
+      addTrackRefusal,
       animatableIds = ["light.r", "light.g"],
     }: {
       animatableIds?: string[];
+      addTrackRefusal?: (animatableId: string) => string | undefined;
       rows?: Record<string, ReturnType<typeof entry>[]>;
       controlOverrides?: Record<string, { name?: string }>;
       getGroupLabel?: (groupId: string) => string;
@@ -246,6 +253,7 @@ describe("host groups beside the list's own grouping", () => {
           getGroupLabel={getGroupLabel}
           onGroupToggle={onGroupToggle}
           getGroupProps={getGroupProps}
+          addTrackRefusal={addTrackRefusal}
         />
       </AnimationContext.Provider>,
     );
@@ -311,6 +319,16 @@ describe("host groups beside the list's own grouping", () => {
     expect(ids()).toEqual(["rig", "light", "light.r", "light", "light.g"]);
     const [, unplaced] = screen.getAllByTestId("light");
     expect(unplaced.dataset.depth).toBe("0");
+  });
+
+  it("gives one refusal rule to a control and to each group holding it", () => {
+    renderHost([{ id: "rig", label: "Rig", animatableIds: ["light.r", "light.g"] }], {
+      addTrackRefusal: (id) => (id === "light.g" ? "Arming inputs cannot be animated." : undefined),
+    });
+    expect(screen.getByTestId("light.g").dataset.refusal).toBe("Arming inputs cannot be animated.");
+    expect(screen.getByTestId("light.r").dataset.refusal).toBeUndefined();
+    expect(screen.getByTestId("rig").dataset.refusal).toBe("light.g");
+    expect(screen.getByTestId("light").dataset.refusal).toBe("light.g");
   });
 
   it("reads an empty list of host groups as none, grouping the controls itself", () => {

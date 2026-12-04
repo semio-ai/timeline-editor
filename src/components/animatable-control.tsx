@@ -152,6 +152,12 @@ export interface AnimatableGroupControlProps extends AnimatableControlBaseProps 
    * group name.
    */
   hostGroup?: boolean;
+  /**
+   * Why the host takes no track for some of the group's controls, by control
+   * id (each leaf's `addTrackRefusal`). Add All Tracks skips them, and is
+   * unavailable, with the reason, when they are all it would add.
+   */
+  addTrackRefusals?: Readonly<Record<string, string>>;
   /** Tree nesting depth for indentation (0 = top-level). */
   depth?: number;
 }
@@ -444,6 +450,7 @@ function AnimatableGroupControl({
   addable,
   sourceRowId,
   hostGroup = false,
+  addTrackRefusals,
   disabled = false,
   propertyControls,
   depth = 0,
@@ -550,18 +557,26 @@ function AnimatableGroupControl({
     [running, onRename],
   );
   const labelField = useEditableLabel(displayLabel, handleRename);
-  const derivedAddable =
-    typeof addable === "boolean" ? addable : missingChildAnimatableIds.length > 0;
+  // The missing controls the host takes a track for; a refused one is skipped.
+  const addableChildIds = useMemo(
+    () => missingChildAnimatableIds.filter((id) => !addTrackRefusals?.[id]),
+    [missingChildAnimatableIds, addTrackRefusals],
+  );
+  const addTracksRefusal =
+    missingChildAnimatableIds.length > 0 && addableChildIds.length === 0
+      ? addTrackRefusals?.[missingChildAnimatableIds[0]]
+      : undefined;
+  const derivedAddable = typeof addable === "boolean" ? addable : addableChildIds.length > 0;
   const canAutoCreate =
     Boolean(activeAnimationId) &&
-    missingChildAnimatableIds.length > 0 &&
+    addableChildIds.length > 0 &&
     !disabled &&
     !running &&
     !isActiveAnimationReadonly;
 
   const handleAddTracks = useCallback(() => {
     if (!canAutoCreate || !activeAnimationId) return;
-    missingChildAnimatableIds.forEach((animatableId) => {
+    addableChildIds.forEach((animatableId) => {
       const animatable = animatables[animatableId];
       if (!animatable || COMPLEX_TYPES.has(animatable.type)) return;
       createTrack(hostGroup ? {} : { groupName: displayLabel }, animatableId, activeAnimationId);
@@ -573,7 +588,7 @@ function AnimatableGroupControl({
     createTrack,
     displayLabel,
     hostGroup,
-    missingChildAnimatableIds,
+    addableChildIds,
   ]);
 
   const color = useColors(getColorKey(groupId, hasTrackGroup, childAnimatableIds, sourceRow?.data));
@@ -624,10 +639,12 @@ function AnimatableGroupControl({
       <AnimatableGroupMenuContent
         disabled={disabled || running}
         onAddTracks={canAdd ? (onAddTrack ?? handleAddTracks) : undefined}
+        disabledReason={addTracksRefusal}
       />
     );
   }, [
     hasTrackGroup,
+    addTracksRefusal,
     controlMenu.menuContent,
     disabled,
     running,

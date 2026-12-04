@@ -26,10 +26,19 @@ vi.mock("@semio/ui", async (importOriginal) => ({
 }));
 vi.mock("../../components/canvas-sheet/context-menus/animatable-control-menu", async (orig) => ({
   ...(await orig<object>()),
-  AnimatableGroupMenuContent: ({ onAddTracks }: { onAddTracks?: () => void }) => (
-    <button type="button" disabled={!onAddTracks} onClick={onAddTracks}>
-      Add All Tracks
-    </button>
+  AnimatableGroupMenuContent: ({
+    onAddTracks,
+    disabledReason,
+  }: {
+    onAddTracks?: () => void;
+    disabledReason?: string;
+  }) => (
+    <>
+      <button type="button" disabled={!onAddTracks} onClick={onAddTracks}>
+        Add All Tracks
+      </button>
+      {disabledReason && <span>{disabledReason}</span>}
+    </>
   ),
 }));
 
@@ -74,6 +83,7 @@ function renderGroup(
     onToggle?: (next: boolean) => void;
     sourceRowId?: string;
     namespaceId?: string;
+    addTrackRefusals?: Record<string, string>;
   },
   notice?: RowNotice,
 ) {
@@ -211,5 +221,26 @@ describe("a control the host takes no track for", () => {
     expect(createTrack).not.toHaveBeenCalled();
     // The same control without a refusal is offered as it was.
     expect(offeredDisabled).toBe(false);
+  });
+});
+
+describe("a group whose host takes no track for some of its controls", () => {
+  const refused = "Arming inputs cannot be animated.";
+
+  it("adds tracks for the others only", () => {
+    const { store, createTrack } = storeWithLights();
+    renderGroup(store, { addTrackRefusals: { "light.g": refused } });
+    fireEvent.click(screen.getByRole("button", { name: "Add All Tracks" }));
+    expect(createTrack.mock.calls.map(([, animatableId]) => animatableId)).toEqual(["light.r"]);
+  });
+
+  it("offers no Add All Tracks when it refuses them all, and says why", () => {
+    const { store, createTrack } = storeWithLights();
+    renderGroup(store, { addTrackRefusals: { "light.r": refused, "light.g": refused } });
+    const add = screen.getByRole("button", { name: "Add All Tracks" }) as HTMLButtonElement;
+    expect(add.disabled).toBe(true);
+    expect(screen.getByText(refused)).toBeDefined();
+    fireEvent.click(add);
+    expect(createTrack).not.toHaveBeenCalled();
   });
 });

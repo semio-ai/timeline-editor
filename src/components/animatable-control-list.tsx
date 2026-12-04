@@ -61,6 +61,13 @@ export interface AnimatableControlListProps {
    * list is no host groups: the list groups its controls itself.
    */
   tree?: ControlListGroup[];
+  /**
+   * Why the host takes no track for a control (an arming input, a person's
+   * command), or nothing: one rule for the control's own Add Track, its
+   * group's Add All Tracks (which skips it) and whether the group has any
+   * track left to add.
+   */
+  addTrackRefusal?: (animatableId: string) => string | undefined;
 }
 
 export type { ControlListGroup };
@@ -128,6 +135,7 @@ export function AnimatableControlList({
   sortGroupChildren,
   sortUngrouped,
   tree,
+  addTrackRefusal,
 }: AnimatableControlListProps): ReactNode {
   const rows = useAnimationStore(useShallow((state) => Object.values(state.instancedTrackSources)));
   const selectionInstanceId = useAnimationStore(
@@ -298,7 +306,7 @@ export function AnimatableControlList({
             : (groupRowIdByChildKey.get(childIds.slice().sort().join("|")) ??
               groupRowIdByGroupId.get(bucket.id) ??
               resolveGroupRowId(bucket.id, childIds, rowByAnimatableId)),
-          addable: childIds.some((id) => !rowByAnimatableId.has(id)),
+          addable: childIds.some((id) => !rowByAnimatableId.has(id) && !addTrackRefusal?.(id)),
         },
         children: childIds.map(leaf),
       };
@@ -386,7 +394,7 @@ export function AnimatableControlList({
             // The track list builds a row for each of the host's groups that
             // holds tracks (`controlGroups`), in the host groups' own id space.
             sourceRowId: groupRowIdByTreeId.get(group.id),
-            addable: childIds.some((id) => !rowByAnimatableId.has(id)),
+            addable: childIds.some((id) => !rowByAnimatableId.has(id) && !addTrackRefusal?.(id)),
             hostGroup: true,
           },
           children,
@@ -419,6 +427,7 @@ export function AnimatableControlList({
     resolvedAnimatables,
     rowByAnimatableId,
     rowsForInstance,
+    addTrackRefusal,
     sortGroupChildren,
     tree,
     ungrouped,
@@ -474,6 +483,16 @@ export function AnimatableControlList({
   const nav = useMemo(() => ({ highlight: setCursor }), []);
   const followRows = useMemo(() => cursorFollowingRows(setCursor), []);
 
+  const refusalsOf = (ids: readonly string[]) => {
+    if (!addTrackRefusal) return undefined;
+    const refusals = Object.fromEntries(
+      ids.flatMap((id) => {
+        const reason = addTrackRefusal(id);
+        return reason ? [[id, reason]] : [];
+      }),
+    );
+    return Object.keys(refusals).length ? refusals : undefined;
+  };
   const hasRows = controlRows.length > 0;
 
   return (
@@ -537,6 +556,7 @@ export function AnimatableControlList({
                           expanded={resolvedExpanded}
                           addable={resolvedAddable}
                           hostGroup={row.hostGroup}
+                          addTrackRefusals={refusalsOf(row.childAnimatableIds)}
                           depth={flatRow.depth}
                           navPosition={navPosition}
                           onToggle={(next) => {
@@ -583,6 +603,7 @@ export function AnimatableControlList({
                         sourceRowId={resolvedSourceRowId}
                         namespaceId={sourceNamespaceId}
                         mode={resolvedMode}
+                        addTrackRefusal={addTrackRefusal?.(row.animatableId)}
                         depth={flatRow.depth}
                         navPosition={navPosition}
                         {...leafProps}
