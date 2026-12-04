@@ -1,11 +1,5 @@
 import { ReactNode } from "react";
-import {
-  Icon,
-  NestedItem,
-  NestedLabel,
-  NestedSeparator,
-  NestedColorPicker,
-} from "@semio/ui";
+import { Icon, NestedItem, NestedLabel, NestedSeparator, NestedColorPicker } from "@semio/ui";
 
 export interface AnimatableLeafMenuProps {
   color: string;
@@ -39,11 +33,7 @@ export function AnimatableLeafMenuContent({
         <>
           <NestedSeparator />
           <NestedLabel>Track</NestedLabel>
-          <NestedItem
-            disabled={disabled}
-            onClick={onAddTrack}
-            left={<Icon name="add" />}
-          >
+          <NestedItem disabled={disabled} onClick={onAddTrack} left={<Icon name="add" />}>
             Add Track
           </NestedItem>
         </>
@@ -56,6 +46,8 @@ export interface AnimatableGroupMenuProps {
   disabled: boolean;
   /** Available when missing child tracks can be added to the active animation. */
   onAddTracks?: () => void;
+  /** Why Add All Tracks is unavailable, said beneath it. */
+  disabledReason?: string;
 }
 
 /**
@@ -65,6 +57,7 @@ export interface AnimatableGroupMenuProps {
 export function AnimatableGroupMenuContent({
   disabled,
   onAddTracks,
+  disabledReason,
 }: AnimatableGroupMenuProps): ReactNode {
   return (
     <>
@@ -76,6 +69,7 @@ export function AnimatableGroupMenuContent({
       >
         Add All Tracks
       </NestedItem>
+      {!onAddTracks && disabledReason && <NestedLabel>{disabledReason}</NestedLabel>}
     </>
   );
 }

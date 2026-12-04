@@ -38,6 +38,7 @@ import {
   type ViolationSelection,
 } from "../functions/violation-types";
 import { DataIcon } from "./data-icon";
+import type { RowStatusEntry } from "./controls/label-with-notice";
 
 /** How many rows the popover shows before it scrolls. */
 export const VIOLATION_PANEL_VISIBLE_ROWS = 5;
@@ -63,10 +64,29 @@ export interface ViolationPanelProps {
    * non-selected children.
    */
   selection?: ViolationSelection;
+  /**
+   * List every violation in the segment, one row each, rather than one row
+   * per track, kind and instance. A row's violation marker counts each one, so
+   * its popover lists each one; a band's segment is a single interval, where
+   * one row per kind is enough.
+   */
+  everyOccurrence?: boolean;
+  /**
+   * The host's statements about the row's tracks (`RowNoticeContext`), listed
+   * after its violations: warnings, then notes. Each reads as a violation's
+   * entry does, the track's name and colour beside its statement, without
+   * frames or details to show.
+   */
+  notices?: readonly RowStatusEntry[];
 }
 
+/** Warnings before notes, after every violation. */
+const NOTICE_ORDER = { warning: 0, note: 1 } as const;
+
 interface ViolationRow {
-  violation: Violation;
+  id: string;
+  /** The violation the entry lists; none for a host's statement. */
+  violation?: Violation;
   track: string;
   /** The kind as the row shows it, and in full for its hover. */
   kind: string;
@@ -125,7 +145,13 @@ export function ViolationPopover({
  * It reads the editor's store, so it renders inside the store's provider: a
  * band's tooltip draws {@link ViolationPopover}, which provides it.
  */
-export function ViolationPanel({ segment, violations, selection }: ViolationPanelProps) {
+export function ViolationPanel({
+  segment,
+  violations,
+  selection,
+  everyOccurrence = false,
+  notices = [],
+}: ViolationPanelProps) {
   const displayedViolationIds = useMemo(() => {
     if (!selection) return segment.violations;
     return segment.violations.filter((vid) => {
@@ -138,15 +164,32 @@ export function ViolationPanel({ segment, violations, selection }: ViolationPane
     () => displayedViolationIds.map((violationId) => violations[violationId]).filter(Boolean),
     [displayedViolationIds, violations],
   );
-  const subjects = useMemo(() => uniq(displayed.map(violationSubjectKey)), [displayed]);
+  const orderedNotices = useMemo(
+    () =>
+      notices
+        .slice()
+        .sort((left, right) => NOTICE_ORDER[left.severity] - NOTICE_ORDER[right.severity]),
+    [notices],
+  );
+  // A host's statement is about a track, as a track's violation is.
+  const subjects = useMemo(
+    () =>
+      uniq([
+        ...displayed.map(violationSubjectKey),
+        // A track's subject key is its id (`violationSubjectKey`).
+        ...orderedNotices.map((notice) => notice.trackId),
+      ]),
+    [displayed, orderedNotices],
+  );
   const uniqueTracks = useMemo(
     () =>
-      uniq(
-        displayed.flatMap((violation) =>
+      uniq([
+        ...displayed.flatMap((violation) =>
           violation.trackId === undefined ? [] : [violation.trackId],
         ),
-      ),
-    [displayed],
+        ...orderedNotices.map((notice) => notice.trackId),
+      ]),
+    [displayed, orderedNotices],
   );
   const entityOwn = displayed.filter((violation) => violation.trackId === undefined);
 
@@ -155,6 +198,10 @@ export function ViolationPanel({ segment, violations, selection }: ViolationPane
       displayedViolationIds.reduce<Violation[]>((list, vid) => {
         const violation = violations[vid];
         if (!violation) return list;
+        if (everyOccurrence) {
+          list.push(violation);
+          return list;
+        }
         // One row per track (or subject), kind and instance: each instance's
         // violation is its own, with its own interval and its own id to
         // inspect.
@@ -168,7 +215,7 @@ export function ViolationPanel({ segment, violations, selection }: ViolationPane
         if (!existing) list.push(violation);
         return list;
       }, []),
-    [displayedViolationIds, violations],
+    [displayedViolationIds, everyOccurrence, violations],
   );
 
   // An entity's own violation is named by its subject and takes the default
@@ -190,6 +237,12 @@ export function ViolationPanel({ segment, violations, selection }: ViolationPane
     return parts.length > 1 ? `${parts.slice(0, -1).join(", ")} and ${parts.at(-1)!}` : parts[0];
   }, [subjects, entityOwn, trackName, uniqueTracks, namespaces]);
 
+  // The highest-weighing entry sets the header's icon, as it does the marker's.
+  const onlyNotes =
+    displayedViolationIds.length === 0 &&
+    orderedNotices.length > 0 &&
+    orderedNotices.every((notice) => notice.severity === "note");
+
   return (
     <div className={clsx(PANEL_WIDTH, "flex-col")} data-testid="violation-panel">
       <div
@@ -200,21 +253,37 @@ export function ViolationPanel({ segment, violations, selection }: ViolationPane
         style={{ color }}
       >
         <div className="flex min-w-0 flex-row items-center">
-          <Icon name="alert" size="none" className="mr-2 size-[20px] shrink-0" />
+          <Icon
+            name={onlyNotes ? "danger-circle" : "alert"}
+            size="none"
+            className="mr-2 size-[20px] shrink-0"
+          />
           <span className="min-w-0 truncate" title={name}>
             {name}
           </span>
         </div>
         <div className="min-w-6 text-center text-black" style={{ backgroundColor: color }}>
-          {displayedViolationIds.length}
+          {displayedViolationIds.length + orderedNotices.length}
         </div>
       </div>
-      <ViolationRows violations={collapsedViolations} onlyTrack={subjects.length <= 1} />
+      <ViolationRows
+        violations={collapsedViolations}
+        notices={orderedNotices}
+        onlyTrack={subjects.length <= 1}
+      />
     </div>
   );
 }
 
-function ViolationRows({ violations, onlyTrack }: { violations: Violation[]; onlyTrack: boolean }) {
+function ViolationRows({
+  violations,
+  notices,
+  onlyTrack,
+}: {
+  violations: Violation[];
+  notices: readonly RowStatusEntry[];
+  onlyTrack: boolean;
+}) {
   const colors = useContext(ColorContext);
   const names = useNameLookup();
   const { tracks, animatables, namespaces, framerate, timeDisplay, inspectedId, inspectViolation } =
@@ -231,12 +300,13 @@ function ViolationRows({ violations, onlyTrack }: { violations: Violation[]; onl
     );
 
   const rows = useMemo<ViolationRow[]>(
-    () =>
-      violations.map((violation) => {
+    () => [
+      ...violations.map((violation) => {
         const { trackId } = violation;
         const animatable =
           trackId === undefined ? undefined : animatables[tracks[trackId]?.animatableId ?? ""];
         return {
+          id: violation.id,
           violation,
           track:
             trackId === undefined
@@ -253,7 +323,22 @@ function ViolationRows({ violations, onlyTrack }: { violations: Violation[]; onl
           ),
         };
       }),
-    [violations, animatables, tracks, namespaces, names, colors, framerate, timeDisplay],
+      ...notices.map((notice, index) => {
+        // A statement about a control with no track names the control itself
+        // (`RowStatusEntry.trackId`), whose animatable gives its glyph.
+        const animatable = animatables[tracks[notice.trackId]?.animatableId ?? notice.trackId];
+        return {
+          id: `notice:${String(index)}`,
+          track: names[notice.trackId] || names.default,
+          kind: notice.text,
+          kindLabel: notice.text,
+          color: colors[notice.trackId] || colors.default,
+          iconCode: animatable ? getIconCode(animatable.type, animatable.pub?.units) : "none",
+          frames: "",
+        };
+      }),
+    ],
+    [violations, notices, animatables, tracks, namespaces, names, colors, framerate, timeDisplay],
   );
 
   const columns = useMemo<ListColumn<ViolationRow>[]>(
@@ -301,23 +386,24 @@ function ViolationRows({ violations, onlyTrack }: { violations: Violation[]; onl
       {
         key: "details",
         align: "right",
-        render: (row) => (
-          <Tooltip content="Show Details" invert>
-            <span className="inline-flex">
-              <Button
-                visuals="inverted"
-                size={Size.Sm}
-                leftIcon="inspect"
-                altText="Show details in the inspector"
-                data-testid="violation-show-details"
-                onClick={(event: MouseEvent) => {
-                  event.stopPropagation();
-                  inspectViolation(row.violation.id);
-                }}
-              />
-            </span>
-          </Tooltip>
-        ),
+        render: (row) =>
+          row.violation && (
+            <Tooltip content="Show Details" invert>
+              <span className="inline-flex">
+                <Button
+                  visuals="inverted"
+                  size={Size.Sm}
+                  leftIcon="inspect"
+                  altText="Show details in the inspector"
+                  data-testid="violation-show-details"
+                  onClick={(event: MouseEvent) => {
+                    event.stopPropagation();
+                    if (row.violation) inspectViolation(row.violation.id);
+                  }}
+                />
+              </span>
+            </Tooltip>
+          ),
       },
     ],
     [onlyTrack, inspectViolation],
@@ -336,13 +422,14 @@ function ViolationRows({ violations, onlyTrack }: { violations: Violation[]; onl
         size={Size.Md}
         ariaLabel="Violations here"
         data={rows}
-        getRowId={(row) => row.violation.id}
+        getRowId={(row) => row.id}
         resolveVisual={resolveRowVisual}
         selectionMode="single"
         selected={selected}
         onSelectionChange={(next) => {
           const [id] = [...next];
-          if (id !== undefined) inspectViolation(id);
+          // A host's statement has no details to open.
+          if (id !== undefined && !String(id).startsWith("notice:")) inspectViolation(id);
         }}
         columns={columns}
       />

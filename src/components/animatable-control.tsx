@@ -37,11 +37,16 @@ import {
   ControlRow,
   ControlStrip,
   GroupToggle,
-  LabelWithNotice,
   TrackPropertiesStrip,
   type TrackPropertiesStripProps,
 } from "./controls";
-import { TreeIconColumn } from "./controls/tree-connector";
+import { ViolationMarker } from "./controls/violation-marker";
+import {
+  useControlStatusItems,
+  useGroupStatusItems,
+  type RowStatusItem,
+} from "./controls/label-with-notice";
+import { RowNavItem, type RowNavPosition } from "./controls/row-nav-item";
 import { KeyStrip } from "./key-strip";
 import {
   AnimatableLeafMenuContent,
@@ -51,10 +56,17 @@ import { useTrackMenuState } from "./track-menu-context";
 
 export type AnimatableControlMode = "track" | "track-missing" | "direct";
 
+/** A direct control's marker counts no track for Selected Tracks. */
+const NO_TRACKS: readonly string[] = [];
+/** A group given no child list. */
+const NO_CHILDREN: readonly string[] = [];
+
 export interface AnimatableControlBaseProps {
   /** Host-supplied property state for direct controls and mixed groups. */
   propertyControls?: TrackPropertiesStripProps;
   disabled?: boolean;
+  /** The row's place in its list's keyboard navigation; none outside a navigable list. */
+  navPosition?: RowNavPosition;
   /**
    * The namespace the controlled animatables live in. A control hovered with
    * it emphasizes its animatables on every surface that shows them, track or
@@ -91,6 +103,12 @@ export interface AnimatableLeafControlProps extends AnimatableControlBaseProps {
    */
   onAddTrack?: () => void;
   /**
+   * Why the host takes no track for this control (an arming input, which is
+   * a person's command and never animated): Add Track is then unavailable,
+   * its tooltip saying why, rather than offered and refused.
+   */
+  addTrackRefusal?: string;
+  /**
    * Optional override for the label shown in the value editor.
    */
   label?: string;
@@ -100,8 +118,18 @@ export interface AnimatableLeafControlProps extends AnimatableControlBaseProps {
   onRename?: (name: string) => void;
   /** Tree nesting depth for indentation (0 = top-level). */
   depth?: number;
-  /** Shown beside the label: a statement about the control, such as how a paired device differs on its input. */
+  /**
+   * Rendered in the row's status slot beside its marker, and never visible:
+   * a host's marks for the row's styling (a hovered control's). Statements
+   * about the control go in `statusItems`, which the marker lists.
+   */
   notice?: ReactNode;
+  /**
+   * What the host says about this control beyond what it says about its
+   * track (`RowNoticeContext`), such as a paired device holding another value
+   * of it. The row's status marker lists them with the rest.
+   */
+  statusItems?: readonly RowStatusItem[];
 }
 
 export interface AnimatableGroupControlProps extends AnimatableControlBaseProps {
@@ -118,6 +146,18 @@ export interface AnimatableGroupControlProps extends AnimatableControlBaseProps 
    * Optional row id to enable key strip interactions when a matching group row exists.
    */
   sourceRowId?: string;
+  /**
+   * One of the host's control groups. Its label is the host's structure, not
+   * a name for the tracks beneath it, so adding them leaves each its own
+   * group name.
+   */
+  hostGroup?: boolean;
+  /**
+   * Why the host takes no track for some of the group's controls, by control
+   * id (each leaf's `addTrackRefusal`). Add All Tracks skips them, and is
+   * unavailable, with the reason, when they are all it would add.
+   */
+  addTrackRefusals?: Readonly<Record<string, string>>;
   /** Tree nesting depth for indentation (0 = top-level). */
   depth?: number;
 }
@@ -132,12 +172,15 @@ function AnimatableLeafControl({
   onValueChange,
   allowDisarmDuringPlayback = false,
   onAddTrack,
+  addTrackRefusal,
   label,
   onRename,
   disabled = false,
   propertyControls,
   depth = 0,
+  navPosition,
   notice,
+  statusItems,
   namespaceId,
 }: AnimatableLeafControlProps) {
   const resolvedMode: AnimatableControlMode = mode ?? (sourceRowId ? "track" : "direct");
@@ -223,9 +266,16 @@ function AnimatableLeafControl({
 
   const editorDisabled = disabled || running;
   const addTrackAction = useMemo(() => {
-    if (editorDisabled || resolvedMode !== "track-missing") return undefined;
+    if (editorDisabled || resolvedMode !== "track-missing" || addTrackRefusal) return undefined;
     return onAddTrack ?? (canAutoCreateTrack ? handleAddTrack : undefined);
-  }, [editorDisabled, resolvedMode, onAddTrack, canAutoCreateTrack, handleAddTrack]);
+  }, [
+    editorDisabled,
+    resolvedMode,
+    addTrackRefusal,
+    onAddTrack,
+    canAutoCreateTrack,
+    handleAddTrack,
+  ]);
 
   const handleChangeColor = useCallback(
     (v: string) => {
@@ -255,6 +305,17 @@ function AnimatableLeafControl({
     () => (namespaceId === undefined ? [] : [{ namespaceId, animatableId }]),
     [namespaceId, animatableId],
   );
+  // A direct control has no track row to carry the host's statements, so its
+  // own marker does, about its track when it has one.
+  const statusTrackId = sourceRow?.data[0]?.trackId ?? animatableId;
+  const hostStatusItems = useControlStatusItems(namespaceId, animatableId, statusTrackId);
+  const controlStatusItems = useMemo(
+    () => [
+      ...(statusItems ?? []).map((item) => ({ ...item, trackId: statusTrackId })),
+      ...hostStatusItems,
+    ],
+    [statusItems, hostStatusItems, statusTrackId],
+  );
 
   if (!animatable) {
     return <div className="h-9 w-full animate-pulse rounded bg-neutral-700/30" />;
@@ -265,8 +326,10 @@ function AnimatableLeafControl({
       <TrackControl
         sourceRow={sourceRow}
         depthOverride={depth}
+        navPosition={navPosition}
         propertyControls={propertyControls}
         notice={notice}
+        statusItems={statusItems}
       />
     );
   }
@@ -285,30 +348,32 @@ function AnimatableLeafControl({
           setEmphasis(null);
         }}
       >
-        <div
-          className="pointer-events-none absolute inset-0 transition-colors duration-150 ease-out"
-          style={{
-            backgroundColor: hovered || emphasized ? `${resolvedColor}26` : `${resolvedColor}00`,
-          }}
-        />
-        <ControlRow
-          className="pr-0.5"
-          treeIcon={
-            <TreeIconColumn
-              depth={depth}
-              icon={
-                <Tooltip content={getSemanticLabelForIconCode(iconCode)} disabled={false} invert>
-                  <div>
-                    <StaticIcon size={Size.Md} color={resolvedColor}>
-                      <DataIcon iconCode={iconCode} />
-                    </StaticIcon>
-                  </div>
-                </Tooltip>
-              }
-            />
-          }
-          label={
-            <LabelWithNotice notice={notice}>
+        <RowNavItem position={navPosition} depth={depth} isGroup={false}>
+          <ControlRow
+            className="pr-0.5"
+            background={hovered || emphasized ? `${resolvedColor}26` : `${resolvedColor}00`}
+            depth={depth}
+            icon={
+              <Tooltip content={getSemanticLabelForIconCode(iconCode)} disabled={false} invert>
+                <div>
+                  <StaticIcon size={Size.Md} color={resolvedColor}>
+                    <DataIcon iconCode={iconCode} />
+                  </StaticIcon>
+                </div>
+              </Tooltip>
+            }
+            status={
+              <>
+                {notice}
+                <ViolationMarker
+                  sourceRowId={sourceRowId ?? `control:${animatableId}`}
+                  trackIds={NO_TRACKS}
+                  color={resolvedColor}
+                  items={controlStatusItems}
+                />
+              </>
+            }
+            label={
               <TextField
                 size={Size.Sm}
                 color={resolvedColor}
@@ -319,55 +384,56 @@ function AnimatableLeafControl({
                 onBlur={labelField.onBlur}
                 onKeyDown={labelField.onKeyDown}
               />
-            </LabelWithNotice>
-          }
-          editor={
-            <DirectAnimatableEditor
-              animatable={animatable}
-              valueLookupKey={valueLookupKey}
-              color={resolvedColor}
-              disabled={editorDisabled}
-              canDisarm={canDisarm}
-              onChange={handleValueChange}
-            />
-          }
-          controls={
-            stripMode === ControlStripMode.Properties && propertyControls ? (
-              <TrackPropertiesStrip color={resolvedColor} {...propertyControls} />
-            ) : (
-              <ControlStrip
+            }
+            editor={
+              <DirectAnimatableEditor
+                animatable={animatable}
+                valueLookupKey={valueLookupKey}
                 color={resolvedColor}
                 disabled={editorDisabled}
-                prevEnabled={false}
-                nextEnabled={false}
-                prevVisible={false}
-                nextVisible={false}
-                centerIcon="plus"
-                centerAltText="Add Track"
-                onCenter={addTrackAction}
+                canDisarm={canDisarm}
+                onChange={handleValueChange}
               />
-            )
-          }
-          options={
-            <Dropdown
-              disabled={editorDisabled || menuOpen}
-              onOpenChange={setMenuOpen}
-              side="right"
-              trigger={
-                <span>
-                  <Button
-                    size={Size.Xs}
-                    className="flex items-center justify-center"
-                    visuals="inverted"
-                    leftIcon="menu"
-                  />
-                </span>
-              }
-            >
-              {leafMenuContent}
-            </Dropdown>
-          }
-        />
+            }
+            controls={
+              stripMode === ControlStripMode.Properties && propertyControls ? (
+                <TrackPropertiesStrip color={resolvedColor} {...propertyControls} />
+              ) : (
+                <ControlStrip
+                  color={resolvedColor}
+                  disabled={editorDisabled}
+                  prevEnabled={false}
+                  nextEnabled={false}
+                  prevVisible={false}
+                  nextVisible={false}
+                  centerIcon="plus"
+                  centerAltText="Add Track"
+                  centerDisabledReason={addTrackRefusal}
+                  onCenter={addTrackAction}
+                />
+              )
+            }
+            options={
+              <Dropdown
+                disabled={editorDisabled || menuOpen}
+                onOpenChange={setMenuOpen}
+                side="right"
+                trigger={
+                  <span>
+                    <Button
+                      size={Size.Xs}
+                      className="flex items-center justify-center"
+                      visuals="inverted"
+                      leftIcon="menu"
+                    />
+                  </span>
+                }
+              >
+                {leafMenuContent}
+              </Dropdown>
+            }
+          />
+        </RowNavItem>
       </div>
     </ContextMenu>
   );
@@ -383,9 +449,12 @@ function AnimatableGroupControl({
   onAddTrack,
   addable,
   sourceRowId,
+  hostGroup = false,
+  addTrackRefusals,
   disabled = false,
   propertyControls,
   depth = 0,
+  navPosition,
   namespaceId,
 }: AnimatableGroupControlProps) {
   const stripMode = useAnimationStore((state) => state.preferences.controlStripMode);
@@ -445,6 +514,11 @@ function AnimatableGroupControl({
   );
 
   const hasTrackGroup = Boolean(sourceRow && sourceRow.data.length > 0);
+  const statusItems = useGroupStatusItems(
+    fallbackSourceRow,
+    namespaceId,
+    childAnimatableIds ?? NO_CHILDREN,
+  );
   const allReadonly = sourceRow?.data.every((datum) => !datum.editable) ?? false;
 
   // Per-row selection state — group checks if any child trackIds are in keypoints
@@ -483,27 +557,29 @@ function AnimatableGroupControl({
     [running, onRename],
   );
   const labelField = useEditableLabel(displayLabel, handleRename);
-  const derivedAddable =
-    typeof addable === "boolean" ? addable : missingChildAnimatableIds.length > 0;
+  // The missing controls the host takes a track for; a refused one is skipped.
+  const addableChildIds = useMemo(
+    () => missingChildAnimatableIds.filter((id) => !addTrackRefusals?.[id]),
+    [missingChildAnimatableIds, addTrackRefusals],
+  );
+  const addTracksRefusal =
+    missingChildAnimatableIds.length > 0 && addableChildIds.length === 0
+      ? addTrackRefusals?.[missingChildAnimatableIds[0]]
+      : undefined;
+  const derivedAddable = typeof addable === "boolean" ? addable : addableChildIds.length > 0;
   const canAutoCreate =
     Boolean(activeAnimationId) &&
-    missingChildAnimatableIds.length > 0 &&
+    addableChildIds.length > 0 &&
     !disabled &&
     !running &&
     !isActiveAnimationReadonly;
 
   const handleAddTracks = useCallback(() => {
     if (!canAutoCreate || !activeAnimationId) return;
-    missingChildAnimatableIds.forEach((animatableId) => {
+    addableChildIds.forEach((animatableId) => {
       const animatable = animatables[animatableId];
       if (!animatable || COMPLEX_TYPES.has(animatable.type)) return;
-      createTrack(
-        {
-          groupName: displayLabel,
-        },
-        animatableId,
-        activeAnimationId,
-      );
+      createTrack(hostGroup ? {} : { groupName: displayLabel }, animatableId, activeAnimationId);
     });
   }, [
     activeAnimationId,
@@ -511,7 +587,8 @@ function AnimatableGroupControl({
     canAutoCreate,
     createTrack,
     displayLabel,
-    missingChildAnimatableIds,
+    hostGroup,
+    addableChildIds,
   ]);
 
   const color = useColors(getColorKey(groupId, hasTrackGroup, childAnimatableIds, sourceRow?.data));
@@ -562,10 +639,12 @@ function AnimatableGroupControl({
       <AnimatableGroupMenuContent
         disabled={disabled || running}
         onAddTracks={canAdd ? (onAddTrack ?? handleAddTracks) : undefined}
+        disabledReason={addTracksRefusal}
       />
     );
   }, [
     hasTrackGroup,
+    addTracksRefusal,
     controlMenu.menuContent,
     disabled,
     running,
@@ -618,84 +697,96 @@ function AnimatableGroupControl({
     );
   }
 
+  // One gesture for a click and for Space on the focused row.
+  const selectGroup = ({ toggle, range }: { toggle: boolean; range: boolean }) => {
+    if (!sourceRowId || groupTrackIds.length === 0) return;
+    if (toggle) {
+      toggleTrackInSelection(sourceRowId, groupTrackIds);
+    } else if (range && referenceRowId) {
+      rangeSelectTracks(referenceRowId, sourceRowId);
+    } else {
+      selectTrack(sourceRowId, groupTrackIds);
+    }
+  };
+
   return (
     <ContextMenu content={groupMenuContent} disabled={menuOpen} onOpenChange={setMenuOpen}>
       <div
         className="relative w-full"
         onMouseEnter={() => setEmphasis(sourceRowId ?? null, childTargets)}
         onMouseLeave={() => setEmphasis(null)}
-        onPointerDown={(e) => {
-          if (!sourceRowId || groupTrackIds.length === 0) return;
-          if (e.ctrlKey || e.metaKey) {
-            toggleTrackInSelection(sourceRowId, groupTrackIds);
-          } else if (e.shiftKey && referenceRowId) {
-            rangeSelectTracks(referenceRowId, sourceRowId);
-          } else {
-            selectTrack(sourceRowId, groupTrackIds);
-          }
-        }}
+        onPointerDown={(e) => selectGroup({ toggle: e.ctrlKey || e.metaKey, range: e.shiftKey })}
       >
-        <div
-          className="pointer-events-none absolute inset-0 transition-colors duration-150 ease-out"
-          style={{ backgroundColor: groupBackground }}
-        />
-        <ControlRow
+        <RowNavItem
+          position={navPosition}
+          depth={depth}
           isGroup
-          className="pr-0.5"
-          target={
-            isGroupSelected ? (
-              <div
-                className="h-full w-full transition-colors duration-150 ease-out"
-                style={{ backgroundColor: color }}
+          expanded={expanded}
+          selected={isGroupSelected}
+          // The disclosure button is disabled with the row; so are its keys.
+          onExpandedChange={disabled ? undefined : onToggle}
+          onSelect={selectGroup}
+        >
+          <ControlRow
+            isGroup
+            className="pr-0.5"
+            bar={isGroupSelected ? color : undefined}
+            background={groupBackground}
+            depth={depth}
+            icon={
+              <GroupToggle
+                expanded={expanded}
+                onToggle={onToggle}
+                disabled={disabled}
+                color={resolvedColor}
               />
-            ) : undefined
-          }
-          treeIcon={
-            <TreeIconColumn
-              depth={depth}
-              icon={
-                <GroupToggle
-                  expanded={expanded}
-                  onToggle={onToggle}
-                  disabled={disabled}
+            }
+            status={
+              // A group with no track row still carries what the host says
+              // about its controls; its violations come from its track row.
+              sourceRowId || statusItems.length > 0 ? (
+                <ViolationMarker
+                  sourceRowId={sourceRowId ?? fallbackSourceRow.id}
+                  trackIds={groupTrackIds}
                   color={resolvedColor}
+                  items={statusItems}
                 />
-              }
-            />
-          }
-          label={
-            <TextField
-              size={Size.Sm}
-              color={resolvedColor}
-              value={labelField.value}
-              readOnly={disabled || running || !onRename}
-              outline="hidden"
-              onChange={(val) => labelField.onChange(val)}
-              onBlur={labelField.onBlur}
-              onKeyDown={labelField.onKeyDown}
-            />
-          }
-          controls={groupControls}
-          options={
-            <Dropdown
-              disabled={disabled || running || menuOpen}
-              onOpenChange={setMenuOpen}
-              side="right"
-              trigger={
-                <span>
-                  <Button
-                    size={Size.Xs}
-                    className="flex items-center justify-center"
-                    visuals="inverted"
-                    leftIcon="menu"
-                  />
-                </span>
-              }
-            >
-              {groupMenuContent}
-            </Dropdown>
-          }
-        />
+              ) : undefined
+            }
+            label={
+              <TextField
+                size={Size.Sm}
+                color={resolvedColor}
+                value={labelField.value}
+                readOnly={disabled || running || !onRename}
+                outline="hidden"
+                onChange={(val) => labelField.onChange(val)}
+                onBlur={labelField.onBlur}
+                onKeyDown={labelField.onKeyDown}
+              />
+            }
+            controls={groupControls}
+            options={
+              <Dropdown
+                disabled={disabled || running || menuOpen}
+                onOpenChange={setMenuOpen}
+                side="right"
+                trigger={
+                  <span>
+                    <Button
+                      size={Size.Xs}
+                      className="flex items-center justify-center"
+                      visuals="inverted"
+                      leftIcon="menu"
+                    />
+                  </span>
+                }
+              >
+                {groupMenuContent}
+              </Dropdown>
+            }
+          />
+        </RowNavItem>
       </div>
     </ContextMenu>
   );
