@@ -16,6 +16,7 @@ import {
 import { testTrackEvaluator } from "@semio/timeline-editor";
 
 import { Text, TextRole } from "@semio/ui";
+import { CanvasFrameloop, setCanvasFrameloop } from "@semio/utils";
 import { createValuesStore, DataStoreContext, valuesDataStore } from "@semio/data";
 
 const meta = {
@@ -120,6 +121,15 @@ function AnimationSheetWithStore({
 function storyFonts(): AnimationSheetProps["fonts"] {
   const font = new URLSearchParams(window.location.search).get("font");
   return font ? { mono: font, ui: font } : undefined;
+}
+
+/**
+ * `?frameloop=demand` on the story's URL draws the canvases only when
+ * something changes, so a script timing the story sees the work a change
+ * causes rather than a redraw every frame.
+ */
+if (new URLSearchParams(window.location.search).get("frameloop") === CanvasFrameloop.Demand) {
+  setCanvasFrameloop(CanvasFrameloop.Demand);
 }
 
 /** How many of the sheet's tracks have a curve the test evaluator evaluated. */

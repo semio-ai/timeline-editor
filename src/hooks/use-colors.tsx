@@ -39,6 +39,30 @@ export function ColorContextProvider({ children }: { children: ReactNode }) {
   return <ColorContext.Provider value={colorMap}>{children}</ColorContext.Provider>;
 }
 
+/** The colour `idOrIds` share in `lookup`: the default where they differ or none are given. */
+export function colorOfTracks(lookup: ColorLookup, idOrIds?: string | readonly string[]): string {
+  if (idOrIds === undefined || idOrIds === null) {
+    return lookup.default;
+  }
+  if (typeof idOrIds === "string") {
+    return lookup[idOrIds] || lookup.default;
+  }
+  if (idOrIds.length === 0) {
+    return lookup.default;
+  }
+  const allColors = uniq(idOrIds.map((id) => lookup[id] || lookup.default));
+  return allColors.length === 1 ? allColors[0] : lookup.default;
+}
+
+/** The colour lookup itself, for resolving many keys' colours at once. */
+export function useColorLookup(): ColorLookup {
+  const lookup = useContext(ColorContext);
+  if (!lookup) {
+    throw new Error("useColorLookup must be used within a ColorProvider");
+  }
+  return lookup;
+}
+
 /**
  * A hook that returns the color associated with a given ID or IDs.
  * If multiple IDs are provided, it returns the default color if they do not resolve to the same color.
@@ -50,16 +74,5 @@ export function useColors(idOrIds?: string | string[]): string {
   if (!lookup) {
     throw new Error("useColors must be used within a ColorProvider");
   }
-  if (idOrIds === undefined || idOrIds === null) {
-    return lookup.default;
-  }
-  if (typeof idOrIds === "string") {
-    return lookup[idOrIds] || lookup.default;
-  } else {
-    if (idOrIds.length === 0) {
-      return lookup.default;
-    }
-    const allColors = uniq(idOrIds.map((id) => lookup[id] || lookup.default));
-    return allColors.length === 1 ? allColors[0] : lookup.default;
-  }
+  return colorOfTracks(lookup, idOrIds);
 }

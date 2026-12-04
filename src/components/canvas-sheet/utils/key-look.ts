@@ -4,7 +4,7 @@ import { computeOklabMix } from "../../../functions";
 /**
  * How a key is drawn at rest: the hexagon, the backdrop behind it, and the
  * colours both take from the key's track colour; and a buffer segment's colour. `DataPoint` (a key of its
- * own) and `DenseRowKeys` (a dense row's batch) draw keys from these, so a row
+ * own) and `BatchedRow` (a long row's batch) draw keys from these, so a row
  * crossing between the two keeps its look.
  */
 

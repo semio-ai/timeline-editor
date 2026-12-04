@@ -45,6 +45,11 @@ export interface TransitionSegmentProps {
   emphasized?: boolean;
   renderMorphProgress?: MotionValue<number>;
   renderSampleCache?: RenderSampleCache;
+  /**
+   * Draw only the line that takes the pointer: the segment's look is drawn
+   * by its row's batch (`BatchedRow`), which matches it in every state.
+   */
+  hitOnly?: boolean;
 }
 
 /**
@@ -66,6 +71,7 @@ export const TransitionSegment = memo(function TransitionSegment({
   verticalAxisRange,
   renderMorphProgress,
   renderSampleCache,
+  hitOnly = false,
 }: TransitionSegmentProps) {
   const isEmpty = Boolean(segment.buffer);
 
@@ -256,8 +262,7 @@ export const TransitionSegment = memo(function TransitionSegment({
         positions[bottomOffset + 2] = fillDepth;
       }
       const positionAttribute = fillGeometryRef.current.getAttribute("position") as
-        | THREE.BufferAttribute
-        | undefined;
+        THREE.BufferAttribute | undefined;
       if (positionAttribute) {
         positionAttribute.copyArray(positions);
         positionAttribute.needsUpdate = true;
@@ -438,7 +443,8 @@ export const TransitionSegment = memo(function TransitionSegment({
 
   return (
     <group>
-      {(trackRender === TrackRender.Preview || trackRender === TrackRender.Transition) &&
+      {!hitOnly &&
+        (trackRender === TrackRender.Preview || trackRender === TrackRender.Transition) &&
         !isEmpty &&
         fillGeometry && (
           <mesh key={fillGeometryKey}>
@@ -456,17 +462,19 @@ export const TransitionSegment = memo(function TransitionSegment({
         onPointerOut={isInteractive ? handlePointerOut : undefined}
         onClick={isInteractive ? handleLineClick : undefined}
       >
-        <Line
-          ref={lineRef as any}
-          points={linePointsWithDepth}
-          color={lineDisplayColor}
-          lineWidth={lineWidth + (emphasize ? 0.5 : 0)}
-          opacity={isEmpty && trackRender === TrackRender.Transition ? 0 : 1}
-          transparent
-          dashed={false}
-          depthWrite={false}
-          depthTest
-        />
+        {!hitOnly && (
+          <Line
+            ref={lineRef as any}
+            points={linePointsWithDepth}
+            color={lineDisplayColor}
+            lineWidth={lineWidth + (emphasize ? 0.5 : 0)}
+            opacity={isEmpty && trackRender === TrackRender.Transition ? 0 : 1}
+            transparent
+            dashed={false}
+            depthWrite={false}
+            depthTest
+          />
+        )}
         <Line
           ref={hitLineRef as any}
           points={linePointsWithDepth}
