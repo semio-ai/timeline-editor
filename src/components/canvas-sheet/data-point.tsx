@@ -627,19 +627,38 @@ export const DataPoint = memo(function DataPoint({
     [dragHandlers, cancelDrag],
   );
 
+  // A key under the pointer emphasizes its row, as its line does. A key that
+  // goes away under the pointer, deleted or merged, gets no pointer out, so it
+  // releases the row's emphasis as it goes.
+  const setEmphasis = useAnimationStore((state) => state.setEmphasis);
+  const releaseEmphasis = useAnimationStore((state) => state.releaseEmphasis);
+  const emphasizingRef = useRef(false);
+  useEffect(
+    () => () => {
+      if (emphasizingRef.current) releaseEmphasis(sourceRowId);
+    },
+    [releaseEmphasis, sourceRowId],
+  );
   const handlePointerOver = useCallback(
     (event: PointerGestureEvent) => {
       event.stopPropagation();
       if (!hasSelectedForegroundPoints && !hasUnselectedForegroundPoints) return;
       setIsHovered(true);
+      emphasizingRef.current = true;
+      setEmphasis(sourceRowId);
     },
-    [hasSelectedForegroundPoints, hasUnselectedForegroundPoints],
+    [hasSelectedForegroundPoints, hasUnselectedForegroundPoints, setEmphasis, sourceRowId],
   );
 
-  const handlePointerOut = useCallback((event: PointerGestureEvent) => {
-    event.stopPropagation();
-    setIsHovered(false);
-  }, []);
+  const handlePointerOut = useCallback(
+    (event: PointerGestureEvent) => {
+      event.stopPropagation();
+      setIsHovered(false);
+      emphasizingRef.current = false;
+      releaseEmphasis(sourceRowId);
+    },
+    [releaseEmphasis, sourceRowId],
+  );
 
   const handleClick = useCallback((event: PointerGestureEvent) => {
     // Stop click bubbling to line/row handlers; selection is handled on pointer up.

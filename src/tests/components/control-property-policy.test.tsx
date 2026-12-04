@@ -23,6 +23,8 @@ vi.mock("../../hooks", () => ({
   useEditableLabel: () => ({}),
   useRowBackground: () => "",
   useControlMenu: () => ({}),
+  useRowEmphasis: () => false,
+  useAnimatableEmphasis: () => false,
 }));
 vi.mock("../../hooks/use-player", async () => {
   const { usePlayerStore: playerStore } = await import("../../player/player-store");

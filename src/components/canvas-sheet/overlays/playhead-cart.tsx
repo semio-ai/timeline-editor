@@ -4,7 +4,7 @@ import * as THREE from "three";
 import { useFrame, ThreeEvent, useThree } from "@react-three/fiber";
 import { clamp } from "lodash";
 import { useShallow } from "zustand/react/shallow";
-import { closestFrame, isOrthographicCamera } from "@semio/utils";
+import { isOrthographicCamera } from "@semio/utils";
 import {
   useMotionValue,
   easeOut,
@@ -24,6 +24,7 @@ import {
   useInvariantScaleX,
   useTween,
   useDragGestures,
+  usePlayheadSnap,
 } from "../../../hooks";
 import { Z } from "../../../constants";
 import { AnimationData, AnimationActions } from "../../../store-types";
@@ -163,9 +164,8 @@ export const PlayheadCart = memo(function PlayheadCart({
   );
   const playerStore = useAnimationStore((state) => state.playerStore);
 
-  const { framerate, addPreview, removePreview, previewCurrent } = useAnimationStore(
+  const { addPreview, removePreview, previewCurrent } = useAnimationStore(
     useShallow((state: AnimationData & AnimationActions) => ({
-      framerate: state.framerate as number,
       addPreview: state.addPreview,
       removePreview: state.removePreview,
       previewCurrent:
@@ -211,6 +211,7 @@ export const PlayheadCart = memo(function PlayheadCart({
   // removes it from three.js's intersection list at the source.
   const cartDragMeshOriginalRaycastRef = useRef<THREE.Mesh["raycast"] | null>(null);
 
+  const snap = usePlayheadSnap();
   // Drag gestures (cart only — edge indicators are click-only)
   const dragHandlers = useDragGestures({
     disabled: playing,
@@ -218,11 +219,7 @@ export const PlayheadCart = memo(function PlayheadCart({
       setIsDragging(true);
     },
     onDrag: (position, altKey) => {
-      if (altKey || altPressed) {
-        resetPlayer(position);
-      } else {
-        resetPlayer(closestFrame(position, framerate));
-      }
+      resetPlayer(snap(position, altKey || altPressed));
     },
     onDragEnd: () => {
       setIsDragging(false);

@@ -4,6 +4,7 @@ import { subscribeWithSelector } from "zustand/middleware";
 import { produce, enableMapSet } from "immer";
 import { create } from "zustand";
 import type { PersistedAnimation } from "./functions/stored-animation-format";
+import type { EmphasisTarget } from "./functions/emphasis";
 import {
   Track,
   StoredAnimation,
@@ -43,7 +44,6 @@ import {
   addAnimation,
   removeAnimation,
   createDefaultAnimation,
-  updateControlColor,
   insertKeypointAtWorldStamp as insertKeyAtWorldStampAction,
   updateNewKeyTransitionDefaults as updateNewKeyTransitionDefaultsAction,
   updateSelectedKeyTransitions as updateSelectedKeyTransitionsAction,
@@ -77,6 +77,8 @@ import {
   setEntityControlMode as setEntityControlModeAction,
   setEntityStates as setEntityStatesAction,
   setEmphasis as setEmphasisAction,
+  releaseEmphasis as releaseEmphasisAction,
+  setLinkedEmphasis as setLinkedEmphasisAction,
   selectTrack as selectTrackAction,
   toggleTrackInSelection as toggleTrackInSelectionAction,
   rangeSelectTracks as rangeSelectTracksAction,
@@ -108,8 +110,11 @@ import {
 import {
   computeStoredAnimation,
   computeUpdatedSources,
+  controlParentId,
   findKeypointAtWorldStamp,
   getNonEditableTrackIds,
+  withControlOverride,
+  type ControlOverride,
 } from "./functions";
 import {
   updateOverallDuration,
@@ -374,28 +379,35 @@ export const AnimationSlice = (
       if (patch.name === undefined) return false;
       const name = patch.name;
       switch (ref.kind) {
-        case "track":
-          get().updateTrack({ id: ref.trackId, name });
-          return true;
-        case "trackGroup":
-          get().updateTrackGroupName(ref.trackIds, name);
-          return true;
-        case "animatable": {
-          get().updateAnimatable(ref.animatableId, { name });
-          // `track.groupName` is a cached copy of the animatable name (seeded
-          // at load by migrate/normalize/create-track). The track-list renders
-          // that cache while the sidebar renders the live animatable name, so
-          // renaming the animatable alone leaves the track-list showing the
-          // stale label. Refresh the cache on this animatable's tracks so both
-          // surfaces converge on the new name.
-          const groupTrackIds = Object.values(get().tracks)
-            .filter((track) => track.animatableId === ref.animatableId)
-            .map((track) => track.id);
-          if (groupTrackIds.length > 0) {
-            get().updateTrackGroupName(groupTrackIds, name);
-          }
+        case "track": {
+          // A track and its control are one thing to a person, and the
+          // control's name leads the track's own, so a track's rename names
+          // its control. A track of no control keeps its own name.
+          const animatableId = get().tracks[ref.trackId]?.animatableId;
+          if (animatableId) get().setControlOverride(animatableId, { name });
+          else get().updateTrack({ id: ref.trackId, name });
           return true;
         }
+        case "trackGroup": {
+          // Likewise a group of one control's axis tracks names that control;
+          // any other grouping keeps the group name its tracks store.
+          const parents = new Set(
+            ref.trackIds.map((id) => {
+              const animatableId = get().tracks[id]?.animatableId;
+              return animatableId ? controlParentId(animatableId) : undefined;
+            }),
+          );
+          const [parent] = parents;
+          if (parents.size === 1 && parent) get().setControlOverride(parent, { name });
+          else get().updateTrackGroupName(ref.trackIds, name);
+          return true;
+        }
+        case "animatable":
+          // A control's name is an override, which every surface reads ahead
+          // of the model's name and of the group name a track stores, so the
+          // model and the animation stay as their authors left them.
+          get().setControlOverride(ref.animatableId, { name });
+          return true;
         case "entity":
         case "animation":
           return false;
@@ -672,7 +684,11 @@ export const AnimationSlice = (
       setEntityControlModeAction(set, get, entityId, mode, instanceId),
     setEntityStates: (states: Record<string, EntityAnimationState>) =>
       setEntityStatesAction(set, states),
-    setEmphasis: (rowId: string | null) => setEmphasisAction(set, rowId),
+    setEmphasis: (rowId: string | null, targets?: readonly EmphasisTarget[]) =>
+      setEmphasisAction(set, rowId, targets),
+    releaseEmphasis: (rowId: string) => releaseEmphasisAction(set, rowId),
+    setLinkedEmphasis: (targets: readonly EmphasisTarget[]) =>
+      setLinkedEmphasisAction(set, targets),
     selectTrack: (rowId: string, trackIds: string[]) => selectTrackAction(set, rowId, trackIds),
     toggleTrackInSelection: (rowId: string, trackIds: string[]) =>
       toggleTrackInSelectionAction(set, rowId, trackIds),
@@ -690,13 +706,10 @@ export const AnimationSlice = (
     updatePreview: (evaluator: (preview: Preview) => boolean, preview: Partial<Preview>) =>
       updatePreviewAction(set, evaluator, preview),
     updateHoverpointPreview: (value: number | null) => updateHoverpointPreviewAction(set, value),
-    updateControlColor: (controlId: string, color: string) => {
-      set(
-        produce((state: AnimationData): void => {
-          updateControlColor(state, controlId, color);
-        }),
-      );
-    },
+    setControlOverride: (animatableId: string, patch: ControlOverride) =>
+      set({
+        controlOverrides: withControlOverride(get().controlOverrides, animatableId, patch),
+      }),
     setTracksMuted: (sourceIds: string | string[], muted: boolean) =>
       setTracksMutedAction(set, sourceIds, muted),
     setTracksVisible: (sourceIds: string | string[], visible: boolean) =>

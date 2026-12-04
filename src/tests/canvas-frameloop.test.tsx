@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { afterEach, expect, it, vi } from "vitest";
 import { act, cleanup, render } from "@testing-library/react";
-import { Canvas } from "@react-three/fiber";
+import { Canvas, events as createDefaultEvents, type RootState, type RootStore } from "@react-three/fiber";
 import { createStore } from "zustand/vanilla";
 import { CanvasFrameloop, setCanvasFrameloop } from "@semio/utils";
 import { usePlayerStore } from "../player/player-store";
@@ -61,3 +61,40 @@ it.each(canvases)(
     expect(vi.mocked(Canvas).mock.lastCall?.[0].frameloop).toBe(CanvasFrameloop.Always);
   },
 );
+
+it.each(canvases)("connects the %s only to an attached DOM event target", (_name, createCanvas) => {
+  const { container: target } = render(createCanvas());
+  const createEvents = vi.mocked(Canvas).mock.lastCall?.[0].events ?? createDefaultEvents;
+
+  const state = createStore<Pick<RootState, "events">>()(() => ({
+    events: { enabled: true, priority: 1 },
+  }));
+  const store = {
+    getState: () => ({ ...state.getState(), set: state.setState }),
+  } as unknown as RootStore;
+  const events = createEvents(store);
+  state.setState({ events });
+
+  const detached = document.createElement("div");
+  const addDetachedListener = vi.spyOn(detached, "addEventListener");
+  const addListener = vi.spyOn(target, "addEventListener");
+  const removeListener = vi.spyOn(target, "removeEventListener");
+  expect(events.connect).toBeTypeOf("function");
+
+  events.connect?.(null as unknown as HTMLElement);
+  events.connect?.(detached);
+  expect(addDetachedListener).not.toHaveBeenCalled();
+  expect(state.getState().events.connected).toBeUndefined();
+
+  events.connect?.(target);
+  expect(addListener).toHaveBeenCalled();
+  expect(state.getState().events.connected).toBe(target);
+
+  events.connect?.(detached);
+  expect(state.getState().events.connected).toBe(target);
+  expect(removeListener).not.toHaveBeenCalled();
+
+  events.disconnect?.();
+  expect(removeListener).toHaveBeenCalled();
+  expect(state.getState().events.connected).toBeUndefined();
+});

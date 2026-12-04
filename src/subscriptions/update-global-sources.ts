@@ -34,13 +34,23 @@ export function updateGlobalSources(
       animations: state.animations,
       tracks: state.tracks,
       animatables: state.animatables,
+      controlOverrides: state.controlOverrides,
+      controlGroups: state.controlGroups,
       // Which entities the host checks as a whole, as one string, so a host
       // writing new violations rebuilds no tree.
       checkedEntities: Object.keys(state.hostEntityViolations ?? {})
         .sort()
         .join("\n"),
     }),
-    ({ namespaces, animations, tracks, animatables, checkedEntities }) => {
+    ({
+      namespaces,
+      animations,
+      tracks,
+      animatables,
+      controlOverrides,
+      controlGroups,
+      checkedEntities,
+    }) => {
       const previousTree = get().globalSourceTree;
       const previousByInstance = collectSourcesByInstanceFromTree(previousTree);
 
@@ -58,6 +68,8 @@ export function updateGlobalSources(
             animations,
             animatables,
             tracks,
+            controlOverrides,
+            controlGroups?.[namespaceId],
           );
           sourcesByInstance[animationInstance.id] = mergeSourceState(
             sources,
@@ -168,13 +180,27 @@ export function updateGlobalSources(
 }
 
 /**
- * Recursively merge previous source state (expanded, muted) into new sources.
+ * Carries an instance's previous source state (a group's expanded flag, a
+ * track's muted, visible, locked and readonly flags) into its new sources.
+ * A source is matched by id anywhere in the instance's previous tree, not
+ * only under the same parent: a track moves to another group when the host's
+ * control groups arrive after it, or move a control, and keeps its flags.
  */
 function mergeSourceState(next: Source[], previous?: Source[]): Source[] {
   if (!previous || previous.length === 0) {
     return next;
   }
-  const previousById = new Map(previous.map((source) => [source.id, source]));
+  const previousById = new Map<string, Source>();
+  const index = (sources: Source[]) =>
+    sources.forEach((source) => {
+      previousById.set(source.id, source);
+      if (GROUP_TYPES.has(source.type)) index((source as SourceGroup).children);
+    });
+  index(previous);
+  return mergeWith(next, previousById);
+}
+
+function mergeWith(next: Source[], previousById: ReadonlyMap<string, Source>): Source[] {
   return next.map((source) => {
     const previousSource = previousById.get(source.id);
     if (GROUP_TYPES.has(source.type)) {
@@ -186,7 +212,7 @@ function mergeSourceState(next: Source[], previous?: Source[]): Source[] {
       return {
         ...group,
         expanded: previousGroup?.expanded ?? group.expanded,
-        children: mergeSourceState(group.children, previousGroup?.children),
+        children: mergeWith(group.children, previousById),
       };
     }
     const track = source as SourceTrack;

@@ -4,12 +4,7 @@ import { clsx } from "clsx";
 import { SelectTree, Size, TreeOption, Variant } from "@semio/ui";
 import { useShallow } from "zustand/react/shallow";
 import { uniq } from "lodash";
-import {
-  useAnimationStore,
-  useColors,
-  useKeyControlState,
-  useNameLookup,
-} from "../hooks";
+import { useAnimationStore, useColors, useKeyControlState, useNameLookup } from "../hooks";
 import { computeTreeOptionsFromSources } from "../functions/compute-tree-options-from-sources";
 import { computeVisibleSourceTracks } from "../functions/compute-visible-source-tracks";
 import { getInstanceSources } from "../functions/source-tree-utils";
@@ -22,20 +17,21 @@ import { useTrackValueReader } from "../hooks/use-track-value-reader";
 import { usePlayer } from "../hooks/use-player";
 import { KeyStrip } from "./key-strip";
 import { DataIcon } from "./data-icon";
+import { ViolationMarker } from "./controls/violation-marker";
+import { useRowStatusItems } from "./controls/label-with-notice";
 
 export function TimelineControl({ viewId }: { viewId: string }): ReactNode {
-  const { source, namespaces, animations, globalSourceTree, viewData } =
-    useAnimationStore(
-      useShallow((state: AnimationData) => ({
-        source:
-          state.instancedTrackSources[buildFilteredSourceRowId(viewId, "global")] ??
-          state.instancedTrackSources.global,
-        namespaces: state.namespaces,
-        animations: state.animations,
-        globalSourceTree: state.globalSourceTree,
-        viewData: state.editorViews[viewId],
-      })),
-    );
+  const { source, namespaces, animations, globalSourceTree, viewData } = useAnimationStore(
+    useShallow((state: AnimationData) => ({
+      source:
+        state.instancedTrackSources[buildFilteredSourceRowId(viewId, "global")] ??
+        state.instancedTrackSources.global,
+      namespaces: state.namespaces,
+      animations: state.animations,
+      globalSourceTree: state.globalSourceTree,
+      viewData: state.editorViews[viewId],
+    })),
+  );
 
   const readTrackValue = useTrackValueReader();
 
@@ -55,9 +51,12 @@ export function TimelineControl({ viewId }: { viewId: string }): ReactNode {
     [fallbackSource],
   );
 
-  const color = useColors(
-    fallbackSource.data.length > 0 ? uniq(fallbackSource.data.map((s) => s.trackId)) : [],
+  const includedTrackIds = useMemo(
+    () => uniq(fallbackSource.data.map((s) => s.trackId)),
+    [fallbackSource],
   );
+  const color = useColors(includedTrackIds);
+  const statusItems = useRowStatusItems(fallbackSource);
 
   const nameLookup = useNameLookup();
 
@@ -119,10 +118,7 @@ export function TimelineControl({ viewId }: { viewId: string }): ReactNode {
       return { treeOptions: options, treeValues: values };
     }, [globalSourceTree, namespaces, nameLookup, animations, viewData]);
 
-  const hasTrackOptions = useMemo(
-    () => globalSourceTree.length > 0,
-    [globalSourceTree],
-  );
+  const hasTrackOptions = useMemo(() => globalSourceTree.length > 0, [globalSourceTree]);
   const hasView = Boolean(viewData);
   const controlsDisabled = !source || !hasTrackOptions || !hasView || running;
 
@@ -177,8 +173,15 @@ export function TimelineControl({ viewId }: { viewId: string }): ReactNode {
           if (controlsDisabled) return;
           // The keys at the playhead as the state has them now: the strip
           // shows the published snapshot, which can trail it.
-          const { keyState, currentFrame, missingEntries, targetPoints, entries, playheadIn } =
-            keyStateNow();
+          const {
+            keyState,
+            currentFrame,
+            missingEntries,
+            targetPoints,
+            entries,
+            keyedStamp,
+            addStampIn,
+          } = keyStateNow();
           if (keyState === "full" && currentFrame) {
             const removals: { trackId: string; keypointId: string }[] = targetPoints.map((p) => ({
               trackId: p.trackId,
@@ -190,12 +193,13 @@ export function TimelineControl({ viewId }: { viewId: string }): ReactNode {
 
           // Read stamp at click-fire time so this control doesn't have to
           // re-render every 25ms playback tick just to keep the closure's
-          // stamp fresh.
-          const stamp = playerStore.getState().player.stamp;
+          // stamp fresh. Keys added beside the row's key at the playhead go
+          // at that key's time, so the row's keys there stay one frame.
+          const stamp = keyedStamp ?? playerStore.getState().player.stamp;
           const targets = keyState === "partial" ? missingEntries : entries;
           const updates: { trackId: string; keypoint: Partial<SimpleKeypoint> }[] = targets
             .map((datum) => {
-              const localStamp = playheadIn(datum);
+              const localStamp = addStampIn(datum);
               const valueKey = buildTrackKey(
                 datum.namespaceId as string,
                 datum.instanceId as string,
@@ -216,6 +220,17 @@ export function TimelineControl({ viewId }: { viewId: string }): ReactNode {
           }
         }}
       />
+      {/* The status column, as on every track row: the violations of the
+          tracks the picker includes and the host's statements about them,
+          read from the same row the strip keys. */}
+      <div className="flex items-center justify-center">
+        <ViolationMarker
+          sourceRowId={fallbackSource.id}
+          trackIds={includedTrackIds}
+          color={color}
+          items={statusItems}
+        />
+      </div>
     </>
   );
 }

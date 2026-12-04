@@ -4,6 +4,8 @@ import { TimeDisplay } from "@semio/ui";
 import type { StoreApi } from "zustand";
 import type { PlayerStore } from "./player/player-store";
 import type { PersistedAnimation } from "./functions/stored-animation-format";
+import type { ControlOverride, ControlOverrides } from "./functions/control-appearance";
+import type { ControlListGroup } from "./types/data/control-group";
 import type {
   Animation,
   StoredAnimation,
@@ -35,6 +37,7 @@ import type { SimpleKeypoint, SimpleRawValue, SimpleTrack } from "./types/data/s
 import type { TrackEvaluator } from "./functions/track-curve";
 import type { FeedbackProvider } from "./functions/feedback-provider";
 import type { MetaCurve } from "./types/data/meta-curve";
+import type { EmphasisTarget } from "./functions/emphasis";
 
 export { TransitionDirective };
 
@@ -320,10 +323,22 @@ export interface AnimationData {
   selectionState: SelectionState;
 
   /**
-   * Source row ID currently hovered/emphasized. Transient, single-row, no hierarchy.
-   * Drives track-colored background tint in the track list and canvas band opacity.
+   * Source row ID under the pointer, in the track list, the controls or the
+   * canvas. Transient, single-row, no hierarchy. What shows as emphasized is
+   * worked out from this, the drag in progress and `linkedEmphasis`
+   * (`isRowEmphasized`, `isAnimatableEmphasized`).
    */
   emphasisRowId: string | null;
+  /**
+   * Animatables a control under the pointer emphasizes beyond its row's, such
+   * as a direct control with no track. Set with `emphasisRowId`.
+   */
+  emphasisTargets: readonly EmphasisTarget[];
+  /**
+   * Animatables the host reports hovered on its own surfaces, such as a scene
+   * gizmo. Every row and control showing one of them shows as emphasized.
+   */
+  linkedEmphasis: readonly EmphasisTarget[];
 
   /**
    * Some configurable preferences.
@@ -346,6 +361,20 @@ export interface AnimationData {
     hiddenViolationTypes?: ViolationType[];
   };
   animatables: Record<string, AnimatableValue>;
+  /**
+   * The colour and name a person gave each control, keyed by animatable id,
+   * ahead of what its model and animations say (`controlColor`,
+   * `controlName`). A host that persists them supplies them here.
+   */
+  controlOverrides?: ControlOverrides;
+
+  /**
+   * How each namespace's controls are organized, keyed by namespace id. A
+   * namespace with groups here shows its tracks in them, in place of the
+   * groups an animation saves: the structure belongs to the controls, which
+   * a person does not rearrange, so every animation reads the same.
+   */
+  controlGroups?: Record<string, ControlListGroup[]>;
 
   /**
    * Current drag state for virtual dragging functionality.
@@ -508,9 +537,17 @@ export interface AnimationActions {
    */
   setEntityStates: (states: Record<string, EntityAnimationState>) => void;
   /**
-   * Set the currently emphasized (hovered) source row. Pass null to clear.
+   * Set the source row under the pointer, and any animatables the control
+   * under it emphasizes beyond the row's. Pass null to clear both.
    */
-  setEmphasis: (rowId: string | null) => void;
+  setEmphasis: (rowId: string | null, targets?: readonly EmphasisTarget[]) => void;
+  /**
+   * Clear the pointer's emphasis if it is still on `rowId`. For a surface that
+   * cannot order its leave before the next surface's enter.
+   */
+  releaseEmphasis: (rowId: string) => void;
+  /** Set the animatables the host reports hovered on its own surfaces. */
+  setLinkedEmphasis: (targets: readonly EmphasisTarget[]) => void;
   /**
    * Select a track (replace selection with this track's trackIds, each with empty keypoint set).
    * Sets the reference anchor for subsequent range operations.
@@ -824,11 +861,12 @@ export interface AnimationActions {
    */
   getAnimationsToSave: () => (PersistedAnimation | StoredAnimation)[];
   /**
-   * Update the color of a control.
-   * @param controlId - The ID of the control.
-   * @param color - The color to set.
+   * Sets or clears a control's override (`ControlOverride`): the one write
+   * behind every recolour and rename of a control or of its tracks, so each
+   * surface shows the same thing. A field set to `undefined` clears it. A
+   * host that persists overrides replaces this to write its own record.
    */
-  updateControlColor: (controlId: string, color: string) => void;
+  setControlOverride: (animatableId: string, patch: ControlOverride) => void;
   /**
    * Set the muted state of a source track. Mute is the user's per-track
    * toggle; the clip an entity plays on its devices leaves out the muted

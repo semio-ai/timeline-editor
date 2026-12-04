@@ -69,6 +69,9 @@ function computeBoxSelectHitTest(
           sourceRows: state.instancedTrackSources,
           tracks: state.tracks,
           animatables: state.animatables,
+          // As the rows the canvas shows match: a search for a control's
+          // given name keeps its keys selectable by a box.
+          controlOverrides: state.controlOverrides,
         }),
       )
     : viewRowIds;

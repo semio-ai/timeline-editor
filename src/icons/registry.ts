@@ -2,7 +2,12 @@ import { defaultIconRegistry, createSolarIcon as solar } from "@semio/ui";
 import { Pen, Settings as SolarSettings } from "@solar-icons/react-perf/LineDuotone";
 import { MenuDots } from "@solar-icons/react-perf/Bold";
 import { Text } from "@solar-icons/react-perf/Linear";
-import { Hashtag, DangerTriangle, ClockCircle } from "@solar-icons/react-perf/LineDuotone";
+import {
+  Hashtag,
+  DangerTriangle,
+  DangerCircle,
+  ClockCircle,
+} from "@solar-icons/react-perf/LineDuotone";
 import { IconPercent } from "@semio/ui";
 import { type IconRegistry } from "@semio/ui";
 import { IconFolderClosed } from "@semio/ui";
@@ -146,6 +151,8 @@ export const animationIconRegistry = {
   "align-keys": solar(AlignHorizontalCenter),
   "color-picker": solar(Palette2),
   alert: solar(DangerTriangle),
+  /** A row status marker or entry holding only notes; `alert` marks a violation or warning. */
+  "danger-circle": solar(DangerCircle),
   /** @deprecated Use time-display or sort-created for the respective control. */
   clock: solar(ClockCircle),
   "workspace-toggle": defaultIconRegistry["chevron-down"],

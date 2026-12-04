@@ -9,6 +9,7 @@ import {
   NameContextProvider,
   LocalGlobalTransformContextProvider,
   createTestAnimationStore,
+  type ControlListGroup,
 } from "@semio/timeline-editor";
 import { testTrackEvaluator } from "@semio/timeline-editor";
 
@@ -25,16 +26,41 @@ const meta = {
 export default meta;
 type Story = StoryObj<typeof meta>;
 
-function ControlsList(): ReactNode {
-  return <AnimatableControlList listClassName="gap-0 p-3" />;
+function ControlsList({ tree }: { tree?: ControlListGroup[] }): ReactNode {
+  return <AnimatableControlList listClassName="gap-0 p-3" tree={tree} />;
+}
+
+/**
+ * The test store's controls in host-defined nested groups: the animatables
+ * with an axis group of their own under "Grouped › Vectors", the rest as
+ * "Grouped"'s own controls. Every row keeps its status column (slot E) after
+ * the key strip, empty where the row reports nothing.
+ */
+function nestedTree(store: import("@semio/timeline-editor").AnimationStore): ControlListGroup[] {
+  const animatables = Object.values(store.getState().animatables);
+  return [
+    {
+      id: "grouped",
+      label: "Grouped",
+      children: [
+        {
+          id: "grouped:vectors",
+          label: "Vectors",
+          animatableIds: animatables.filter((a) => a.group).map((a) => a.id),
+        },
+      ],
+      animatableIds: animatables.filter((a) => !a.group).map((a) => a.id),
+    },
+  ];
 }
 
 /**
  * A standalone sheet using the test evaluator and an injected values store.
  */
-function AnimationSheetWithControls(): ReactNode {
+function AnimationSheetWithControls({ nested = false }: { nested?: boolean }): ReactNode {
   const store = useMemo(() => createTestAnimationStore(), []);
   const values = useMemo(() => valuesDataStore(createValuesStore()), []);
+  const tree = useMemo(() => (nested ? nestedTree(store) : undefined), [nested, store]);
   const [ref, bounds] = useMeasure();
   useEffect(() => attachTestEvaluator(store), [store]);
 
@@ -49,7 +75,7 @@ function AnimationSheetWithControls(): ReactNode {
                   <AnimationSheet height={bounds.height || 600} />
                 </div>
                 <div className="overflow-y-auto border-l border-neutral-800 bg-neutral-950">
-                  <ControlsList />
+                  <ControlsList tree={tree} />
                 </div>
               </div>
             </LocalGlobalTransformContextProvider>
@@ -62,6 +88,11 @@ function AnimationSheetWithControls(): ReactNode {
 
 export const Preview: Story = {
   render: () => <AnimationSheetWithControls />,
+};
+
+/** The control list nesting its rows in host-defined groups. */
+export const NestedGroups: Story = {
+  render: () => <AnimationSheetWithControls nested />,
 };
 
 function attachTestEvaluator(store: import("@semio/timeline-editor").AnimationStore) {

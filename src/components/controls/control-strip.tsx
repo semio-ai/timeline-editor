@@ -37,6 +37,8 @@ export interface ControlStripProps {
   centerDashed?: boolean;
   centerDeemphasize?: boolean;
   centerAltText?: string;
+  /** Why the center action is unavailable, said in its tooltip in place of "(Disabled)". */
+  centerDisabledReason?: string;
 }
 
 export function ControlStrip({
@@ -62,6 +64,7 @@ export function ControlStrip({
   centerDashed = false,
   centerDeemphasize = false,
   centerAltText,
+  centerDisabledReason,
 }: ControlStripProps) {
   const prevDisabled = disabled || !prevEnabled || !onPrev;
   const nextDisabled = disabled || !nextEnabled || !onNext;
@@ -94,7 +97,14 @@ export function ControlStrip({
           className={prevVisible ? undefined : "opacity-20"}
         />
       </Tooltip>
-      <Tooltip invert content={getCenterTooltipText(centerDisabled, centerAltText)}>
+      <Tooltip
+        invert
+        content={
+          centerDisabled && centerDisabledReason
+            ? centerDisabledReason
+            : getCenterTooltipText(centerDisabled, centerAltText)
+        }
+      >
         <Button
           size="fit"
           color={color}

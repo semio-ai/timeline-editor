@@ -25,7 +25,10 @@ import { buildTrackKey } from "../utils/track-key";
  * `trackFilter`. Consumers that render view-aware aggregates (global row,
  * group rows) resolve through the twin first and fall back to the base row
  * when no twin exists — so a twin is only emitted when it actually differs
- * from the base row. Twins with no surviving entries are dropped entirely.
+ * from the base row. Twins with no surviving entries are dropped, except the
+ * global row's: a view whose picker includes no track has an empty global
+ * twin, since falling back to the base global row would read every track
+ * the picker excluded (its key strip, its violation marker).
  */
 export function updateViewFilteredSourceRows(
   api: AnimationApi,
@@ -39,13 +42,14 @@ export function updateViewFilteredSourceRows(
       sourceRowIdsByView: state.sourceRowIdsByView,
       tracks: state.tracks,
       animatables: state.animatables,
+      controlOverrides: state.controlOverrides,
       // Load-bearing: a fresh `global` row identity signals that
       // `updateInstancedTrackSources` rebuilt the row table, which is our
       // cue to regenerate filtered twins. The value isn't read below — it
       // exists purely to trigger re-fires. Do not remove as "unused."
       instancedTrackSourcesToken: state.instancedTrackSources.global,
     }),
-    ({ editorViews, sourceRowIds, sourceRowIdsByView, tracks, animatables }) => {
+    ({ editorViews, sourceRowIds, sourceRowIdsByView, tracks, animatables, controlOverrides }) => {
       const state = get();
       const sourceRows = state.instancedTrackSources;
       const normalizedRowLookup = normalizeVisibleSourceRowIds(sourceRowIds);
@@ -67,6 +71,7 @@ export function updateViewFilteredSourceRows(
                 sourceRows,
                 tracks,
                 animatables,
+                controlOverrides,
               }),
             )
           : viewRowLookup;
@@ -96,7 +101,7 @@ export function updateViewFilteredSourceRows(
           const filteredData = row.data.filter((_, index) =>
             visibleTrackKeys.has(entryKeys[index]),
           );
-          if (filteredData.length === 0) return;
+          if (filteredData.length === 0 && rowId !== "global") return;
           if (filteredData.length === row.data.length) return;
 
           const filteredRowId = buildFilteredSourceRowId(viewId, rowId);

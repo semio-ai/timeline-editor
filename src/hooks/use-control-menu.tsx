@@ -111,7 +111,8 @@ export function useControlMenu({
   );
 
   const {
-    updateControlColor,
+    setControlOverride,
+    updateTrack,
     setTracksVisible,
     setTracksMuted,
     setTracksLocked,
@@ -126,7 +127,8 @@ export function useControlMenu({
     insertKeypointsAtWorldStamp,
   } = useAnimationStore(
     useShallow((state: AnimationActions) => ({
-      updateControlColor: state.updateControlColor,
+      setControlOverride: state.setControlOverride,
+      updateTrack: state.updateTrack,
       setTracksVisible: state.setTracksVisible,
       setTracksMuted: state.setTracksMuted,
       setTracksLocked: state.setTracksLocked,
@@ -196,11 +198,34 @@ export function useControlMenu({
     setTracksLocked(sourceIds, nextToggleValue(rowLocked));
   }, [sourceIds, rowLocked, rowReadonly, setTracksLocked]);
 
+  const rowAnimatableIds = useAnimationStore(
+    useShallow((state: AnimationData) =>
+      uniq(
+        trackIds
+          .map((id) => state.tracks[id]?.animatableId)
+          .filter((id): id is string => Boolean(id)),
+      ),
+    ),
+  );
+  // Tracks of no control: they have no control to carry a colour, so each
+  // keeps its own.
+  const controlFreeTracks = useAnimationStore(
+    useShallow((state: AnimationData) =>
+      trackIds
+        .map((id) => state.tracks[id])
+        .filter((track): track is NonNullable<typeof track> => !!track && !track.animatableId),
+    ),
+  );
+
   const handleChangeColor = useCallback(
     (v: string) => {
-      if (trackIds[0]) updateControlColor(trackIds[0], v);
+      // Every track of a control shares its colour, so a row's recolour is the control's.
+      rowAnimatableIds.forEach((id) => setControlOverride(id, { color: v }));
+      controlFreeTracks.forEach((track) =>
+        updateTrack({ id: track.id, settings: { ...track.settings, color: v } }),
+      );
     },
-    [trackIds, updateControlColor],
+    [rowAnimatableIds, controlFreeTracks, setControlOverride, updateTrack],
   );
 
   // ── Keyframe callbacks ───────────────────────────────────────────────

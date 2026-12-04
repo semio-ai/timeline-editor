@@ -1,6 +1,7 @@
 import { useContext, createContext, ReactNode, useMemo } from "react";
 import { uniq } from "lodash";
 import { useShallow } from "zustand/shallow";
+import { controlName, overriddenName } from "../functions/control-appearance";
 import { useAnimationStore } from "./use-animation-store";
 
 /**
@@ -15,26 +16,29 @@ const DEFAULT_NAME_MAP: NameLookup = { default: "Unknown" };
 export const NameContext = createContext<NameLookup>(DEFAULT_NAME_MAP);
 
 export function NameContextProvider({ children }: { children: ReactNode }) {
-  const [tracks, animatables] = useAnimationStore(
-    useShallow((state) => [state.tracks, state.animatables]),
+  const [tracks, animatables, controlOverrides] = useAnimationStore(
+    useShallow((state) => [state.tracks, state.animatables, state.controlOverrides]),
   );
 
+  // A new lookup each time, never the shared default: a context consumer
+  // re-renders only when the value it gets is a different object.
   const nameMap = useMemo(() => {
-    const trackNames = Object.entries(tracks).reduce((acc, [id, track]) => {
-      acc[id] =
+    const lookup: NameLookup = { ...DEFAULT_NAME_MAP };
+    const source = { animatables, controlOverrides };
+    for (const [id, track] of Object.entries(tracks)) {
+      lookup[id] =
+        overriddenName(controlOverrides, track.animatableId) ||
         track.name ||
-        animatables[track.animatableId]?.name ||
+        controlName(source, track.animatableId) ||
         track.animatableId ||
         id ||
         "Unknown";
-      return acc;
-    }, DEFAULT_NAME_MAP);
-    const animatableNames = Object.entries(animatables).reduce((acc, [id, animatable]) => {
-      acc[id] = animatable.name || "Unknown";
-      return acc;
-    }, trackNames);
-    return animatableNames;
-  }, [tracks, animatables]);
+    }
+    for (const id of Object.keys(animatables)) {
+      lookup[id] = controlName(source, id) || "Unknown";
+    }
+    return lookup;
+  }, [tracks, animatables, controlOverrides]);
 
   return <NameContext.Provider value={nameMap}>{children}</NameContext.Provider>;
 }
