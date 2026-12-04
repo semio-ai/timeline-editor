@@ -37,15 +37,17 @@ npx vite build --config bench/vite.config.mjs   # writes bench-dist/local
 
 ## What each scenario does
 
-| Scenario                               | Action                                                            | Read it as                                                       |
-| -------------------------------------- | ----------------------------------------------------------------- | ---------------------------------------------------------------- |
-| open                                   | Mounts the sheet on a fresh store                                 | Busy time: until a second passes with no slow frame              |
-| view: spline, preview, transition, key | Switches every view's track render                                | The same busy time                                               |
-| hover sweep                            | Moves the pointer across the first row, one move per frame        | Frame time p95                                                   |
-| held drag                              | Rests on a key, presses, drags it across 30 keys and releases     | Frame time p95                                                   |
-| pan and zoom                           | Pans half a viewport, then zooms out and back, one step per frame | Frame time p95                                                   |
-| playback                               | Advances the playhead from the frame clock for 300 frames         | Frame time p95                                                   |
-| idle 5 s                               | Nothing                                                           | Canvas frames: how often the timeline draws when nothing changes |
+| Scenario                               | Action                                                             | Read it as                                                       |
+| -------------------------------------- | ------------------------------------------------------------------ | ---------------------------------------------------------------- |
+| open                                   | Mounts the sheet on a fresh store                                  | Busy time: until a second passes with no slow frame              |
+| view: spline, preview, transition, key | Switches every view's track render                                 | The same busy time                                               |
+| hover sweep                            | Moves the pointer across the first row, one move per frame         | Frame time p95                                                   |
+| held drag                              | Rests on a key, presses, drags it across 30 keys and releases      | Frame time p95                                                   |
+| pan and zoom                           | Pans half a viewport, then zooms out and back, one step per frame  | Frame time p95                                                   |
+| playback                               | Advances the playhead from the frame clock for 300 frames          | Frame time p95                                                   |
+| resize                                 | Narrows the sheet to 60% and back, then halves its height and back | Frame time p95, and frames that drew a canvas stretched          |
+| idle 5 s                               | Nothing                                                            | Canvas frames: how often the timeline draws when nothing changes |
+| gpu loss                               | Loses every timeline WebGL context and restores it                 | Time to the first draw after restore, and whether it took input  |
 
 A frame counts as slow for the busy time when it takes over twice the sheet's
 own resting frame, measured before the run, or 50 ms if that is longer. A
@@ -65,6 +67,8 @@ Chromium only, long-task time and JS heap.
 - Each build draws as it ships. The base timeline draws every frame and the
   prototype only when something changes, so idle and playback differ by
   design.
-- GPU memory, and what happens when the GPU process is lost, are not
-  measured here. Safari's Web Inspector (Timelines, Memory) and Chrome's task
-  manager give the first by hand.
+- The GPU-loss scenario uses the browser's own context-loss path
+  (`WEBGL_lose_context`). Safari's GPU process exiting can go further and
+  refuse new contexts for the rest of the page, which no page can reproduce.
+- GPU memory is not measured here. Safari's Web Inspector (Timelines,
+  Memory) and Chrome's task manager give it by hand.

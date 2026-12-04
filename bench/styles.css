@@ -82,3 +82,8 @@ body,
   flex: 1 1 0;
   min-height: 0;
 }
+
+.bench-result td.bench-note {
+  text-align: left;
+  color: #555;
+}

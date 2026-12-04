@@ -110,7 +110,9 @@
         "held drag": ["frameP95Ms", "p95 frame ms"],
         "pan and zoom": ["frameP95Ms", "p95 frame ms"],
         playback: ["frameP95Ms", "p95 frame ms"],
+        resize: ["frameP95Ms", "p95 frame ms"],
         "idle 5 s": ["canvasFrames", "canvas frames"],
+        "gpu loss": ["durationMs", "ms to redraw"],
       };
 
       const groups = new Map();
@@ -150,7 +152,11 @@
                 else if (v > base * 1.2) cls = "worse";
               }
               // A step that never settled ran into the time limit: its time is not a measurement.
-              const mark = found[i]?.timedOut ? " (never settled)" : "";
+              const mark = found[i]?.timedOut
+                ? " (never settled)"
+                : found[i]?.detail
+                  ? ` (${found[i].detail})`
+                  : "";
               return `<td class="${cls}">${v}${mark}</td>`;
             })
             .join("");

@@ -21,6 +21,7 @@ installDrawCounter();
 const BUILD = (import.meta.env.VITE_BENCH_BUILD as string | undefined) ?? "local";
 const COMMIT = (import.meta.env.VITE_BENCH_COMMIT as string | undefined) ?? "unknown";
 const STORAGE_KEY = "timeline-bench:results";
+const params = new URLSearchParams(window.location.search);
 
 const SIZES = [
   { label: "8 tracks × 120 keys", tracks: 8, keys: 120 },
@@ -35,7 +36,6 @@ const FONTS = {
 };
 
 function Bench(): ReactNode {
-  const params = new URLSearchParams(window.location.search);
   const [sizeIndex, setSizeIndex] = useState(() => (params.get("size") === "large" ? 1 : 0));
   const size = SIZES[sizeIndex];
   const [mount, setMount] = useState(0);
@@ -78,9 +78,21 @@ function Bench(): ReactNode {
             setShown(true);
           }),
         store: () => storeRef.current as unknown as BenchStore,
+        sheetElement: () => document.querySelector<HTMLElement>("[data-bench-sheet]"),
         viewport: { get: () => viewportMotion.get(), set: setViewport },
       },
-      { build: BUILD, commit: COMMIT, tracks: size.tracks, keys: size.keys, onProgress: setStatus },
+      {
+        build: BUILD,
+        commit: COMMIT,
+        tracks: size.tracks,
+        keys: size.keys,
+        // `?only=hover sweep,gpu loss` runs just those scenarios, for checking one change.
+        only: params
+          .get("only")
+          ?.split(",")
+          .map((name) => name.trim()),
+        onProgress: setStatus,
+      },
     );
     saveResult(outcome);
     setResult(outcome);
@@ -179,6 +191,7 @@ function Sheet({ store, onReady }: { store: AnimationStore; onReady: () => void 
             hostRef.current = el;
           }}
           className="bench-sheet"
+          data-bench-sheet=""
         >
           <AnimationSheet fonts={FONTS} height={bounds.height > 0 ? bounds.height : 600} />
         </div>
@@ -212,6 +225,7 @@ function ResultTable({ result }: { result: RunResult }): ReactNode {
             <th>Draw calls</th>
             <th>Long tasks (ms)</th>
             <th>Heap (MB)</th>
+            <th>Notes</th>
           </tr>
         </thead>
         <tbody>
@@ -228,6 +242,7 @@ function ResultTable({ result }: { result: RunResult }): ReactNode {
               <td>{s.drawCalls}</td>
               <td>{s.longTaskMs ?? "–"}</td>
               <td>{s.heapMB ?? "–"}</td>
+              <td className="bench-note">{s.detail ?? (s.timedOut ? "never settled" : "")}</td>
             </tr>
           ))}
         </tbody>

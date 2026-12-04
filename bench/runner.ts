@@ -30,6 +30,14 @@ export interface StepResult {
   heapMB: number | null;
   /** The page never settled within the time allowed; `durationMs` is that limit. */
   timedOut: boolean;
+  /** What a scenario found that the numbers do not say, such as how drawing resumed. */
+  detail: string | null;
+}
+
+/** What a scenario can report in place of the step's own timing. */
+interface StepOutcome {
+  durationMs?: number;
+  detail?: string;
 }
 
 export interface Environment {
@@ -60,6 +68,8 @@ export interface BenchHost {
   remount: () => Promise<void>;
   /** The current store, as the sheet reads it. */
   store: () => BenchStore;
+  /** The element the sheet fills; a scenario resizes it as a host's layout would. */
+  sheetElement: () => HTMLElement | null;
   /** The horizontal viewport, in ms, and a way to set it. */
   viewport: { get: () => [number, number]; set: (start: number, end: number) => void };
 }
@@ -85,6 +95,8 @@ export interface BenchStore {
 // --- Canvas draw counting -------------------------------------------------
 
 const draws = { calls: 0 };
+/** Every WebGL context created, so a scenario can lose and restore them. */
+const contexts: { canvas: HTMLCanvasElement; gl: WebGLRenderingContext }[] = [];
 const DRAW_METHODS = [
   "drawArrays",
   "drawElements",
@@ -110,6 +122,7 @@ export function installDrawCounter(): void {
     const context = original.call(this, type, attrs) as Record<string, unknown> | null;
     if (context && type.startsWith("webgl") && !context.__benchWrapped) {
       context.__benchWrapped = true;
+      contexts.push({ canvas: this, gl: context as unknown as WebGLRenderingContext });
       for (const name of DRAW_METHODS) {
         const method = context[name];
         if (typeof method !== "function") continue;
@@ -290,6 +303,8 @@ export interface RunOptions {
   commit: string;
   tracks: number;
   keys: number;
+  /** Scenario names to run; the rest are skipped. Opening the sheet always runs. */
+  only?: string[];
   onProgress?: (message: string) => void;
 }
 
@@ -310,14 +325,15 @@ export async function runBenchmark(host: BenchHost, options: RunOptions): Promis
   const sampler = new FrameSampler();
   const steps: StepResult[] = [];
 
-  const step = async (name: string, action: () => Promise<void>, settle = true) => {
+  const step = async (name: string, action: () => Promise<void | StepOutcome>, settle = true) => {
     progress(`Running: ${name}`);
     const longStart = longTasks.length;
     const drawStart = draws.calls;
     const t0 = performance.now();
     sampler.start();
+    let outcome: void | StepOutcome = undefined;
     try {
-      await action();
+      outcome = await action();
     } catch (error) {
       errors.push(`${name}: ${String(error).slice(0, 300)}`);
     }
@@ -331,7 +347,7 @@ export async function runBenchmark(host: BenchHost, options: RunOptions): Promis
       : null;
     steps.push({
       name,
-      durationMs: Math.round(end - t0),
+      durationMs: Math.round(outcome?.durationMs ?? end - t0),
       frames: intervals.length,
       frameP50Ms: round1(percentile(sorted, 50)),
       frameP95Ms: round1(percentile(sorted, 95)),
@@ -342,6 +358,7 @@ export async function runBenchmark(host: BenchHost, options: RunOptions): Promis
       longTaskMs,
       heapMB: heapMB(),
       timedOut,
+      detail: outcome?.detail ?? null,
     });
     await sleep(300);
   };
@@ -452,6 +469,8 @@ export async function runBenchmark(host: BenchHost, options: RunOptions): Promis
     false,
   );
 
+  await step("resize", () => resizeSheet(host), false);
+
   await step(
     "idle 5 s",
     async () => {
@@ -459,6 +478,8 @@ export async function runBenchmark(host: BenchHost, options: RunOptions): Promis
     },
     false,
   );
+
+  await step("gpu loss", () => loseAndRestore(), false);
 
   window.removeEventListener("error", onError);
   const rect = document.documentElement.getBoundingClientRect();
@@ -478,6 +499,101 @@ export async function runBenchmark(host: BenchHost, options: RunOptions): Promis
     steps,
     errors,
   };
+}
+
+/**
+ * Narrows the sheet to 60% of its width and back, then shortens it to half
+ * its height and back, one step per frame, as dragging a panel edge does.
+ * Each frame it checks every canvas's drawing buffer against the size the
+ * canvas shows at: a buffer that has not caught up draws the timeline
+ * stretched, out of line with the track list and toolbar beside it.
+ */
+async function resizeSheet(host: BenchHost): Promise<StepOutcome> {
+  const sheet = host.sheetElement();
+  if (!sheet) return { detail: "no sheet element to resize" };
+  const width = sheet.clientWidth;
+  const height = sheet.clientHeight;
+  const canvases = () => [...sheet.querySelectorAll("canvas")].filter((c) => c.clientWidth > 0);
+  // Each canvas's buffer pixels per CSS pixel at rest, which a renderer may cap below the device's.
+  const ratio = new Map(canvases().map((c) => [c, c.width / c.clientWidth]));
+  let checked = 0;
+  let stretched = 0;
+  const check = () => {
+    checked += 1;
+    const off = canvases().some((c) => {
+      const r = ratio.get(c) ?? window.devicePixelRatio;
+      return (
+        Math.abs(c.width - c.clientWidth * r) > 2 || Math.abs(c.height - c.clientHeight * r) > 2
+      );
+    });
+    if (off) stretched += 1;
+  };
+  const frames = 120;
+  try {
+    for (let i = 1; i <= frames; i += 1) {
+      sheet.style.width = `${String(width * (1 - 0.4 * Math.sin((i / frames) * Math.PI)))}px`;
+      await nextFrame();
+      check();
+    }
+    sheet.style.width = "";
+    for (let i = 1; i <= frames; i += 1) {
+      sheet.style.flex = `0 0 ${String(height * (1 - 0.5 * Math.sin((i / frames) * Math.PI)))}px`;
+      await nextFrame();
+      check();
+    }
+  } finally {
+    sheet.style.width = "";
+    sheet.style.flex = "";
+  }
+  await nextFrame();
+  return { detail: `${String(stretched)} of ${String(checked)} frames drew a canvas stretched` };
+}
+
+/**
+ * Loses every timeline WebGL context, restores them half a second later, and
+ * times how long the timeline takes to draw again. A timeline that draws only
+ * on change may wait for something to change before it redraws, so after two
+ * seconds without a draw the pointer moves over it once.
+ *
+ * This is the browser's own context-loss path, the one `WEBGL_lose_context`
+ * drives. It is not the same as Safari's GPU process exiting, after which the
+ * browser may refuse new contexts altogether, but it is repeatable and shows
+ * whether the timeline rebuilds at all.
+ */
+async function loseAndRestore(): Promise<StepOutcome> {
+  const live = contexts.filter((c) => c.canvas.isConnected);
+  const handles = live
+    .map((c) => c.gl.getExtension("WEBGL_lose_context"))
+    .filter((ext): ext is WEBGL_lose_context => ext !== null);
+  if (handles.length === 0) return { detail: "no context could be lost" };
+  for (const ext of handles) ext.loseContext();
+  await sleep(500);
+  for (const ext of handles) ext.restoreContext();
+  const restoredAt = performance.now();
+  const before = draws.calls;
+
+  const waitForDraw = async (untilMs: number) => {
+    while (performance.now() - restoredAt < untilMs) {
+      await nextFrame();
+      if (draws.calls !== before) return performance.now() - restoredAt;
+    }
+    return undefined;
+  };
+
+  const unprompted = await waitForDraw(2000);
+  if (unprompted !== undefined) {
+    return { durationMs: unprompted, detail: `${handles.length} contexts; redrew on its own` };
+  }
+  const canvas = tracksCanvas();
+  pointer("pointermove", canvas.left + canvas.width / 2, canvas.top + canvas.height / 2, 0);
+  const prompted = await waitForDraw(6000);
+  if (prompted !== undefined) {
+    return {
+      durationMs: prompted,
+      detail: `${handles.length} contexts; redrew only after the pointer moved`,
+    };
+  }
+  return { durationMs: 6000, detail: `${handles.length} contexts; never redrew` };
 }
 
 /**
