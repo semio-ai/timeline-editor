@@ -17,6 +17,7 @@ import { buildTrackKey } from "../utils/track-key";
 import type { ProjectedTrackView, SelectionCleanup, TrackDiffOp } from "../types/util/diff";
 import type { SimpleTrack } from "../types/data/simple-track";
 import { aggregateRowTime, computeRowData, resolveRowTransform } from "./compute-row-data";
+import { groupHolders } from "./group-holders";
 import { sameInputs, type ReusableRow, type ReusableRows } from "./row-reuse";
 import {
   computeSubjectViolations,
@@ -239,6 +240,7 @@ export function buildDerivedSnapshotWithRows(
     durationOf,
     hostViolations: inputs.hostViolations,
     hostEntityViolations: inputs.hostEntityViolations,
+    holdsGroup: groupHolders(inputs.instancedTrackSources),
   };
   Object.values(inputs.instancedTrackSources).forEach((sourceRow) => {
     const rowInputs = rowInputsOf(sourceRow, inputs, canonicalViolationsByTrackKey, rowContext);

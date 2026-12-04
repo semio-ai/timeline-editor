@@ -31,6 +31,14 @@ export interface Violation {
    */
   subject?: string;
   /**
+   * For an entity's violation about some of its controls, the host control
+   * group that holds them (`ControlListGroup.id`), in the rows of instance
+   * `instanceId`: the violation sits on that group's row and every row
+   * holding it, as a track's sits on the rows holding its track. Where the
+   * group has no row, the entity's row and the timeline's still show it.
+   */
+  group?: { id: string; instanceId: string };
+  /**
    * The worst value in the range, when it occurs and the limit it broke, for a
    * violation whose host measured them; in the track's value units per
    * second to the kind's power (rad/s² for an angular acceleration), N·m or N
@@ -55,11 +63,14 @@ export interface ViolationDetail {
  * - Jerk: third derivative exceeds allowed range.
  * - Torque: the force a joint needs exceeds what its actuator delivers.
  * - Rate: enumerated value changes too frequently.
+ * - Reach: a rig's solved pose falls short of what its target asks for, or
+ *   the target cannot be placed at all.
  *
  * The editor checks Upper, Lower, Velocity and Rate itself on every track
  * the host does not check (`AnimationData.hostViolations`); on a track the host
  * checks, every violation is the host's, and Acceleration, Jerk and Torque come
- * from the host only.
+ * from the host only. Reach is the host's, about a rig target rather than a
+ * track's values.
  */
 export enum ViolationType {
   Upper = "upper",
@@ -69,4 +80,5 @@ export enum ViolationType {
   Jerk = "jerk",
   Torque = "torque",
   Rate = "rate",
+  Reach = "reach",
 }

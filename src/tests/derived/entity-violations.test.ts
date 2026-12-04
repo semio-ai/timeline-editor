@@ -142,3 +142,69 @@ describe("a row over several instances", () => {
     expect(drawn(store, key, "tracked")).toEqual({ start: 100, end: 200 });
   });
 });
+
+describe("an entity's violation that names a control group", () => {
+  const SHARED = "alpha-shared-instance";
+  const rowOf = (segment: string) => `${NAMESPACE_IDS.ALPHA}/${SHARED}/${segment}`;
+  const grouped = async () => {
+    const store = createTestAnimationStore({ trackEvaluator: testTrackEvaluator });
+    const animatableOf = (trackId: string) => store.getState().tracks[trackId]!.animatableId;
+    store.setState({
+      controlGroups: {
+        [NAMESPACE_IDS.ALPHA]: [
+          {
+            id: "pose",
+            label: "Pose",
+            children: [
+              { id: "pose:a", label: "A", animatableIds: [animatableOf(TRACK_IDS.SCALE)] },
+              { id: "pose:b", label: "B", animatableIds: [animatableOf(TRACK_IDS.OPACITY)] },
+            ],
+          },
+        ],
+      },
+    });
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    return store;
+  };
+  const shown = (store: Awaited<ReturnType<typeof grouped>>, rowId: string, id: string) =>
+    store.getState().derivedSnapshot?.rows[rowId]?.computed.violationSet.violations[id] !==
+    undefined;
+
+  test("sits on that group's row and every row holding it, and on no sibling's or track's", async () => {
+    const store = await grouped();
+    const reach: Violation = {
+      ...own(NAMESPACE_IDS.ALPHA, "Pose A not reached"),
+      type: ViolationType.Reach,
+      group: { id: "pose:a", instanceId: SHARED },
+    };
+    store.setState({ hostEntityViolations: { [NAMESPACE_IDS.ALPHA]: [reach] } });
+    for (const rowId of [
+      rowOf("host:pose:a"),
+      rowOf("host:pose"),
+      `instance:${NAMESPACE_IDS.ALPHA}/${SHARED}`,
+      entityRowId(NAMESPACE_IDS.ALPHA),
+      "global",
+    ])
+      expect(shown(store, rowId, reach.id), rowId).toBe(true);
+    for (const rowId of [
+      rowOf("host:pose:b"),
+      rowOf(TRACK_IDS.SCALE),
+      `instance:${NAMESPACE_IDS.ALPHA}/alpha-exclusive-instance`,
+    ])
+      expect(shown(store, rowId, reach.id), rowId).toBe(false);
+  });
+
+  test("sits only on the entity's row and the timeline's when the group has no row in its instance", async () => {
+    const store = await grouped();
+    const reach: Violation = {
+      ...own(NAMESPACE_IDS.ALPHA, "Pose A not reached"),
+      type: ViolationType.Reach,
+      group: { id: "pose:a", instanceId: "alpha-exclusive-instance" },
+    };
+    store.setState({ hostEntityViolations: { [NAMESPACE_IDS.ALPHA]: [reach] } });
+    expect(shown(store, entityRowId(NAMESPACE_IDS.ALPHA), reach.id)).toBe(true);
+    expect(shown(store, "global", reach.id)).toBe(true);
+    expect(shown(store, rowOf("host:pose:a"), reach.id)).toBe(false);
+    expect(shown(store, rowOf("host:pose"), reach.id)).toBe(false);
+  });
+});
