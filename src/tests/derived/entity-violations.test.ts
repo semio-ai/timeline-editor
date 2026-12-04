@@ -146,8 +146,9 @@ describe("a row over several instances", () => {
 describe("an entity's violation that names a control group", () => {
   const SHARED = "alpha-shared-instance";
   const rowOf = (segment: string) => `${NAMESPACE_IDS.ALPHA}/${SHARED}/${segment}`;
-  const grouped = async () => {
-    const store = createTestAnimationStore({ trackEvaluator: testTrackEvaluator });
+  type Store = ReturnType<typeof createTestAnimationStore>;
+  /** Sets `pose`'s two children to hold the controls of these tracks. */
+  const regroup = async (store: Store, a: string[], b: string[]) => {
     const animatableOf = (trackId: string) => store.getState().tracks[trackId]!.animatableId;
     store.setState({
       controlGroups: {
@@ -156,16 +157,25 @@ describe("an entity's violation that names a control group", () => {
             id: "pose",
             label: "Pose",
             children: [
-              { id: "pose:a", label: "A", animatableIds: [animatableOf(TRACK_IDS.SCALE)] },
-              { id: "pose:b", label: "B", animatableIds: [animatableOf(TRACK_IDS.OPACITY)] },
+              { id: "pose:a", label: "A", animatableIds: a.map(animatableOf) },
+              { id: "pose:b", label: "B", animatableIds: b.map(animatableOf) },
             ],
           },
         ],
       },
     });
     await new Promise((resolve) => setTimeout(resolve, 0));
+  };
+  const grouped = async () => {
+    const store = createTestAnimationStore({ trackEvaluator: testTrackEvaluator });
+    await regroup(store, [TRACK_IDS.SCALE], [TRACK_IDS.OPACITY]);
     return store;
   };
+  const reachOn = (group: string, instanceId = SHARED): Violation => ({
+    ...own(NAMESPACE_IDS.ALPHA, `${group} not reached`),
+    type: ViolationType.Reach,
+    group: { id: group, instanceId },
+  });
   const shown = (store: Awaited<ReturnType<typeof grouped>>, rowId: string, id: string) =>
     store.getState().derivedSnapshot?.rows[rowId]?.computed.violationSet.violations[id] !==
     undefined;
@@ -206,5 +216,76 @@ describe("an entity's violation that names a control group", () => {
     expect(shown(store, "global", reach.id)).toBe(true);
     expect(shown(store, rowOf("host:pose:a"), reach.id)).toBe(false);
     expect(shown(store, rowOf("host:pose"), reach.id)).toBe(false);
+  });
+
+  test("sits on the closest enclosing group drawn in its instance when its own group draws no row", async () => {
+    const store = createTestAnimationStore({ trackEvaluator: testTrackEvaluator });
+    await regroup(store, [], [TRACK_IDS.SCALE, TRACK_IDS.OPACITY]);
+    expect(store.getState().instancedTrackSources[rowOf("host:pose:a")]).toBeUndefined();
+    const reach = reachOn("pose:a");
+    store.setState({ hostEntityViolations: { [NAMESPACE_IDS.ALPHA]: [reach] } });
+    expect(shown(store, rowOf("host:pose"), reach.id)).toBe(true);
+    expect(shown(store, `instance:${NAMESPACE_IDS.ALPHA}/${SHARED}`, reach.id)).toBe(true);
+    // The sibling holds none of the group's controls.
+    expect(shown(store, rowOf("host:pose:b"), reach.id)).toBe(false);
+  });
+
+  test("leaves the rows above a group that moves out from under them, though they draw the same tracks", async () => {
+    const store = await grouped();
+    const reach = reachOn("pose:a");
+    store.setState({ hostEntityViolations: { [NAMESPACE_IDS.ALPHA]: [reach] } });
+    expect(shown(store, rowOf("host:pose"), reach.id)).toBe(true);
+    const poseSource = store.getState().instancedTrackSources[rowOf("host:pose")];
+    // `pose:a` moves, emptied, under a group of no tracks: `pose` keeps both
+    // tracks through its other child, and holds the group no longer.
+    const animatableOf = (trackId: string) => store.getState().tracks[trackId]!.animatableId;
+    store.setState({
+      controlGroups: {
+        [NAMESPACE_IDS.ALPHA]: [
+          {
+            id: "pose",
+            label: "Pose",
+            children: [
+              {
+                id: "pose:b",
+                label: "B",
+                animatableIds: [TRACK_IDS.SCALE, TRACK_IDS.OPACITY].map(animatableOf),
+              },
+            ],
+          },
+          { id: "spare", label: "Spare", children: [{ id: "pose:a", label: "A" }] },
+        ],
+      },
+    });
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(store.getState().instancedTrackSources[rowOf("host:pose")]).toBe(poseSource);
+    expect(shown(store, rowOf("host:pose"), reach.id)).toBe(false);
+    expect(shown(store, `instance:${NAMESPACE_IDS.ALPHA}/${SHARED}`, reach.id)).toBe(false);
+    expect(shown(store, entityRowId(NAMESPACE_IDS.ALPHA), reach.id)).toBe(true);
+  });
+
+  test("moves with the group's rows when only the groups change, though the rows above them do not", async () => {
+    const store = await grouped();
+    const reach = reachOn("pose:a");
+    store.setState({ hostEntityViolations: { [NAMESPACE_IDS.ALPHA]: [reach] } });
+    const instanceRow = `instance:${NAMESPACE_IDS.ALPHA}/${SHARED}`;
+    expect(shown(store, rowOf("host:pose:a"), reach.id)).toBe(true);
+    // Scale moves to the sibling: `pose:a` draws no row, and its parent holds
+    // it through the sibling's row instead, as the climb finds it.
+    await regroup(store, [], [TRACK_IDS.SCALE, TRACK_IDS.OPACITY]);
+    expect(shown(store, rowOf("host:pose:b"), reach.id)).toBe(false);
+    expect(shown(store, rowOf("host:pose"), reach.id)).toBe(true);
+    // A group naming the sibling, whose rows the regrouping keeps, moves on.
+    const sibling = reachOn("pose:b");
+    store.setState({ hostEntityViolations: { [NAMESPACE_IDS.ALPHA]: [sibling] } });
+    await regroup(store, [TRACK_IDS.SCALE, TRACK_IDS.OPACITY], []);
+    expect(shown(store, rowOf("host:pose:a"), sibling.id)).toBe(false);
+    expect(shown(store, rowOf("host:pose"), sibling.id)).toBe(true);
+    expect(shown(store, instanceRow, sibling.id)).toBe(true);
+    // And back: the rows above the group's new row show it, as a fresh build does.
+    await regroup(store, [TRACK_IDS.SCALE], [TRACK_IDS.OPACITY]);
+    expect(shown(store, rowOf("host:pose:b"), sibling.id)).toBe(true);
+    expect(shown(store, rowOf("host:pose"), sibling.id)).toBe(true);
+    expect(shown(store, instanceRow, sibling.id)).toBe(true);
   });
 });

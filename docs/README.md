@@ -306,7 +306,10 @@ solved pose falls short of its target (`Reach`) names the target's group. It
 then also sits on that group's row and every row above it (`groupHolders`, by
 `parentId`), as a track's violation sits on every row holding its track, so a
 marker on a parent row always leads to a child showing the same violation. A
-group with no row in that instance leaves it on the entity's row and the
+group draws a row only where the instance's animation keys one of its
+controls; for one that draws none, the closest group enclosing it in
+`controlGroups` that draws one takes its place, since it holds every control
+the group does. With none, the violation stays on the entity's row and the
 timeline's.
 
 Selected Tracks shows an entity's own violations only

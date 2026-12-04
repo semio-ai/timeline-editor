@@ -35,7 +35,9 @@ export interface Violation {
    * group that holds them (`ControlListGroup.id`), in the rows of instance
    * `instanceId`: the violation sits on that group's row and every row
    * holding it, as a track's sits on the rows holding its track. Where the
-   * group has no row, the entity's row and the timeline's still show it.
+   * group draws no row, the closest group enclosing it in `controlGroups`
+   * that draws one stands in; where none does, the entity's row and the
+   * timeline's still show it.
    */
   group?: { id: string; instanceId: string };
   /**

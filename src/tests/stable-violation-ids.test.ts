@@ -50,6 +50,14 @@ describe("withStableIds", () => {
     expect(after.map((v) => v.id)).toEqual(["upper", "other-track", "later"]);
   });
 
+  it("keeps a violation whose control group changed as a new object with the old id", () => {
+    const before = [{ ...violation("a", 100, 300), group: { id: "arm", instanceId: "i" } }];
+    const moved = { ...violation("x", 100, 300), group: { id: "arm:joints", instanceId: "i" } };
+    const [after] = withStableIds(before, [moved]);
+    expect(after).not.toBe(before[0]);
+    expect(after).toEqual({ ...moved, id: "a" });
+  });
+
   it("gives one previous id to one violation when a violation splits in two", () => {
     const before = [violation("a", 100, 500)];
     const after = withStableIds(before, [violation("x", 100, 200), violation("y", 300, 500)]);
