@@ -43,7 +43,7 @@ import {
 import { ViolationMarker } from "./controls/violation-marker";
 import {
   useControlStatusItems,
-  useRowStatusItems,
+  useGroupStatusItems,
   type RowStatusItem,
 } from "./controls/label-with-notice";
 import { RowNavItem, type RowNavPosition } from "./controls/row-nav-item";
@@ -58,6 +58,8 @@ export type AnimatableControlMode = "track" | "track-missing" | "direct";
 
 /** A direct control's marker counts no track for Selected Tracks. */
 const NO_TRACKS: readonly string[] = [];
+/** A group given no child list. */
+const NO_CHILDREN: readonly string[] = [];
 
 export interface AnimatableControlBaseProps {
   /** Host-supplied property state for direct controls and mixed groups. */
@@ -490,7 +492,11 @@ function AnimatableGroupControl({
   );
 
   const hasTrackGroup = Boolean(sourceRow && sourceRow.data.length > 0);
-  const statusItems = useRowStatusItems(fallbackSourceRow);
+  const statusItems = useGroupStatusItems(
+    fallbackSourceRow,
+    namespaceId,
+    childAnimatableIds ?? NO_CHILDREN,
+  );
   const allReadonly = sourceRow?.data.every((datum) => !datum.editable) ?? false;
 
   // Per-row selection state — group checks if any child trackIds are in keypoints
@@ -704,9 +710,11 @@ function AnimatableGroupControl({
               />
             }
             status={
-              sourceRowId ? (
+              // A group with no track row still carries what the host says
+              // about its controls; its violations come from its track row.
+              sourceRowId || statusItems.length > 0 ? (
                 <ViolationMarker
-                  sourceRowId={sourceRowId}
+                  sourceRowId={sourceRowId ?? fallbackSourceRow.id}
                   trackIds={groupTrackIds}
                   color={resolvedColor}
                   items={statusItems}

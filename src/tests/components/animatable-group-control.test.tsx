@@ -8,15 +8,19 @@ import { AnimationContext } from "../../context";
 import { createTestAnimationStore } from "../../test-fixtures/animation-store-factory";
 import { AnimatableControl } from "../../components/animatable-control";
 import { RowNavContext } from "../../components/controls/row-nav-item";
+import { RowNoticeContext, type RowNotice } from "../../components/controls/label-with-notice";
 import type { AnimationStore } from "../../store";
 
-// The group's menu drawn in place, so its Add All Tracks can be pressed.
+// The group's menu drawn in place, so its Add All Tracks can be pressed; a
+// group with a track row draws the track menu instead, which needs a real
+// menu around it, so its content is left out (`menu.inline`).
+const { menu } = vi.hoisted(() => ({ menu: { inline: true } }));
 vi.mock("@semio/ui", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@semio/ui")>()),
   ContextMenu: ({ children, content }: { children?: ReactNode; content?: ReactNode }) => (
     <>
       {children}
-      {content}
+      {menu.inline && content}
     </>
   ),
 }));
@@ -29,7 +33,10 @@ vi.mock("../../components/canvas-sheet/context-menus/animatable-control-menu", a
   ),
 }));
 
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  menu.inline = true;
+});
 
 /** A store whose two light axes have no track yet, with createTrack watched. */
 function storeWithLights() {
@@ -56,22 +63,31 @@ function storeWithLights() {
 
 function renderGroup(
   store: AnimationStore,
-  props: { hostGroup?: boolean; disabled?: boolean; onToggle?: (next: boolean) => void },
+  props: {
+    hostGroup?: boolean;
+    disabled?: boolean;
+    onToggle?: (next: boolean) => void;
+    sourceRowId?: string;
+    namespaceId?: string;
+  },
+  notice?: RowNotice,
 ) {
   return render(
     <AnimationContext.Provider value={store}>
-      <RowNavContext.Provider value={{ highlight: () => {} }}>
-        <TreeNavRoot highlightedIndex={0} onHighlightedIndexChange={() => {}} total={1}>
-          <AnimatableControl
-            kind="group"
-            groupId="rig"
-            label="Rig"
-            childAnimatableIds={["light.r", "light.g"]}
-            navPosition={{ index: 0, parentIndex: undefined }}
-            {...props}
-          />
-        </TreeNavRoot>
-      </RowNavContext.Provider>
+      <RowNoticeContext.Provider value={notice}>
+        <RowNavContext.Provider value={{ highlight: () => {} }}>
+          <TreeNavRoot highlightedIndex={0} onHighlightedIndexChange={() => {}} total={1}>
+            <AnimatableControl
+              kind="group"
+              groupId="rig"
+              label="Rig"
+              childAnimatableIds={["light.r", "light.g"]}
+              navPosition={{ index: 0, parentIndex: undefined }}
+              {...props}
+            />
+          </TreeNavRoot>
+        </RowNavContext.Provider>
+      </RowNoticeContext.Provider>
     </AnimationContext.Provider>,
   );
 }
@@ -107,5 +123,60 @@ describe("a disabled control group's keys", () => {
     renderGroup(store, { onToggle });
     fireEvent.keyDown(screen.getByRole("treeitem"), { key: "ArrowLeft" });
     expect(onToggle).toHaveBeenCalledWith(false);
+  });
+});
+
+describe("a control group's status marker", () => {
+  /** The host: a warning on the green light's input, a note on the red's. */
+  const notice: RowNotice = (namespaceId, animatableId) =>
+    namespaceId !== "ns"
+      ? undefined
+      : animatableId === "light.g"
+        ? [{ severity: "warning", text: "Quori 7 does not declare this input." }]
+        : animatableId === "light.r"
+          ? [{ severity: "note", text: "Kept for reference." }]
+          : undefined;
+  const marker = () => screen.queryByTestId("violation-marker");
+
+  it("carries what the host says about controls with no track, though the group has no track row", () => {
+    // A direct group, or a collapsed one whose controls have no tracks.
+    const { store } = storeWithLights();
+    renderGroup(store, { namespaceId: "ns" }, notice);
+    expect(marker()?.getAttribute("aria-label")).toBe("1 warning; 1 note");
+  });
+
+  it("rolls up a mixed group: its track row's statements and its untracked control's", () => {
+    const { store } = storeWithLights();
+    store.setState((state) => ({
+      instancedTrackSources: {
+        ...state.instancedTrackSources,
+        "ns/i/light-group": {
+          id: "ns/i/light-group",
+          isGroup: true,
+          data: [
+            {
+              namespaceId: "ns",
+              instanceId: "i",
+              animationId: "a",
+              trackId: "t-red",
+              animatableId: "light.r",
+              type: "group",
+              editable: true,
+              selectable: true,
+              layerBand: 0,
+            },
+          ],
+        } as never,
+      },
+    }));
+    menu.inline = false;
+    renderGroup(store, { namespaceId: "ns", sourceRowId: "ns/i/light-group" }, notice);
+    expect(marker()?.getAttribute("aria-label")).toBe("1 warning; 1 note");
+  });
+
+  it("shows nothing when the host says nothing and no track breaks a limit", () => {
+    const { store } = storeWithLights();
+    renderGroup(store, { namespaceId: "ns" });
+    expect(marker()).toBeNull();
   });
 });

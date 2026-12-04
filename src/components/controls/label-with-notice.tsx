@@ -80,3 +80,32 @@ export function useControlStatusItems(
     [rowNotice, namespaceId, animatableId, trackId],
   );
 }
+
+/**
+ * The host's statements a controls list's group row rolls up: its track
+ * row's ({@link useRowStatusItems}), and those about each of its controls
+ * that row does not carry — a control with no track, or every control while
+ * the group is direct and has no track row — each listed as about the
+ * control. A collapsed group so still shows what its hidden rows would.
+ */
+export function useGroupStatusItems(
+  sourceRow: SourceRow,
+  namespaceId: string | undefined,
+  childAnimatableIds: readonly string[],
+): RowStatusEntry[] {
+  const rowNotice = useContext(RowNoticeContext);
+  const rowItems = useRowStatusItems(sourceRow);
+  return useMemo(() => {
+    if (namespaceId === undefined || !rowNotice) return rowItems;
+    const tracked = new Set(sourceRow.data.map((datum) => datum.animatableId));
+    const untracked = childAnimatableIds
+      .filter((animatableId) => !tracked.has(animatableId))
+      .flatMap((animatableId) =>
+        (rowNotice(namespaceId, animatableId) ?? []).map((item) => ({
+          ...item,
+          trackId: animatableId,
+        })),
+      );
+    return untracked.length === 0 ? rowItems : [...rowItems, ...untracked];
+  }, [rowNotice, rowItems, namespaceId, sourceRow.data, childAnimatableIds]);
+}
