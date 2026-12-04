@@ -321,8 +321,9 @@ export function AnimatableControlList({
       // `animatables`), as the default grouping does.
       const listed = new Map(resolvedAnimatables.map((animatable) => [animatable.id, animatable]));
       // A host group's own controls keep their animatable's group, so a
-      // vector's axes still read as one row with its axes beneath.
-      const own = (ids: string[], hostGroupId: string): TreeNode<ControlNodeData>[] => {
+      // vector's axes still read as one row with its axes beneath; inside a
+      // host group (`hostGroupId`) that axis group is scoped to it.
+      const own = (ids: string[], hostGroupId?: string): TreeNode<ControlNodeData>[] => {
         const buckets = new Map<string, GroupBucket>();
         const order: (string | GroupBucket)[] = [];
         ids.forEach((id) => {
@@ -359,10 +360,12 @@ export function AnimatableControlList({
                     : (groupOverrideName(entry.items, controlOverrides) ?? entry.label),
                   items: entry.items.slice().sort(sortGroupChildren ?? defaultSortGroupChildren),
                 },
-                {
-                  nodeId: hostAxisGroupSegment(hostGroupId, entry.id),
-                  sourceRowId: rowIdBySegment.get(hostAxisGroupSegment(hostGroupId, entry.id)),
-                },
+                hostGroupId === undefined
+                  ? undefined
+                  : {
+                      nodeId: hostAxisGroupSegment(hostGroupId, entry.id),
+                      sourceRowId: rowIdBySegment.get(hostAxisGroupSegment(hostGroupId, entry.id)),
+                    },
               ),
         );
       };
@@ -389,7 +392,18 @@ export function AnimatableControlList({
           children,
         };
       };
-      return tree.flatMap((group) => visit(group) ?? []);
+      // A control the host's groups do not place still shows, after the
+      // groups, as the track list shows its track (`computeDefaultSourcesFromInstance`).
+      const placed = new Set<string>();
+      const place = (group: ControlListGroup) => {
+        group.animatableIds?.forEach((id) => placed.add(id));
+        group.children?.forEach(place);
+      };
+      tree.forEach(place);
+      const unplaced = resolvedAnimatables
+        .map((animatable) => animatable.id)
+        .filter((id) => !placed.has(id));
+      return [...tree.flatMap((group) => visit(group) ?? []), ...own(unplaced)];
     }
 
     return [
