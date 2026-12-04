@@ -11,21 +11,22 @@ export const RowNavContext = createContext<{ highlight: (index: number) => void 
 );
 
 /**
- * The cursor setter a list hands `TreeNavRoot`, which leaves the cursor where
- * it is when a row's focus comes from a control inside it. A row's focus
- * handler hears a field's focus too, as it bubbles; moving the cursor then
- * hands focus to the row itself, so a click into a value field on any row but
- * the cursor's would lose the field before a key is typed. Escape from the
+ * The cursor setter a list hands `TreeNavRoot`, which moves the cursor only
+ * when focus is on a row itself or the list (keys, type-ahead), never when it
+ * comes from something a row holds. A row's focus handler hears every focus
+ * that bubbles to it through React, a control's inside the row and a popover's
+ * the row opened (portalled elsewhere in the page) alike; moving the cursor
+ * then hands focus back to the row, so a value field would lose its focus
+ * before a key is typed and a popover would close as it opens. Escape from a
  * control focuses the row, which moves the cursor there.
  */
 export function cursorFollowingRows(setCursor: (index: number) => void): (index: number) => void {
   return (index) => {
     const active = document.activeElement;
-    const inRowControl =
-      active instanceof HTMLElement &&
-      active.getAttribute("role") !== "treeitem" &&
-      active.closest('[role="treeitem"]') !== null;
-    if (!inRowControl) setCursor(index);
+    const role = active?.getAttribute("role");
+    const onRowOrList =
+      !active || active === document.body || role === "treeitem" || role === "tree";
+    if (onRowOrList) setCursor(index);
   };
 }
 
@@ -108,8 +109,10 @@ export function RowNavItem({
           onSelect?.({ toggle: event.ctrlKey || event.metaKey, range: event.shiftKey });
           break;
         case "Enter": {
+          // A disabled control takes no focus, so stepping into it would leave
+          // the keyboard nowhere: Enter goes to the first one that can.
           const control = event.currentTarget.querySelector<HTMLElement>(
-            "input, textarea, button, [tabindex]:not([tabindex='-1'])",
+            "input:not(:disabled), textarea:not(:disabled), button:not(:disabled), [tabindex]:not([tabindex='-1']):not([aria-disabled='true'])",
           );
           if (control) {
             event.preventDefault();

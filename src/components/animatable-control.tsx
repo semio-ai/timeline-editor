@@ -41,6 +41,11 @@ import {
   type TrackPropertiesStripProps,
 } from "./controls";
 import { ViolationMarker } from "./controls/violation-marker";
+import {
+  useControlStatusItems,
+  useRowStatusItems,
+  type RowStatusItem,
+} from "./controls/label-with-notice";
 import { RowNavItem, type RowNavPosition } from "./controls/row-nav-item";
 import { KeyStrip } from "./key-strip";
 import {
@@ -50,6 +55,9 @@ import {
 import { useTrackMenuState } from "./track-menu-context";
 
 export type AnimatableControlMode = "track" | "track-missing" | "direct";
+
+/** A direct control's marker counts no track for Selected Tracks. */
+const NO_TRACKS: readonly string[] = [];
 
 export interface AnimatableControlBaseProps {
   /** Host-supplied property state for direct controls and mixed groups. */
@@ -102,8 +110,18 @@ export interface AnimatableLeafControlProps extends AnimatableControlBaseProps {
   onRename?: (name: string) => void;
   /** Tree nesting depth for indentation (0 = top-level). */
   depth?: number;
-  /** Shown in the row's status slot: a statement about the control, such as how a paired device differs on its input. */
+  /**
+   * Rendered in the row's status slot beside its marker, and never visible:
+   * a host's marks for the row's styling (a hovered control's). Statements
+   * about the control go in `statusItems`, which the marker lists.
+   */
   notice?: ReactNode;
+  /**
+   * What the host says about this control beyond what it says about its
+   * track (`RowNoticeContext`), such as a paired device holding another value
+   * of it. The row's status marker lists them with the rest.
+   */
+  statusItems?: readonly RowStatusItem[];
 }
 
 export interface AnimatableGroupControlProps extends AnimatableControlBaseProps {
@@ -147,6 +165,7 @@ function AnimatableLeafControl({
   depth = 0,
   navPosition,
   notice,
+  statusItems,
   namespaceId,
 }: AnimatableLeafControlProps) {
   const resolvedMode: AnimatableControlMode = mode ?? (sourceRowId ? "track" : "direct");
@@ -264,6 +283,17 @@ function AnimatableLeafControl({
     () => (namespaceId === undefined ? [] : [{ namespaceId, animatableId }]),
     [namespaceId, animatableId],
   );
+  // A direct control has no track row to carry the host's statements, so its
+  // own marker does, about its track when it has one.
+  const statusTrackId = sourceRow?.data[0]?.trackId ?? animatableId;
+  const hostStatusItems = useControlStatusItems(namespaceId, animatableId, statusTrackId);
+  const controlStatusItems = useMemo(
+    () => [
+      ...(statusItems ?? []).map((item) => ({ ...item, trackId: statusTrackId })),
+      ...hostStatusItems,
+    ],
+    [statusItems, hostStatusItems, statusTrackId],
+  );
 
   if (!animatable) {
     return <div className="h-9 w-full animate-pulse rounded bg-neutral-700/30" />;
@@ -277,6 +307,7 @@ function AnimatableLeafControl({
         navPosition={navPosition}
         propertyControls={propertyControls}
         notice={notice}
+        statusItems={statusItems}
       />
     );
   }
@@ -309,7 +340,17 @@ function AnimatableLeafControl({
                 </div>
               </Tooltip>
             }
-            status={notice}
+            status={
+              <>
+                {notice}
+                <ViolationMarker
+                  sourceRowId={sourceRowId ?? `control:${animatableId}`}
+                  trackIds={NO_TRACKS}
+                  color={resolvedColor}
+                  items={controlStatusItems}
+                />
+              </>
+            }
             label={
               <TextField
                 size={Size.Sm}
@@ -449,6 +490,7 @@ function AnimatableGroupControl({
   );
 
   const hasTrackGroup = Boolean(sourceRow && sourceRow.data.length > 0);
+  const statusItems = useRowStatusItems(fallbackSourceRow);
   const allReadonly = sourceRow?.data.every((datum) => !datum.editable) ?? false;
 
   // Per-row selection state — group checks if any child trackIds are in keypoints
@@ -667,6 +709,7 @@ function AnimatableGroupControl({
                   sourceRowId={sourceRowId}
                   trackIds={groupTrackIds}
                   color={resolvedColor}
+                  items={statusItems}
                 />
               ) : undefined
             }

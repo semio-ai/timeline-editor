@@ -30,7 +30,8 @@ import {
   ControlRow,
   GroupToggle,
   TrackPropertiesStrip,
-  useRowNotice,
+  useRowStatusItems,
+  type RowStatusItem,
   type TrackPropertiesStripProps,
 } from "./controls";
 import { ViolationMarker } from "./controls/violation-marker";
@@ -46,11 +47,17 @@ export interface TrackControlProps {
   /** Override the control strip mode (e.g., force KeySkip in the animatable control list). */
   controlStripOverride?: ControlStripMode;
   /**
-   * Shown in the row's status slot: a statement about the row, such as how a paired
-   * device differs on its input. When not given, a one-track row shows the
-   * host's {@link RowNoticeContext} for its track.
+   * Rendered in the row's status slot beside its marker, and never visible:
+   * a caller's marks for the row's styling (a controls list's hovered
+   * control). Statements go in `statusItems`.
    */
   notice?: ReactNode;
+  /**
+   * A caller's statements about the row beyond the host's per-track ones
+   * ({@link RowNoticeContext}), listed by the row's marker as about its first
+   * track.
+   */
+  statusItems?: readonly RowStatusItem[];
 }
 
 function InnerTrackControl({
@@ -58,13 +65,25 @@ function InnerTrackControl({
   depthOverride,
   controlStripOverride,
   notice,
+  statusItems: callerStatusItems,
   propertyControls,
   navPosition,
 }: TrackControlProps) {
   const trackIds = uniq(sourceRow.data.map((d) => d.trackId));
   const allReadonly = sourceRow.data.every((d) => !d.editable);
   const isGroup = sourceRow.data.length !== 1 || GROUP_TYPES.has(sourceRow.data[0].type);
-  const shownNotice = useRowNotice(sourceRow, notice);
+  const hostStatusItems = useRowStatusItems(sourceRow);
+  const statusTrackId = sourceRow.data[0]?.trackId;
+  const statusItems = useMemo(
+    () => [
+      ...(statusTrackId === undefined ? [] : (callerStatusItems ?? [])).map((item) => ({
+        ...item,
+        trackId: statusTrackId,
+      })),
+      ...hostStatusItems,
+    ],
+    [callerStatusItems, hostStatusItems, statusTrackId],
+  );
 
   const playing = usePlayer(useShallow((state: PlayerData) => state.player.running));
   const playerStore = useAnimationStore((state) => state.playerStore);
@@ -284,8 +303,13 @@ function InnerTrackControl({
             }
             status={
               <>
-                {shownNotice}
-                <ViolationMarker sourceRowId={sourceRow.id} trackIds={trackIds} color={color} />
+                {notice}
+                <ViolationMarker
+                  sourceRowId={sourceRow.id}
+                  trackIds={trackIds}
+                  color={color}
+                  items={statusItems}
+                />
               </>
             }
             label={

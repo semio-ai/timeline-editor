@@ -195,4 +195,56 @@ describe("pressing a row's violation marker", () => {
     const panel = screen.getByTestId("violation-panel");
     expect(within(panel).getAllByTestId("violation-show-details")).toHaveLength(2);
   });
+
+  it("lists the row's violations, then the host's warnings, then its notes, in one list", () => {
+    const store = storeWith([violation("a", ViolationType.Velocity)]);
+    render(
+      <AnimationContext.Provider value={store}>
+        <ViolationMarker
+          sourceRowId="row"
+          trackIds={["t1"]}
+          color="#ff0000"
+          items={[
+            { severity: "note", text: "Ignored: arming inputs cannot be animated.", trackId: "t1" },
+            { severity: "warning", text: "Quori 7 does not declare this input.", trackId: "t1" },
+          ]}
+        />
+      </AnimationContext.Provider>,
+    );
+    expect(marker()?.getAttribute("aria-label")).toBe(
+      "1 violation: Velocity Limit; 1 warning; 1 note",
+    );
+    fireEvent.click(marker()!);
+    const panel = screen.getByTestId("violation-panel");
+    const text = panel.textContent ?? "";
+    const at = (fragment: string) => text.indexOf(fragment);
+    expect(at("Velocity")).toBeGreaterThan(-1);
+    expect(at("Quori 7 does not declare this input.")).toBeGreaterThan(at("Velocity"));
+    expect(at("Ignored: arming inputs cannot be animated.")).toBeGreaterThan(
+      at("Quori 7 does not declare this input."),
+    );
+    // Only a violation has details to show.
+    expect(within(panel).getAllByTestId("violation-show-details")).toHaveLength(1);
+  });
+
+  it("shows a row with notes alone, opening the same list", () => {
+    const store = storeWith([]);
+    render(
+      <AnimationContext.Provider value={store}>
+        <ViolationMarker
+          sourceRowId="row"
+          trackIds={["t1"]}
+          color="#ff0000"
+          items={[
+            { severity: "note", text: "Ignored: arming inputs cannot be animated.", trackId: "t1" },
+          ]}
+        />
+      </AnimationContext.Provider>,
+    );
+    expect(marker()?.getAttribute("aria-label")).toBe("1 note");
+    fireEvent.click(marker()!);
+    expect(screen.getByTestId("violation-panel").textContent).toContain(
+      "Ignored: arming inputs cannot be animated.",
+    );
+  });
 });

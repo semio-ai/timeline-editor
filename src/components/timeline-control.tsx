@@ -18,6 +18,7 @@ import { usePlayer } from "../hooks/use-player";
 import { KeyStrip } from "./key-strip";
 import { DataIcon } from "./data-icon";
 import { ViolationMarker } from "./controls/violation-marker";
+import { useRowStatusItems } from "./controls/label-with-notice";
 
 export function TimelineControl({ viewId }: { viewId: string }): ReactNode {
   const { source, namespaces, animations, globalSourceTree, viewData } = useAnimationStore(
@@ -55,6 +56,7 @@ export function TimelineControl({ viewId }: { viewId: string }): ReactNode {
     [fallbackSource],
   );
   const color = useColors(includedTrackIds);
+  const statusItems = useRowStatusItems(fallbackSource);
 
   const nameLookup = useNameLookup();
 
@@ -219,12 +221,14 @@ export function TimelineControl({ viewId }: { viewId: string }): ReactNode {
         }}
       />
       {/* The status column, as on every track row: the violations of the
-          tracks the picker includes, read from the same row the strip keys. */}
+          tracks the picker includes and the host's statements about them,
+          read from the same row the strip keys. */}
       <div className="flex items-center justify-center">
         <ViolationMarker
           sourceRowId={fallbackSource.id}
           trackIds={includedTrackIds}
           color={color}
+          items={statusItems}
         />
       </div>
     </>

@@ -1,29 +1,82 @@
-import { createContext, useContext, type ReactNode } from "react";
+import { createContext, useContext, useMemo } from "react";
 import type { SourceRow } from "../../types";
-import { GROUP_TYPES } from "../../constants";
 
 /**
- * What a host shows in a track row's status slot: a statement about what the
- * track animates on one instance — `namespaceId` the instance's namespace,
- * `animatableId` what the track animates — or nothing.
+ * How much a host's statement about a track weighs. A warning says the track
+ * will not play as authored (a paired device will not take its input as it
+ * is); a note says something worth knowing that changes nothing about how it
+ * plays (an arming track kept but ignored). A limit's violation outranks both.
  */
-export type RowNotice = (namespaceId: string, animatableId: string) => ReactNode;
+export type RowStatusSeverity = "warning" | "note";
+
+/** One statement a host makes about a track, in its own words. */
+export interface RowStatusItem {
+  severity: RowStatusSeverity;
+  text: string;
+}
+
+/** A host's statement about one of a row's tracks. */
+export interface RowStatusEntry extends RowStatusItem {
+  trackId: string;
+}
+
+/**
+ * What a host says about what a track animates on one instance —
+ * `namespaceId` the instance's namespace, `animatableId` what the track
+ * animates — as statements the row's status marker lists, or nothing.
+ */
+export type RowNotice = (
+  namespaceId: string,
+  animatableId: string,
+) => readonly RowStatusItem[] | undefined;
 
 /**
  * The host's {@link RowNotice}, which every track row of one animatable shows
- * in its status slot, in the timeline as in a controls list. None by default.
+ * through its status marker, in the timeline as in a controls list. None by
+ * default.
  */
 export const RowNoticeContext = createContext<RowNotice | undefined>(undefined);
 
 /**
- * What a track row shows in its status slot: `notice` when the caller gives
- * one, else, for a row of one track, the host's {@link RowNoticeContext} for
- * that track; nothing for a group row.
+ * The host's statements about a row's tracks, each with the track it is
+ * about: a track row's own, and a group or aggregate row's children's, rolled
+ * up. A statement shared by two entries of one track is listed once.
  */
-export function useRowNotice(sourceRow: SourceRow, notice?: ReactNode): ReactNode {
+export function useRowStatusItems(sourceRow: SourceRow): RowStatusEntry[] {
   const rowNotice = useContext(RowNoticeContext);
-  if (notice !== undefined) return notice;
-  const [datum, ...others] = sourceRow.data;
-  if (!datum || others.length > 0 || GROUP_TYPES.has(datum.type)) return undefined;
-  return rowNotice?.(datum.namespaceId, datum.animatableId);
+  return useMemo(() => {
+    if (!rowNotice) return [];
+    const seen = new Set<string>();
+    const entries: RowStatusEntry[] = [];
+    for (const datum of sourceRow.data) {
+      if (!datum.trackId) continue;
+      for (const item of rowNotice(datum.namespaceId, datum.animatableId) ?? []) {
+        const key = `${datum.trackId}\n${item.severity}\n${item.text}`;
+        if (seen.has(key)) continue;
+        seen.add(key);
+        entries.push({ ...item, trackId: datum.trackId });
+      }
+    }
+    return entries;
+  }, [rowNotice, sourceRow.data]);
+}
+
+/**
+ * The host's statements about a control drawn without its track row (a
+ * direct control): what it says about `animatableId` on `namespaceId`, each
+ * listed as about `trackId`, the control's track when it has one.
+ */
+export function useControlStatusItems(
+  namespaceId: string | undefined,
+  animatableId: string,
+  trackId: string,
+): RowStatusEntry[] {
+  const rowNotice = useContext(RowNoticeContext);
+  return useMemo(
+    () =>
+      namespaceId === undefined || !rowNotice
+        ? []
+        : (rowNotice(namespaceId, animatableId) ?? []).map((item) => ({ ...item, trackId })),
+    [rowNotice, namespaceId, animatableId, trackId],
+  );
 }

@@ -179,3 +179,24 @@ describe("a field in a row other than the cursor's", () => {
     expect(screen.getByTestId("cursor").textContent).toBe("1");
   });
 });
+
+describe("Enter on a row", () => {
+  it("steps into its first control that can take focus, past a disabled one", () => {
+    render(
+      <RowNavContext.Provider value={{ highlight: () => {} }}>
+        <TreeNavRoot highlightedIndex={0} onHighlightedIndexChange={() => {}} total={1}>
+          <RowNavItem position={rowNavPositions([0])[0]} depth={0} isGroup={false}>
+            <button type="button" disabled>
+              locked
+            </button>
+            <input aria-label="value" />
+          </RowNavItem>
+        </TreeNavRoot>
+      </RowNavContext.Provider>,
+    );
+    const row = screen.getByRole("treeitem");
+    act(() => row.focus());
+    fireEvent.keyDown(row, { key: "Enter" });
+    expect(document.activeElement).toBe(screen.getByRole("textbox", { name: "value" }));
+  });
+});
