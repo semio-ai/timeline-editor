@@ -23,6 +23,7 @@ export default [
       "**/tailwind.config.js",
       "**/postcss.config.js",
       "storybook-static/",
+      "bench-dist/",
       // `build/` holds the tsbuildinfo and is excluded from the tsconfigs, so
       // anything appearing there is outside the program eslint would need.
       "build/",

@@ -1,0 +1,196 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Timeline benchmark: compare builds</title>
+    <style>
+      body {
+        font:
+          14px/1.5 system-ui,
+          sans-serif;
+        margin: 24px;
+        color: #222;
+        max-width: 1100px;
+      }
+      h1 {
+        font-size: 20px;
+      }
+      h2 {
+        font-size: 16px;
+        margin-top: 28px;
+      }
+      table {
+        border-collapse: collapse;
+        font-variant-numeric: tabular-nums;
+        margin: 8px 0 16px;
+      }
+      th,
+      td {
+        padding: 3px 10px;
+        border-bottom: 1px solid #ddd;
+        text-align: right;
+      }
+      th:first-child,
+      td:first-child {
+        text-align: left;
+      }
+      .better {
+        color: #0a7a32;
+        font-weight: 600;
+      }
+      .worse {
+        color: #b00020;
+        font-weight: 600;
+      }
+      .note {
+        color: #555;
+      }
+      code {
+        background: #f2f2f2;
+        padding: 0 4px;
+        border-radius: 3px;
+      }
+      button {
+        font: inherit;
+      }
+    </style>
+  </head>
+  <body>
+    <h1>Timeline benchmark</h1>
+    <p>
+      Each build below is the same benchmark page around a different timeline. Open one, press
+      <b>Run</b>, wait for it to finish with the tab in front, then do the same with the other. Run
+      each size in every browser you want compared. Results stay in this browser and appear here.
+    </p>
+    <ul id="builds"></ul>
+    <p class="note">
+      Plug a laptop in and close other heavy tabs first: a battery saver halves the frame rate. The
+      base build draws every frame, as it ships; the prototype draws only when something changes.
+    </p>
+    <div id="results"></div>
+    <p>
+      <button id="copy">Copy all results (JSON)</button>
+      <button id="clear">Clear results in this browser</button>
+    </p>
+    <script>
+      const BUILDS = ["base", "prototype"];
+      const list = document.getElementById("builds");
+      for (const build of BUILDS) {
+        const li = document.createElement("li");
+        li.innerHTML = `<b>${build}</b>: <a href="./${build}/index.html">8 tracks × 120 keys</a> · <a href="./${build}/index.html?size=large">29 tracks × 300 keys</a>`;
+        list.appendChild(li);
+      }
+
+      // Storage can be missing or refuse access, as in a sandboxed frame.
+      let runs = [];
+      try {
+        runs = JSON.parse(localStorage.getItem("timeline-bench:results") || "[]");
+      } catch {
+        runs = [];
+      }
+
+      const browserOf = (ua) => {
+        if (/Edg\//.test(ua)) return "Edge";
+        if (/Chrome\//.test(ua)) return "Chrome";
+        if (/Firefox\//.test(ua)) return "Firefox";
+        if (/Safari\//.test(ua)) return /Mobile|iPad/.test(ua) ? "Safari (iOS)" : "Safari";
+        return "Other";
+      };
+
+      // The figure that matters for each scenario: how long it kept the page busy,
+      // how smooth it was, or how much it drew while nothing happened.
+      const METRIC = {
+        open: ["durationMs", "busy ms"],
+        "view: spline": ["durationMs", "busy ms"],
+        "view: preview": ["durationMs", "busy ms"],
+        "view: transition": ["durationMs", "busy ms"],
+        "view: key": ["durationMs", "busy ms"],
+        "hover sweep": ["frameP95Ms", "p95 frame ms"],
+        "held drag": ["frameP95Ms", "p95 frame ms"],
+        "pan and zoom": ["frameP95Ms", "p95 frame ms"],
+        playback: ["frameP95Ms", "p95 frame ms"],
+        "idle 5 s": ["canvasFrames", "canvas frames"],
+      };
+
+      const groups = new Map();
+      for (const run of runs) {
+        const env = run.environment;
+        const key = `${browserOf(env.userAgent)} · ${env.gpu} · ${env.tracks} tracks × ${env.keys} keys`;
+        if (!groups.has(key)) groups.set(key, {});
+        groups.get(key)[env.build] = run; // the latest run of each build wins
+      }
+
+      const root = document.getElementById("results");
+      if (groups.size === 0) {
+        root.innerHTML = "<p class='note'>No results in this browser yet.</p>";
+      }
+      for (const [key, byBuild] of groups) {
+        const h = document.createElement("h2");
+        h.textContent = key;
+        root.appendChild(h);
+        const table = document.createElement("table");
+        const builds = BUILDS.filter((b) => byBuild[b]).concat(
+          Object.keys(byBuild).filter((b) => !BUILDS.includes(b)),
+        );
+        table.innerHTML =
+          "<tr><th>Scenario</th><th>Measure</th>" +
+          builds.map((b) => `<th>${b}</th>`).join("") +
+          "</tr>";
+        for (const [scenario, [field, label]] of Object.entries(METRIC)) {
+          const found = builds.map((b) => byBuild[b].steps.find((s) => s.name === scenario));
+          const values = found.map((s) => s?.[field]);
+          const base = values[0];
+          const cells = values
+            .map((v, i) => {
+              if (v === undefined) return "<td>–</td>";
+              let cls = "";
+              if (i > 0 && base !== undefined && base > 0) {
+                if (v < base * 0.8) cls = "better";
+                else if (v > base * 1.2) cls = "worse";
+              }
+              // A step that never settled ran into the time limit: its time is not a measurement.
+              const mark = found[i]?.timedOut ? " (never settled)" : "";
+              return `<td class="${cls}">${v}${mark}</td>`;
+            })
+            .join("");
+          table.innerHTML += `<tr><td>${scenario}</td><td>${label}</td>${cells}</tr>`;
+        }
+        root.appendChild(table);
+        const meta = document.createElement("p");
+        meta.className = "note";
+        meta.textContent = builds
+          .map((b) => {
+            const env = byBuild[b].environment;
+            const errors = byBuild[b].errors.length;
+            return `${b}: ${env.commit.slice(0, 8)}, ${env.viewport} @ ${env.devicePixelRatio}x, frame ${env.frameIntervalMs} ms, ${env.startedAt}${errors ? `, ${errors} errors` : ""}`;
+          })
+          .join(" · ");
+        root.appendChild(meta);
+      }
+
+      const copyButton = document.getElementById("copy");
+      copyButton.onclick = () => {
+        navigator.clipboard.writeText(JSON.stringify(runs, null, 2)).then(
+          () => (copyButton.textContent = "Copied"),
+          () => (copyButton.textContent = "Copying was refused"),
+        );
+      };
+      // Two presses, since a sandboxed frame refuses confirm().
+      const clearButton = document.getElementById("clear");
+      clearButton.onclick = () => {
+        if (clearButton.dataset.armed !== "true") {
+          clearButton.dataset.armed = "true";
+          clearButton.textContent = "Press again to clear every saved result";
+          return;
+        }
+        try {
+          localStorage.removeItem("timeline-bench:results");
+        } catch {
+          // Nothing was stored.
+        }
+        location.reload();
+      };
+    </script>
+  </body>
+</html>

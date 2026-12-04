@@ -1,0 +1,84 @@
+@import "tailwindcss";
+/* The sheet's components use ui's utilities and the editor's theme, as in Storybook. */
+@import "@semio/ui/styles.css";
+@import "../public/styles.css";
+@import "../public/theme.css";
+
+@source "../src";
+
+html,
+body,
+#root {
+  margin: 0;
+  height: 100%;
+}
+
+.bench {
+  display: flex;
+  flex-direction: column;
+  height: 100vh;
+  font:
+    13px/1.4 system-ui,
+    sans-serif;
+  background: #e5e5e5;
+}
+
+.bench-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  align-items: center;
+  padding: 8px 12px;
+  background: #fff;
+  border-bottom: 1px solid #ccc;
+}
+
+.bench-bar button,
+.bench-bar select {
+  font: inherit;
+  padding: 2px 10px;
+}
+
+.bench-build {
+  font-family: ui-monospace, monospace;
+  color: #555;
+}
+
+.bench-status {
+  flex: 1;
+  color: #333;
+}
+
+.bench-result {
+  padding: 8px 12px;
+  background: #fff;
+  border-bottom: 1px solid #ccc;
+  max-height: 40vh;
+  overflow: auto;
+}
+
+.bench-result table {
+  border-collapse: collapse;
+  font-variant-numeric: tabular-nums;
+}
+
+.bench-result th,
+.bench-result td {
+  padding: 2px 10px;
+  text-align: right;
+  border-bottom: 1px solid #eee;
+}
+
+.bench-result th:first-child,
+.bench-result td:first-child {
+  text-align: left;
+}
+
+.bench-errors {
+  color: #b00020;
+}
+
+.bench-sheet {
+  flex: 1 1 0;
+  min-height: 0;
+}
