@@ -82,6 +82,12 @@ interface RowComputationContext {
   hostViolations?: Partial<Record<TrackKey, Violation[]>>;
   /** The host's violations of entities as a whole (`AnimationData.hostEntityViolations`). */
   hostEntityViolations?: Partial<Record<string, Violation[]>>;
+  /**
+   * The entity violations naming a host control group (`Violation.group`)
+   * that each row holds, by row id, then namespace (`groupedViolationsByRow`);
+   * without it, only the entity's row and the timeline's show such a violation.
+   */
+  groupedViolations?: ReadonlyMap<string, ReadonlyMap<string, Violation[]>>;
 }
 
 export interface DragPreviewCache {
@@ -165,14 +171,16 @@ export function computeRowData(
     return acc;
   }, {});
   // An entity's own violations sit on its row, and on the timeline's row,
-  // which holds every track.
+  // which holds every track; one that names a control group also sits on
+  // every row holding that group.
   const baseRowId = parseFilteredSourceRowId(sourceRow.id)?.rowId ?? sourceRow.id;
-  if (sourceRow.sourceType === "entity" || baseRowId === "global") {
-    namespaceIds.forEach((namespaceId) => {
-      const own = context?.hostEntityViolations?.[namespaceId];
-      if (own && own.length > 0) filteredViolations[entityRowId(namespaceId)] = own;
-    });
-  }
+  const holdsEntity = sourceRow.sourceType === "entity" || baseRowId === "global";
+  namespaceIds.forEach((namespaceId) => {
+    const own = holdsEntity
+      ? (context?.hostEntityViolations?.[namespaceId] ?? [])
+      : (context?.groupedViolations?.get(sourceRow.id)?.get(namespaceId) ?? []);
+    if (own.length > 0) filteredViolations[entityRowId(namespaceId)] = own;
+  });
   const relevantTracks = pick(tracks, trackIds);
   // INVARIANT: verticalBounds must be computed from canonical tracks, not preview tracks.
   // During drag, this keeps the rendering scale stable and prevents feedback loops
@@ -1163,7 +1171,6 @@ function keypointInWorld<T extends RawValue>(point: Keypoint<T>, time: InstanceT
   };
 }
 
-
 function resolvePairingByPoint(
   tracks: Record<string, Track<RawValue>>,
 ): Map<string, TransitionPairing | undefined> {
@@ -1235,7 +1242,8 @@ function resolveHandleKind(transition?: AuthoredTransition): TransitionHandleKin
 function resolveHandleDiff(
   frame: InstancedFrameInfo,
   handleDiffs:
-    Record<string, { in?: RawVector2; out?: RawVector2; pairing?: TransitionPairing }> | undefined,
+    | Record<string, { in?: RawVector2; out?: RawVector2; pairing?: TransitionPairing }>
+    | undefined,
   side: "in" | "out",
   rowTime?: (namespaceId: string, instanceId: string) => InstanceTime,
 ): RawVector2 | undefined {

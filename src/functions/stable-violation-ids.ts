@@ -47,6 +47,8 @@ function sameExceptId(a: Violation, b: Violation): boolean {
     a.subject === b.subject &&
     a.namespace === b.namespace &&
     a.instanceId === b.instanceId &&
+    a.group?.id === b.group?.id &&
+    a.group?.instanceId === b.group?.instanceId &&
     a.stampRange.start === b.stampRange.start &&
     a.stampRange.end === b.stampRange.end &&
     a.detail?.peak === b.detail?.peak &&

@@ -16,7 +16,9 @@ import {
 import { buildTrackKey } from "../utils/track-key";
 import type { ProjectedTrackView, SelectionCleanup, TrackDiffOp } from "../types/util/diff";
 import type { SimpleTrack } from "../types/data/simple-track";
+import type { ControlListGroup } from "../types/data/control-group";
 import { aggregateRowTime, computeRowData, resolveRowTransform } from "./compute-row-data";
+import { groupedViolationsByRow } from "./group-holders";
 import { sameInputs, type ReusableRow, type ReusableRows } from "./row-reuse";
 import {
   computeSubjectViolations,
@@ -62,6 +64,8 @@ export interface BuildDerivedSnapshotInputs {
   violationCache?: ViolationCache;
   /** Entity checks are already in world time and are drawn on their entity row. */
   hostEntityViolations?: Partial<Record<string, Violation[]>>;
+  /** The host's control groups, by namespace: where a group without a row of its own is held. */
+  controlGroups?: Partial<Record<string, readonly ControlListGroup[]>>;
   version?: number;
   /** The rows the previous build made, which this one hands on where nothing they read changed. */
   previousRows?: ReusableRows;
@@ -239,9 +243,20 @@ export function buildDerivedSnapshotWithRows(
     durationOf,
     hostViolations: inputs.hostViolations,
     hostEntityViolations: inputs.hostEntityViolations,
+    groupedViolations: groupedViolationsByRow(
+      inputs.instancedTrackSources,
+      inputs.controlGroups,
+      inputs.hostEntityViolations,
+    ),
   };
   Object.values(inputs.instancedTrackSources).forEach((sourceRow) => {
-    const rowInputs = rowInputsOf(sourceRow, inputs, canonicalViolationsByTrackKey, rowContext);
+    const rowInputs = rowInputsOf(
+      sourceRow,
+      inputs,
+      canonicalViolationsByTrackKey,
+      rowContext,
+      rowContext.groupedViolations,
+    );
     const previous = inputs.previousRows?.get(sourceRow.id);
     // Rows a drag reaches are computed on every build: those drawn from its
     // preview, and its anchor row, which takes the anchor's frame id whether
@@ -404,6 +419,7 @@ function rowInputsOf(
   inputs: BuildDerivedSnapshotInputs,
   violations: Record<TrackKey, Violation[]>,
   context: Parameters<typeof resolveRowTransform>[1],
+  groupedViolations: ReadonlyMap<string, ReadonlyMap<string, Violation[]>>,
 ): unknown[] {
   const shouldPreview = inputs.selectionState.instanceId === inputs.dragState?.instanceId;
   const transform = resolveRowTransform(sourceRow, context);
@@ -418,6 +434,9 @@ function rowInputsOf(
     transform.offsetX,
     transform.offsetY,
   ];
+  // Whether a row holds a group depends on the rows below it, which its own
+  // source row does not record, so the entity violations it holds are inputs.
+  groupedViolations.get(sourceRow.id)?.forEach((held) => values.push(...held));
   // A row of several instances places each entry's keys through its own
   // instance, so each entry's instance time is an input of the row.
   const rowTime = aggregateRowTime(sourceRow, context);

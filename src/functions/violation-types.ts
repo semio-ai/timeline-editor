@@ -19,6 +19,7 @@ export const VIOLATION_TYPE_LABELS: Record<ViolationType, string> = {
   [ViolationType.Jerk]: "Jerk Limit",
   [ViolationType.Torque]: "Torque Limit",
   [ViolationType.Rate]: "Rate Limit",
+  [ViolationType.Reach]: "Target Not Reached",
 };
 
 /**
@@ -33,6 +34,7 @@ export const VIOLATION_TYPE_SHORT_LABELS: Record<ViolationType, string> = {
   [ViolationType.Jerk]: "Jerk",
   [ViolationType.Torque]: "Torque",
   [ViolationType.Rate]: "Rate",
+  [ViolationType.Reach]: "Reach",
 };
 
 /**
@@ -48,6 +50,16 @@ export const TRACK_VIOLATION_TYPES: readonly ViolationType[] = [
   ViolationType.Jerk,
   ViolationType.Torque,
   ViolationType.Rate,
+];
+
+/**
+ * Every kind of violation, in the order the toolbar's Types menu and the
+ * inspector list them: a track's kinds ({@link TRACK_VIOLATION_TYPES}), then
+ * a rig target's.
+ */
+export const VIOLATION_TYPES: readonly ViolationType[] = [
+  ...TRACK_VIOLATION_TYPES,
+  ViolationType.Reach,
 ];
 
 /**
@@ -223,4 +235,5 @@ export const VIOLATION_TYPE_SUMMARIES: Record<ViolationType, string> = {
   [ViolationType.Jerk]: "The acceleration changes faster than its jerk limit allows.",
   [ViolationType.Torque]: "The joint needs more torque or force than its actuator delivers.",
   [ViolationType.Rate]: "The value updates more often than its rate limit allows.",
+  [ViolationType.Reach]: "The rig's pose falls short of its target, or cannot place the target.",
 };

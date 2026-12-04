@@ -14,7 +14,7 @@ import { useShallow } from "zustand/shallow";
 import { useAnimationStore, useColors } from "../../hooks";
 import { ViolationSalience, ViolationVisibility } from "../../store-types";
 import {
-  TRACK_VIOLATION_TYPES,
+  VIOLATION_TYPES,
   VIOLATION_TYPE_LABELS,
   selectsAny,
   shownViolations,
@@ -123,7 +123,7 @@ export const ViolationsToolbarSection = memo(function ViolationsToolbarSection()
         }`;
   const countTooltip = `${summary}. ${listOpen ? "Close" : "Open"} the violation list`;
 
-  const typeOptions = TRACK_VIOLATION_TYPES.map((type) => {
+  const typeOptions = VIOLATION_TYPES.map((type) => {
     const reasons = unchecked?.[type];
     return {
       value: type,
@@ -133,7 +133,7 @@ export const ViolationsToolbarSection = memo(function ViolationsToolbarSection()
       description: reasons?.length ? `Not checked: ${reasons.join("; ")}` : undefined,
     };
   });
-  const shownTypes = TRACK_VIOLATION_TYPES.filter((type) => !hidden.has(type));
+  const shownTypes = VIOLATION_TYPES.filter((type) => !hidden.has(type));
 
   const settingsItems = (
     <>
@@ -156,7 +156,7 @@ export const ViolationsToolbarSection = memo(function ViolationsToolbarSection()
         values={shownTypes}
         onChange={(values) =>
           setPreferences({
-            hiddenViolationTypes: TRACK_VIOLATION_TYPES.filter((type) => !values.includes(type)),
+            hiddenViolationTypes: VIOLATION_TYPES.filter((type) => !values.includes(type)),
           })
         }
         options={typeOptions}

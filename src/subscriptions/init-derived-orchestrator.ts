@@ -34,6 +34,7 @@ export interface DerivedInputs {
   feedbackProvider: AnimationData["feedbackProvider"];
   hostViolations: AnimationData["hostViolations"];
   hostEntityViolations: AnimationData["hostEntityViolations"];
+  controlGroups: AnimationData["controlGroups"];
 }
 
 export function selectDerivedInputs(state: AnimationData): DerivedInputs {
@@ -52,6 +53,7 @@ export function selectDerivedInputs(state: AnimationData): DerivedInputs {
     feedbackProvider: state.feedbackProvider,
     hostViolations: state.hostViolations,
     hostEntityViolations: state.hostEntityViolations,
+    controlGroups: state.controlGroups,
   };
 }
 
@@ -81,6 +83,7 @@ export function computeDerivedState(
     feedbackProvider,
     hostViolations: inputs.hostViolations,
     hostEntityViolations: inputs.hostEntityViolations,
+    controlGroups: inputs.controlGroups,
     version: versionHint,
     previousRows,
   });

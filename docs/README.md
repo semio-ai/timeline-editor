@@ -283,7 +283,9 @@ tracks when an edit is committed, and with the drag's preview tracks while a
 drag is in progress. Every other track keeps the editor's own checks (bounds,
 velocity, rate).
 
-The kinds only a host reports are `Acceleration`, `Jerk` and `Torque`. A host
+The kinds only a host reports are `Acceleration`, `Jerk`, `Torque` and
+`Reach`; `Reach` is about a rig target, not a track's values, so it is in
+`VIOLATION_TYPES` (the Types menu's list) but not `TRACK_VIOLATION_TYPES`. A host
 violation can carry its `detail`: the worst value in its range, when it
 occurs, and the limit it broke.
 
@@ -296,7 +298,21 @@ entity the host checks as a whole, and it always has its entity's row, even as
 the only entity, so its own violations have somewhere to sit and its rows keep
 their place as violations come and go. They show on the entity's row and the
 timeline's row, in the popover under their subject's name, and in
-`violationEntries` under the entity's row. Selected Tracks shows them only
+`violationEntries` under the entity's row.
+
+An entity's violation about some of its controls names the host control group
+that holds them in `group`, with the instance whose rows show it: a rig whose
+solved pose falls short of its target (`Reach`) names the target's group. It
+then also sits on that group's row and every row above it (`groupHolders`, by
+`parentId`), as a track's violation sits on every row holding its track, so a
+marker on a parent row always leads to a child showing the same violation. A
+group draws a row only where the instance's animation keys one of its
+controls; for one that draws none, the closest group enclosing it in
+`controlGroups` that draws one takes its place, since it holds every control
+the group does. With none, the violation stays on the entity's row and the
+timeline's.
+
+Selected Tracks shows an entity's own violations only
 while the entity's row is the selection's anchor (`violationSelection`): an
 animation's tracks keep their ids on every entity it plays on, so the anchor,
 not the selected tracks, tells which entity is selected.
