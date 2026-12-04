@@ -205,7 +205,9 @@ describe("host groups beside the list's own grouping", () => {
       getGroupLabel,
       onGroupToggle,
       getGroupProps,
+      animatableIds = ["light.r", "light.g"],
     }: {
+      animatableIds?: string[];
       rows?: Record<string, ReturnType<typeof entry>[]>;
       controlOverrides?: Record<string, { name?: string }>;
       getGroupLabel?: (groupId: string) => string;
@@ -237,7 +239,7 @@ describe("host groups beside the list's own grouping", () => {
     return render(
       <AnimationContext.Provider value={store as unknown as AnimationStore}>
         <AnimatableControlList
-          animatableIds={["light.r", "light.g"]}
+          animatableIds={animatableIds}
           sourceNamespaceId="e1@target"
           sourceInstanceId="i"
           tree={tree}
@@ -274,6 +276,42 @@ describe("host groups beside the list's own grouping", () => {
     expect(screen.getAllByTestId("light")[0].dataset.expanded).toBe("false");
     expect(onGroupToggle).toHaveBeenCalledTimes(2);
     expect(onGroupToggle).toHaveBeenLastCalledWith("light", false);
+  });
+
+  it("draws a vector split across two host groups as an axis group in each, apart", () => {
+    const onGroupToggle = vi.fn();
+    renderHost(
+      [
+        { id: "warm", label: "Warm", animatableIds: ["light.r"] },
+        { id: "cool", label: "Cool", animatableIds: ["light.g"] },
+      ],
+      {
+        rows: {
+          "e1@target/i/light@host:warm": [entry("light.r")],
+          "e1@target/i/light@host:cool": [entry("light.g")],
+        },
+        onGroupToggle,
+      },
+    );
+    expect(ids()).toEqual(["warm", "light", "light.r", "cool", "light", "light.g"]);
+    const [warmAxes, coolAxes] = screen.getAllByTestId("light");
+    expect(warmAxes.dataset.source).toBe("e1@target/i/light@host:warm");
+    expect(coolAxes.dataset.source).toBe("e1@target/i/light@host:cool");
+
+    fireEvent.click(warmAxes);
+    expect(screen.getAllByTestId("light").map((row) => row.dataset.expanded)).toEqual([
+      "false",
+      "true",
+    ]);
+    expect(onGroupToggle).toHaveBeenLastCalledWith("light", false);
+  });
+
+  it("draws only the controls the list is given, wherever the host's groups place others", () => {
+    renderHost([{ id: "rig", label: "Rig", animatableIds: ["light.r", "light.g"] }], {
+      animatableIds: ["light.r"],
+    });
+    expect(ids()).toEqual(["rig", "light", "light.r"]);
+    expect(screen.getByTestId("rig").dataset.children).toBe("light.r");
   });
 
   it("tells the host which of two groups sharing an id is its own", () => {

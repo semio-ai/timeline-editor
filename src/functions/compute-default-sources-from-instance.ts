@@ -6,7 +6,7 @@ import type { ControlListGroup } from "../types/data/control-group";
 import { getIconCode } from "./get-icon-code";
 import type { ControlOverrides } from "./control-appearance";
 import { groupDerivedTracks } from "./group-derived-tracks";
-import { hostGroupSegment } from "./host-group-row";
+import { hostAxisGroupSegment, hostGroupSegment } from "./host-group-row";
 
 const DEFAULT_SOURCE_TRACK_FLAGS = { visible: true, locked: false } as const;
 
@@ -28,8 +28,9 @@ export function computeDefaultSourcesFromInstance(
   }
 
   // Tracks grouped by what they are: a vector's axes under one row, the
-  // rest each a row of its own.
-  const derivedSources = (trackIds: string[]): Source[] => {
+  // rest each a row of its own. Inside a host group, an axis group's row is
+  // scoped to it, since another host group can hold the vector's other axes.
+  const derivedSources = (trackIds: string[], hostGroupId?: string): Source[] => {
     const derived: Source[] = [];
     const grouped = groupDerivedTracks(trackIds, tracks, animatables, controlOverrides);
     grouped.forEach((group) => {
@@ -73,8 +74,12 @@ export function computeDefaultSourcesFromInstance(
           animatables[group.children[0]?.track.animatableId] ??
           group.parentAnimatable;
 
+        const segment =
+          hostGroupId === undefined
+            ? group.baseTrackId
+            : hostAxisGroupSegment(hostGroupId, group.baseTrackId);
         derived.push({
-          id: `${namespaceId}/${animationInstance.id}/${group.baseTrackId}`,
+          id: `${namespaceId}/${animationInstance.id}/${segment}`,
           animationId: animation.id,
           namespaceId,
           instanceId: animationInstance.id,
@@ -135,7 +140,7 @@ export function computeDefaultSourcesFromInstance(
         .flatMap((animatableId) => byAnimatable.get(animatableId) ?? [])
         .filter((trackId) => !placed.has(trackId));
       own.forEach((trackId) => placed.add(trackId));
-      const children = [...nested, ...derivedSources(own)];
+      const children = [...nested, ...derivedSources(own, group.id)];
       if (children.length === 0) return undefined;
       return {
         id: `${namespaceId}/${animationInstance.id}/${hostGroupSegment(group.id)}`,

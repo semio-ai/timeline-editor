@@ -7,7 +7,12 @@ import type { AnimatableValue } from "@semio/data";
 import { flattenTree, TreeNavRoot, useCollapsibleTree, type TreeNode } from "@semio/ui";
 import { useAnimationStore } from "../hooks";
 import type { ControlListGroup } from "../types";
-import { hostGroupIdOfRow, hostGroupSegment } from "../functions/host-group-row";
+import {
+  hostAxisGroupSegment,
+  hostGroupIdOfRow,
+  hostGroupSegment,
+} from "../functions/host-group-row";
+import { isFilteredSourceRowId } from "../functions/view-filtered-source-row";
 import {
   controlParentId,
   overriddenName,
@@ -35,7 +40,8 @@ export interface AnimatableControlListProps {
   defaultExpanded?: boolean;
   /**
    * Each group row's expanded flag, keyed by the row's node id: an animatable
-   * group's id, or a host group's id behind a `host:` prefix.
+   * group's id, a host group's id behind a `host:` prefix, or, for an
+   * animatable group inside a host group, `hostAxisGroupSegment`'s scoped id.
    */
   expandedGroups?: Record<string, boolean>;
   onExpandedGroupsChange?: (next: Record<string, boolean>) => void;
@@ -272,19 +278,25 @@ export function AnimatableControlList({
         sourceRowId: rowByAnimatableId.get(animatableId),
       },
     });
-    const axisGroup = (bucket: GroupBucket): TreeNode<ControlNodeData> => {
+    // Inside a host group, an axis group's node and row are scoped to it
+    // (`scope`), since another host group can hold the same vector's other axes.
+    const axisGroup = (
+      bucket: GroupBucket,
+      scope?: { nodeId: string; sourceRowId: string | undefined },
+    ): TreeNode<ControlNodeData> => {
       const childIds = bucket.items.map((item) => item.id);
       return {
-        id: bucket.id,
+        id: scope?.nodeId ?? bucket.id,
         data: {
           kind: "group",
           groupId: bucket.id,
           label: bucket.label,
           childAnimatableIds: childIds,
-          sourceRowId:
-            groupRowIdByChildKey.get(childIds.slice().sort().join("|")) ??
-            groupRowIdByGroupId.get(bucket.id) ??
-            resolveGroupRowId(bucket.id, childIds, rowByAnimatableId),
+          sourceRowId: scope
+            ? scope.sourceRowId
+            : (groupRowIdByChildKey.get(childIds.slice().sort().join("|")) ??
+              groupRowIdByGroupId.get(bucket.id) ??
+              resolveGroupRowId(bucket.id, childIds, rowByAnimatableId)),
           addable: childIds.some((id) => !rowByAnimatableId.has(id)),
         },
         children: childIds.map(leaf),
@@ -293,18 +305,26 @@ export function AnimatableControlList({
 
     if (tree) {
       const groupRowIdByTreeId = new Map<string, string>();
+      // Each row by the last segment of its id, view-filtered copies aside: a
+      // scoped axis group's row is found by its segment.
+      const rowIdBySegment = new Map<string, string>();
       rowsForInstance.forEach((row) => {
+        if (isFilteredSourceRowId(row.id)) return;
+        rowIdBySegment.set(row.id.slice(row.id.lastIndexOf("/") + 1), row.id);
         const hostGroupId = hostGroupIdOfRow(row.id);
         if (hostGroupId !== undefined) groupRowIdByTreeId.set(hostGroupId, row.id);
       });
-      const known = (id: string) => storeAnimatables[id] !== undefined;
+      // The tree draws only the controls the list is given (`animatableIds`,
+      // `animatables`), as the default grouping does.
+      const listed = new Map(resolvedAnimatables.map((animatable) => [animatable.id, animatable]));
       // A host group's own controls keep their animatable's group, so a
       // vector's axes still read as one row with its axes beneath.
-      const own = (ids: string[]): TreeNode<ControlNodeData>[] => {
+      const own = (ids: string[], hostGroupId: string): TreeNode<ControlNodeData>[] => {
         const buckets = new Map<string, GroupBucket>();
         const order: (string | GroupBucket)[] = [];
-        ids.filter(known).forEach((id) => {
-          const animatable = storeAnimatables[id];
+        ids.forEach((id) => {
+          const animatable = listed.get(id);
+          if (!animatable) return;
           const groupId = animatable.group?.id as string | undefined;
           if (!groupId) {
             order.push(id);
@@ -326,21 +346,27 @@ export function AnimatableControlList({
         return order.map((entry) =>
           typeof entry === "string"
             ? leaf(entry)
-            : axisGroup({
-                ...entry,
-                // A host that labels groups itself keeps its label; otherwise a
-                // control's rename names its axes' group, as in the default grouping.
-                label: getGroupLabel
-                  ? entry.label
-                  : (groupOverrideName(entry.items, controlOverrides) ?? entry.label),
-                items: entry.items.slice().sort(sortGroupChildren ?? defaultSortGroupChildren),
-              }),
+            : axisGroup(
+                {
+                  ...entry,
+                  // A host that labels groups itself keeps its label; otherwise a
+                  // control's rename names its axes' group, as in the default grouping.
+                  label: getGroupLabel
+                    ? entry.label
+                    : (groupOverrideName(entry.items, controlOverrides) ?? entry.label),
+                  items: entry.items.slice().sort(sortGroupChildren ?? defaultSortGroupChildren),
+                },
+                {
+                  nodeId: hostAxisGroupSegment(hostGroupId, entry.id),
+                  sourceRowId: rowIdBySegment.get(hostAxisGroupSegment(hostGroupId, entry.id)),
+                },
+              ),
         );
       };
       const visit = (group: ControlListGroup): TreeNode<ControlNodeData> | undefined => {
         const children = [
           ...(group.children ?? []).flatMap((child) => visit(child) ?? []),
-          ...own(group.animatableIds ?? []),
+          ...own(group.animatableIds ?? [], group.id),
         ];
         if (children.length === 0) return undefined;
         const childIds = descendantAnimatableIds(children);
@@ -363,17 +389,20 @@ export function AnimatableControlList({
       return tree.flatMap((group) => visit(group) ?? []);
     }
 
-    return [...groups.map(axisGroup), ...ungrouped.map((animatable) => leaf(animatable.id))];
+    return [
+      ...groups.map((bucket) => axisGroup(bucket)),
+      ...ungrouped.map((animatable) => leaf(animatable.id)),
+    ];
   }, [
     controlOverrides,
     getGroupLabel,
     groupRowIdByChildKey,
     groupRowIdByGroupId,
     groups,
+    resolvedAnimatables,
     rowByAnimatableId,
     rowsForInstance,
     sortGroupChildren,
-    storeAnimatables,
     tree,
     ungrouped,
   ]);
@@ -489,6 +518,7 @@ export function AnimatableControlList({
                           namespaceId={sourceNamespaceId}
                           expanded={resolvedExpanded}
                           addable={resolvedAddable}
+                          hostGroup={row.hostGroup}
                           depth={flatRow.depth}
                           navPosition={navPosition}
                           onToggle={(next) => {

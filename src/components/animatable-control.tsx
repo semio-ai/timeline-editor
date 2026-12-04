@@ -120,6 +120,12 @@ export interface AnimatableGroupControlProps extends AnimatableControlBaseProps 
    * Optional row id to enable key strip interactions when a matching group row exists.
    */
   sourceRowId?: string;
+  /**
+   * One of the host's control groups. Its label is the host's structure, not
+   * a name for the tracks beneath it, so adding them leaves each its own
+   * group name.
+   */
+  hostGroup?: boolean;
   /** Tree nesting depth for indentation (0 = top-level). */
   depth?: number;
 }
@@ -379,6 +385,7 @@ function AnimatableGroupControl({
   onAddTrack,
   addable,
   sourceRowId,
+  hostGroup = false,
   disabled = false,
   propertyControls,
   depth = 0,
@@ -494,13 +501,7 @@ function AnimatableGroupControl({
     missingChildAnimatableIds.forEach((animatableId) => {
       const animatable = animatables[animatableId];
       if (!animatable || COMPLEX_TYPES.has(animatable.type)) return;
-      createTrack(
-        {
-          groupName: displayLabel,
-        },
-        animatableId,
-        activeAnimationId,
-      );
+      createTrack(hostGroup ? {} : { groupName: displayLabel }, animatableId, activeAnimationId);
     });
   }, [
     activeAnimationId,
@@ -508,6 +509,7 @@ function AnimatableGroupControl({
     canAutoCreate,
     createTrack,
     displayLabel,
+    hostGroup,
     missingChildAnimatableIds,
   ]);
 
@@ -641,7 +643,8 @@ function AnimatableGroupControl({
           isGroup
           expanded={expanded}
           selected={isGroupSelected}
-          onExpandedChange={onToggle}
+          // The disclosure button is disabled with the row; so are its keys.
+          onExpandedChange={disabled ? undefined : onToggle}
           onSelect={selectGroup}
         >
           <ControlRow

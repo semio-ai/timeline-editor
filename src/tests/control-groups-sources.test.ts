@@ -94,8 +94,26 @@ describe("track rows from the host's control groups", () => {
     );
     expect(host).toMatchObject({ id: "ns/i/host:color", groupId: "color", hostOwned: true });
     const [axes] = (host as SourceGroup).children;
-    expect(axes).toMatchObject({ id: "ns/i/color", groupId: "color" });
+    expect(axes).toMatchObject({ id: "ns/i/color@host:color", groupId: "color" });
     expect(axes).not.toHaveProperty("hostOwned");
+  });
+
+  it("gives each host group its own row for the axes of one vector it holds", () => {
+    const [warm, cool] = computeDefaultSourcesFromInstance(
+      "ns",
+      instance,
+      { a: animation },
+      animatables,
+      tracks,
+      undefined,
+      [
+        { id: "warm", label: "Warm", animatableIds: ["color-r"] },
+        { id: "cool", label: "Cool", animatableIds: ["color-g"] },
+      ],
+    );
+    const axesOf = (host: Source) => (host as SourceGroup).children[0];
+    expect(axesOf(warm)).toMatchObject({ id: "ns/i/color@host:warm", groupId: "color" });
+    expect(axesOf(cool)).toMatchObject({ id: "ns/i/color@host:cool", groupId: "color" });
   });
 
   it("falls back to the animation's saved groups without host groups", () => {

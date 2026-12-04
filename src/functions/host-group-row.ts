@@ -14,6 +14,17 @@ export function hostGroupSegment(groupId: string): string {
 }
 
 /**
+ * The last segment of the row id for animatable group `groupId` (a vector's
+ * axes) inside host control group `hostGroupId`. Two host groups can each
+ * hold axes of one vector, so the axis group's row is scoped to the host
+ * group holding it. Scoped, it neither starts with the host-group marker nor
+ * equals an unscoped group's id.
+ */
+export function hostAxisGroupSegment(hostGroupId: string, groupId: string): string {
+  return `${groupId}@${hostGroupSegment(hostGroupId)}`;
+}
+
+/**
  * The host control group a row id belongs to, or undefined for any other row,
  * a view-filtered copy of a host group's row included.
  */
