@@ -27,12 +27,12 @@ describe("the rows holding a control group", () => {
     const holds = groupHolders(rows);
     const head = { id: "head", instanceId: "i" };
     // Asking for one namespace first answers nothing for the other.
-    expect(holds(`a/i/${hostGroupSegment("head")}`, "a", head)).toBe(true);
-    expect(holds("instance:a/i", "a", head)).toBe(true);
-    expect(holds(`b/i/${hostGroupSegment("head")}`, "a", head)).toBe(false);
-    expect(holds("instance:b/i", "a", head)).toBe(false);
-    expect(holds("instance:b/i", "b", head)).toBe(true);
-    expect(holds("instance:a/i", "b", head)).toBe(false);
+    expect(holds("a", head).has(`a/i/${hostGroupSegment("head")}`)).toBe(true);
+    expect(holds("a", head).has("instance:a/i")).toBe(true);
+    expect(holds("a", head).has(`b/i/${hostGroupSegment("head")}`)).toBe(false);
+    expect(holds("a", head).has("instance:b/i")).toBe(false);
+    expect(holds("b", head).has("instance:b/i")).toBe(true);
+    expect(holds("b", head).has("instance:a/i")).toBe(false);
   });
 
   it("are the closest enclosing group's when the group draws no row", () => {
@@ -40,9 +40,9 @@ describe("the rows holding a control group", () => {
       a: [{ id: "head", label: "Head", children: [{ id: "head:eyes", label: "Eyes" }] }],
     });
     const eyes = { id: "head:eyes", instanceId: "i" };
-    expect(holds(`a/i/${hostGroupSegment("head")}`, "a", eyes)).toBe(true);
+    expect(holds("a", eyes).has(`a/i/${hostGroupSegment("head")}`)).toBe(true);
     // Namespace b's groups are not given, so its eyes have no row to sit on.
-    expect(holds(`b/i/${hostGroupSegment("head")}`, "b", eyes)).toBe(false);
+    expect(holds("b", eyes).has(`b/i/${hostGroupSegment("head")}`)).toBe(false);
   });
 
   it("are never a track's row whose id reads like a group's", () => {
@@ -57,8 +57,8 @@ describe("the rows holding a control group", () => {
       { a: [{ id: "head", label: "Head", children: [{ id: "eyes", label: "Eyes" }] }] },
     );
     const eyes = { id: "eyes", instanceId: "i" };
-    expect(holds(track.id, "a", eyes)).toBe(false);
+    expect(holds("a", eyes).has(track.id)).toBe(false);
     // The group draws no row of its own, so its enclosing group's stands in.
-    expect(holds(`a/i/${hostGroupSegment("head")}`, "a", eyes)).toBe(true);
+    expect(holds("a", eyes).has(`a/i/${hostGroupSegment("head")}`)).toBe(true);
   });
 });

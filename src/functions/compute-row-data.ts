@@ -36,7 +36,6 @@ import type { SimpleTrack } from "../types/data/simple-track";
 import { computeDragDiffOps } from "./drag-diff-ops";
 import { computeViolationSet } from "./compute-violation-set";
 import { entityRowId } from "./entity-row";
-import type { InstanceGroup } from "./group-holders";
 import { violationWorldRange } from "./violation-types";
 import { parseFilteredSourceRowId } from "./view-filtered-source-row";
 import { computeTransitionSegments } from "./compute-transition-segments";
@@ -84,11 +83,11 @@ interface RowComputationContext {
   /** The host's violations of entities as a whole (`AnimationData.hostEntityViolations`). */
   hostEntityViolations?: Partial<Record<string, Violation[]>>;
   /**
-   * Whether a row holds a host control group an entity's violation names
-   * (`Violation.group`); without it, only the entity's row and the
-   * timeline's show such a violation.
+   * The entity violations naming a host control group (`Violation.group`)
+   * that each row holds, by row id (`groupedViolationsByRow`); without it,
+   * only the entity's row and the timeline's show such a violation.
    */
-  holdsGroup?: (rowId: string, namespaceId: string, group: InstanceGroup) => boolean;
+  groupedViolations?: ReadonlyMap<string, readonly Violation[]>;
 }
 
 export interface DragPreviewCache {
@@ -179,9 +178,7 @@ export function computeRowData(
   namespaceIds.forEach((namespaceId) => {
     const own = (context?.hostEntityViolations?.[namespaceId] ?? []).filter(
       (violation) =>
-        holdsEntity ||
-        (violation.group !== undefined &&
-          context?.holdsGroup?.(sourceRow.id, namespaceId, violation.group) === true),
+        holdsEntity || context?.groupedViolations?.get(sourceRow.id)?.includes(violation) === true,
     );
     if (own.length > 0) filteredViolations[entityRowId(namespaceId)] = own;
   });
