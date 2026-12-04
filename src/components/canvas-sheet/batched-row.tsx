@@ -9,7 +9,6 @@ import {
   type ReactNode,
 } from "react";
 import { useFrame, useThree, type ThreeEvent } from "@react-three/fiber";
-import { useMotionValueEvent } from "motion/react";
 import type { MotionValue } from "motion";
 import * as THREE from "three";
 import { LineSegments2 } from "three/examples/jsm/lines/LineSegments2.js";
@@ -38,6 +37,7 @@ import {
 } from "../../functions/batched-row-data";
 import { ROW_DEPTH_EPSILON, Z } from "../../constants";
 import { colorOfTracks, useColorLookup, useInvariantScaleX, useInvariantScaleY } from "../../hooks";
+import { useCanvasMotionValueEvent } from "./shared/redraw";
 import { computeRenderScale } from "./utils/render-scale";
 import { getLayerZ } from "./utils/layers";
 import { mapSampleToRowPoints, resolveSample } from "./utils/segment-points";
@@ -654,12 +654,12 @@ const BatchedKeys = memo(function BatchedKeys({
     place();
   }, [keys, trackRender, isSpline, renderScaleY, renderMorphProgress, place]);
 
-  useMotionValueEvent(renderMorphProgress, "change", (value) => {
+  useCanvasMotionValueEvent(renderMorphProgress, "change", (value) => {
     progress.current = value;
     place();
   });
-  useMotionValueEvent(scaleX, "change", place);
-  useMotionValueEvent(scaleY, "change", place);
+  useCanvasMotionValueEvent(scaleX, "change", place);
+  useCanvasMotionValueEvent(scaleY, "change", place);
 
   useFrame((_, delta) => {
     if (!springing.current) return;
@@ -964,7 +964,7 @@ const BatchedCurve = memo(function BatchedCurve({
   useLayoutEffect(() => {
     update(morph.current ? renderMorphProgress.get() : 1);
   }, [update, renderMorphProgress]);
-  useMotionValueEvent(renderMorphProgress, "change", (progress) => {
+  useCanvasMotionValueEvent(renderMorphProgress, "change", (progress) => {
     if (!morph.current) return;
     update(progress);
     if (progress >= 1) morph.current = null;

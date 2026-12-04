@@ -28,6 +28,10 @@ export {
   type AnimationSheetProps,
   type AnimationSheetCoreProps,
 } from "./components/animation-sheet";
+export {
+  requestTimelineRedraw,
+  setTimelineFrameloop,
+} from "./components/canvas-sheet/shared/redraw";
 export * from "./hooks";
 export * from "./context";
 export * from "./store-types";

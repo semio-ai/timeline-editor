@@ -1,5 +1,4 @@
 import { memo, useMemo, useRef } from "react";
-import { useMotionValueEvent } from "motion/react";
 import type * as THREE from "three";
 
 import { Theme } from "@semio/ui";
@@ -14,6 +13,7 @@ import {
 import { LAYER_BAND_OFFSETS, ROW_DEPTH_EPSILON } from "../../constants";
 import { computeOklabMix, materializeSegmentSample } from "../../functions";
 import { useInvariantScaleX, useInvariantScaleY } from "../../hooks";
+import { useCanvasMotionValueEvent } from "./shared/redraw";
 import { computeRenderScale } from "./utils/render-scale";
 import { getLayerZ } from "./utils/layers";
 
@@ -215,8 +215,8 @@ export const FollowerKeys = memo(function FollowerKeys({
       const k = o.userData.followerScale as number | undefined;
       if (k !== undefined) o.scale.set(scaleX.get() * k, 1, scaleY.get() * k);
     });
-  useMotionValueEvent(scaleX, "change", rescale);
-  useMotionValueEvent(scaleY, "change", rescale);
+  useCanvasMotionValueEvent(scaleX, "change", rescale);
+  useCanvasMotionValueEvent(scaleY, "change", rescale);
   const values = showsValues(trackRender);
   const z = LAYER_BAND_OFFSETS[LayerBand.ForegroundUnselected] + ROW_DEPTH_EPSILON * 0.2;
   const backdrop = fadeColor(color, theme, 0.7);

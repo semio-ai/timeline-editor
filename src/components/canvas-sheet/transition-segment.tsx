@@ -1,7 +1,7 @@
 import { memo, useMemo, useState, useEffect, useLayoutEffect, useRef, useCallback } from "react";
 import { useThree, type ThreeEvent } from "@react-three/fiber";
 import { useCursor } from "@react-three/drei";
-import { useMotionValue, useMotionValueEvent } from "motion/react";
+import { useMotionValue } from "motion/react";
 import * as THREE from "three";
 import { Theme } from "@semio/ui";
 import type { MotionValue } from "motion";
@@ -18,6 +18,7 @@ import {
 import { computeOklabMix, materializeSegmentSample } from "../../functions";
 import { useAnimationStore } from "../../hooks";
 import { DEFAULT_COLOR, ROW_DEPTH_EPSILON } from "../../constants";
+import { useCanvasMotionValueEvent } from "./shared/redraw";
 import { computeRenderScale } from "./utils/render-scale";
 import { getLayerZ } from "./utils/layers";
 import { mapSampleToRowPoints, resolveSample } from "./utils/segment-points";
@@ -283,7 +284,7 @@ export const TransitionSegment = memo(function TransitionSegment({
     updateFillGeometry(currentPoints2D);
   }, [currentPoints2D, updateLineGeometry, updateFillGeometry]);
 
-  useMotionValueEvent(morphProgress, "change", (value) => {
+  useCanvasMotionValueEvent(morphProgress, "change", (value) => {
     if (!morphingRef.current) return;
     const state = morphStateRef.current;
     if (!state || state.from.length !== state.to.length) return;

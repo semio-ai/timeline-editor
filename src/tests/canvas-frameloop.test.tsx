@@ -12,6 +12,7 @@ import {
   TimelineCanvas,
   TracksCanvas,
 } from "../components/canvas-sheet/canvas-sheet";
+import { setTimelineFrameloop } from "../components/canvas-sheet/shared/redraw";
 
 vi.mock("@react-three/fiber", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@react-three/fiber")>()),
@@ -26,6 +27,7 @@ vi.mock("@semio/ui", async (importOriginal) => ({
 afterEach(() => {
   cleanup();
   setCanvasFrameloop(CanvasFrameloop.Always);
+  setTimelineFrameloop(CanvasFrameloop.Demand);
   vi.clearAllMocks();
 });
 
@@ -45,14 +47,27 @@ const canvases = [
   ],
 ] as const;
 
-it.each(canvases)("renders the %s every frame by default", (_name, createCanvas) => {
+it.each(canvases)("draws the %s on demand by default", (_name, createCanvas) => {
   render(createCanvas());
-  expect(vi.mocked(Canvas).mock.lastCall?.[0].frameloop).toBe(CanvasFrameloop.Always);
+  expect(vi.mocked(Canvas).mock.lastCall?.[0].frameloop).toBe(CanvasFrameloop.Demand);
 });
 
 it.each(canvases)(
-  "applies the host's setting to the %s on mount and when disabled",
+  "keeps the %s on its own setting whatever the host's shared one",
   (_name, createCanvas) => {
+    setCanvasFrameloop(CanvasFrameloop.Always);
+    render(createCanvas());
+    expect(vi.mocked(Canvas).mock.lastCall?.[0].frameloop).toBe(CanvasFrameloop.Demand);
+
+    act(() => setTimelineFrameloop(CanvasFrameloop.Always));
+    expect(vi.mocked(Canvas).mock.lastCall?.[0].frameloop).toBe(CanvasFrameloop.Always);
+  },
+);
+
+it.each(canvases)(
+  "applies the host's shared setting to the %s when it has none of its own",
+  (_name, createCanvas) => {
+    setTimelineFrameloop(undefined);
     setCanvasFrameloop(CanvasFrameloop.Demand);
     render(createCanvas());
     expect(vi.mocked(Canvas).mock.lastCall?.[0].frameloop).toBe(CanvasFrameloop.Demand);

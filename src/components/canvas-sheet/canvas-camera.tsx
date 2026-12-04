@@ -1,10 +1,10 @@
 import { memo, useEffect, useRef } from "react";
 import { useThree } from "@react-three/fiber";
-import { useMotionValueEvent } from "motion/react";
 import { isOrthographicCamera } from "@semio/utils";
 import { calculatePaddedFrustum } from "../../viewport-utils";
 import { viewportMotion } from "../../viewport-state";
 import { useAnimationStore } from "../../hooks/use-animation-store";
+import { useCanvasMotionValueEvent } from "./shared/redraw";
 import { useMotionCanvas } from "./shared/motion-canvas-context";
 
 /**
@@ -76,7 +76,7 @@ export const CanvasCamera = memo(function CanvasCamera({
 
   // Resize handlers — re-derive camera bounds when the canvas DOM element
   // changes size. Width drives X-frustum padding; height drives pixel-lock.
-  useMotionValueEvent(motionSize.width, "change", (width) => {
+  useCanvasMotionValueEvent(motionSize.width, "change", (width) => {
     if (!isOrthographicCamera(camera) || width <= 0) return;
     const dataVp =
       modeRef.current === "fixed"
@@ -88,7 +88,7 @@ export const CanvasCamera = memo(function CanvasCamera({
     camera.updateProjectionMatrix();
   });
 
-  useMotionValueEvent(motionSize.height, "change", (height) => {
+  useCanvasMotionValueEvent(motionSize.height, "change", (height) => {
     if (!isOrthographicCamera(camera) || height <= 0) return;
     camera.top = height / 2;
     camera.bottom = -height / 2;

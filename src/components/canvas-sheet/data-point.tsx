@@ -15,7 +15,7 @@ import * as THREE from "three";
 import { RawValue } from "@semio/data";
 import { closestFrame } from "@semio/utils";
 import { Theme, useCanvasContextMenu, useTooltipAnchor, useTooltipTrigger } from "@semio/ui";
-import { useMotionValue, useMotionValueEvent, useSpring, useTransform } from "motion/react";
+import { useMotionValue, useSpring, useTransform } from "motion/react";
 import type { MotionValue } from "motion";
 import { TimelineLine as Line } from "../_internal/timeline-line";
 import { TrackRender, LayerBand, VerticalAxisRange } from "../../types";
@@ -38,6 +38,7 @@ import {
 import { AnimationContext } from "../../context";
 import { usePlayer } from "../../hooks/use-player";
 import { inSpans, noteAt, useHostCurve } from "../../host-curves";
+import { useCanvasMotionValueEvent } from "./shared/redraw";
 import { buildKeyMenuItems } from "./context-menus";
 import { fadeColor } from "./host-curve";
 import {
@@ -272,7 +273,7 @@ export const DataPoint = memo(function DataPoint({
     prevRenderRef.current = trackRender;
   }, [initialValue, trackRender, yPosition]);
 
-  useMotionValueEvent(morphProgress, "change", (progress) => {
+  useCanvasMotionValueEvent(morphProgress, "change", (progress) => {
     const from = fromRef.current;
     const to = toRef.current;
     yPosition.set(from + (to - from) * progress);
@@ -427,7 +428,7 @@ export const DataPoint = memo(function DataPoint({
   const scaleY = useInvariantScaleY();
 
   // Update the fill color when it changes
-  useMotionValueEvent(fillColor, "change", (c) => {
+  useCanvasMotionValueEvent(fillColor, "change", (c) => {
     if (instanceRefFg.current) {
       if ("color" in instanceRefFg.current) {
         instanceRefFg.current.color.set(c);
@@ -436,7 +437,7 @@ export const DataPoint = memo(function DataPoint({
   });
 
   // Update the backdrop color when it changes
-  useMotionValueEvent(backdropColor, "change", (c) => {
+  useCanvasMotionValueEvent(backdropColor, "change", (c) => {
     if (instanceRefBg.current) {
       if ("color" in instanceRefBg.current) {
         instanceRefBg.current.color.set(c);
@@ -445,7 +446,7 @@ export const DataPoint = memo(function DataPoint({
   });
 
   // Set the y position of the instances based on the yPosition spring
-  useMotionValueEvent(yPosition, "change", (y) => {
+  useCanvasMotionValueEvent(yPosition, "change", (y) => {
     if (instanceRefFg.current && instanceRefBg.current) {
       instanceRefFg.current.position.y = y;
       instanceRefBg.current.position.y = y;
@@ -453,21 +454,21 @@ export const DataPoint = memo(function DataPoint({
   });
 
   // Update the scale to be invariant to zoom level (both X and Y axes)
-  useMotionValueEvent(scaleX, "change", (s) => {
+  useCanvasMotionValueEvent(scaleX, "change", (s) => {
     if (instanceRefFg.current && instanceRefBg.current) {
       instanceRefFg.current.scale.x = s;
       instanceRefBg.current.scale.x = s * bgScale.get();
     }
   });
 
-  useMotionValueEvent(scaleY, "change", (sy) => {
+  useCanvasMotionValueEvent(scaleY, "change", (sy) => {
     if (instanceRefFg.current && instanceRefBg.current) {
       instanceRefFg.current.scale.z = sy;
       instanceRefBg.current.scale.z = bgScale.get() * sy;
     }
   });
 
-  useMotionValueEvent(bgScale, "change", (s) => {
+  useCanvasMotionValueEvent(bgScale, "change", (s) => {
     if (instanceRefBg.current) {
       instanceRefBg.current.scale.x = scaleX.get() * s;
       instanceRefBg.current.scale.z = s * scaleY.get();

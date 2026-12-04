@@ -10,13 +10,14 @@ import {
   createMinimalAnimationStore,
   createDenseAnimationStore,
   INSTANCE_IDS,
+  setTimelineFrameloop,
   TrackRender,
   useAnimationStore,
 } from "@semio/timeline-editor";
 import { testTrackEvaluator } from "@semio/timeline-editor";
 
 import { Text, TextRole } from "@semio/ui";
-import { CanvasFrameloop, setCanvasFrameloop } from "@semio/utils";
+import { CanvasFrameloop } from "@semio/utils";
 import { createValuesStore, DataStoreContext, valuesDataStore } from "@semio/data";
 
 const meta = {
@@ -124,12 +125,14 @@ function storyFonts(): AnimationSheetProps["fonts"] {
 }
 
 /**
- * `?frameloop=demand` on the story's URL draws the canvases only when
- * something changes, so a script timing the story sees the work a change
- * causes rather than a redraw every frame.
+ * `?frameloop=always` or `?frameloop=demand` on the story's URL sets the
+ * timeline canvases' render loop; without it they keep their default, drawing
+ * on demand. A script comparing the two sees the work a change causes against
+ * a redraw every frame.
  */
-if (new URLSearchParams(window.location.search).get("frameloop") === CanvasFrameloop.Demand) {
-  setCanvasFrameloop(CanvasFrameloop.Demand);
+const storyFrameloop = new URLSearchParams(window.location.search).get("frameloop");
+if (storyFrameloop === CanvasFrameloop.Always || storyFrameloop === CanvasFrameloop.Demand) {
+  setTimelineFrameloop(storyFrameloop);
 }
 
 /** How many of the sheet's tracks have a curve the test evaluator evaluated. */

@@ -9,7 +9,6 @@ import {
 import { useShallow } from "zustand/shallow";
 import * as THREE from "three";
 import { Theme, TooltipHost } from "@semio/ui";
-import { useCanvasFrameloop } from "@semio/utils";
 import { TrackRender } from "../../types";
 import { PanZoomControls } from "../controls/pan-zoom-controls";
 import { calculatePaddedFrustum } from "../../viewport-utils";
@@ -20,6 +19,7 @@ import type { VisibleSourceRowIds } from "../../types";
 
 import { normalizeVisibleSourceRowIds } from "../../functions/filter-visible-source-row-ids";
 import { MotionCanvasProvider } from "./shared/motion-canvas-provider";
+import { RedrawOnChange, useTimelineFrameloop } from "./shared/redraw";
 import { CanvasCamera } from "./canvas-camera";
 import { RulerRenderer } from "./ruler-renderer";
 import { TracksRenderer } from "./tracks-renderer";
@@ -140,7 +140,7 @@ export const TimelineCanvas = memo(function TimelineCanvas({
   fonts = {},
   onReady,
 }: TimelineCanvasProps) {
-  const frameloop = useCanvasFrameloop();
+  const frameloop = useTimelineFrameloop();
   const initialViewport = viewportMotion.get();
   const { left, right } = calculatePaddedFrustum(initialViewport, ESTIMATED_CANVAS_WIDTH);
 
@@ -173,6 +173,7 @@ export const TimelineCanvas = memo(function TimelineCanvas({
         gl={GL_OPTIONS}
       >
         <CanvasContent>
+          <RedrawOnChange />
           <ambientLight intensity={1} />
           {/* manageCamera=false: CanvasCamera mirrors viewportMotion → camera. */}
           <PanZoomControls manageCamera={false} />
@@ -232,7 +233,7 @@ export const TracksCanvas = memo(function TracksCanvas({
   rowIdLookup,
   onReady,
 }: TracksCanvasProps) {
-  const frameloop = useCanvasFrameloop();
+  const frameloop = useTimelineFrameloop();
   const initialViewport = viewportMotion.get();
   const { left, right } = calculatePaddedFrustum(initialViewport, ESTIMATED_CANVAS_WIDTH);
 
@@ -270,6 +271,7 @@ export const TracksCanvas = memo(function TracksCanvas({
         gl={GL_OPTIONS}
       >
         <CanvasContent>
+          <RedrawOnChange />
           {onReady && <ReadyGate onReady={onReady} />}
           <TracksCanvasContent viewId={viewId} theme={theme} rowIdLookup={rowIdLookup} />
         </CanvasContent>
@@ -349,7 +351,7 @@ export const MinimapCanvas = memo(function MinimapCanvas({
   onReady,
 }: MinimapCanvasProps) {
   const playerStore = useAnimationStore((state) => state.playerStore);
-  const frameloop = useCanvasFrameloop();
+  const frameloop = useTimelineFrameloop();
   const initialDuration = playerStore.getState().player.duration;
   const initialFixed: [number, number] = [0, Math.max(initialDuration, 1000)];
   const { left, right } = calculatePaddedFrustum(initialFixed, ESTIMATED_CANVAS_WIDTH);
@@ -383,6 +385,7 @@ export const MinimapCanvas = memo(function MinimapCanvas({
         gl={GL_OPTIONS}
       >
         <CanvasContent>
+          <RedrawOnChange />
           <ambientLight intensity={1} />
           {/* manageCamera=false: bottom camera is fixed at [0, duration] —
               gestures only write viewportMotion, which shifts/zooms main. */}

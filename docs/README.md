@@ -31,8 +31,36 @@ This README is the source of truth for package architecture and current behavior
 
 - `AnimationSheet` composes controls + canvas and is the primary consumer-facing editor surface.
 - `canvas-sheet/` owns marker/segment/handle rendering and gesture-driven interactions.
-- All three canvases subscribe to `useCanvasFrameloop()` from `@semio/utils` outside their R3F roots. The default is `always`; a host choosing `demand` owns scheduling global invalidations for continuous behavior. See the [shared API](https://github.com/semio-ai/semio-utils/blob/main/README.md#canvas-render-loop).
+- The three canvases draw on demand by default (`frameloop="demand"`), so an idle sheet draws nothing and requests no animation frames. The timeline keeps its own setting, apart from `@semio/utils`' shared one, so a host's other canvases are unaffected: `setTimelineFrameloop(CanvasFrameloop.Always)` draws every frame, and `setTimelineFrameloop(undefined)` follows the shared setting. See [Drawing on demand](#drawing-on-demand).
 - Storybook stories live in [`stories/`](../stories/). Run `npm run storybook` from the package root for port 6008, or `npm run build-storybook` for a static site. In Studio, `npx turbo run storybook --filter=@semio/timeline-editor` from Studio's root builds workspace dependencies first.
+
+### Drawing on demand
+
+R3F draws a demand canvas when a three.js object's React props change, and at
+no other time. Anything that changes what a canvas shows outside React asks for
+the frame itself, through `canvas-sheet/shared/redraw.ts`:
+
+- `<RedrawOnChange />`, inside each canvas, redraws it on any change to the
+  animation store or its player (playback, scrubbing, selection, drag previews
+  and the host's writes, however they arrive) and registers the canvas so that
+  the viewport's shared motion values (pan, zoom, vertical scroll, the spline
+  camera, edge scroll) redraw all three.
+- `useCanvasMotionValueEvent` replaces motion's `useMotionValueEvent` inside the
+  canvases and redraws after each change, so springs, tweens and the view-switch
+  morph draw until they settle. ESLint bars motion's own hook in `canvas-sheet/`
+  and `use-diagonal-material`. A raw `.on("change")` there calls `invalidate()`.
+- A `useFrame` that animates by itself (the batched row's backdrop spring) calls
+  `invalidate()` while it moves. A `useFrame` that only follows the camera needs
+  nothing: it runs in every frame something else asked for.
+- `requestTimelineRedraw()` is for a host changing what the timeline draws by a
+  path the timeline cannot observe. It asks only the timeline's canvases; R3F's
+  global `invalidate()` would also draw the host's other canvases.
+
+A motion value notifies only when its value changes, so a `useFrame` that
+rewrites the same number every frame does not keep a canvas drawing. One that
+writes a new object or array every frame would; keep such writes out of
+values a canvas subscribes to. `src/tests/canvas-redraw.test.tsx` covers the
+redraw sources.
 
 Paused key controls subscribe to the current frame, follower state and adjacent
 navigation times, rather than the raw playhead stamp. Scrubbing between keys

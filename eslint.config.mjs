@@ -267,6 +267,27 @@ export default [
     },
   },
 
+  // The timeline's canvases draw on demand: a motion value written into a
+  // three.js object must also ask its canvas for a frame, which
+  // `useCanvasMotionValueEvent` does and motion's own hook does not.
+  {
+    files: ["src/components/canvas-sheet/**/*.{ts,tsx}", "src/hooks/use-diagonal-material.tsx"],
+    ignores: ["src/components/canvas-sheet/shared/redraw.ts"],
+    rules: {
+      "no-restricted-imports": [
+        "error",
+        {
+          paths: ["motion/react", "motion", "framer-motion"].map((name) => ({
+            name,
+            importNames: ["useMotionValueEvent"],
+            message:
+              "Use useCanvasMotionValueEvent (canvas-sheet/shared/redraw) so the canvas draws the change.",
+          })),
+        },
+      ],
+    },
+  },
+
   // Prettier last — disables formatting rules that conflict
   prettierConfig,
 ];

@@ -86,6 +86,7 @@ const TrackTextInner = memo(function TrackTextInner({
   const groupRef = useRef<any>(null);
   const textRef = useRef<TextMeshLike | null>(null);
   const { size } = useThree();
+  const invalidate = useThree((state) => state.invalidate);
 
   // Base font size in world units
   const baseFontSize = 0.01;
@@ -121,10 +122,11 @@ const TrackTextInner = memo(function TrackTextInner({
       for (const mat of mats) {
         (mat as Material & { opacity?: number }).opacity = o;
       }
+      invalidate();
     };
     apply(opacityMotion.get());
     return opacityMotion.on("change", apply);
-  }, [opacityMotion]);
+  }, [opacityMotion, invalidate]);
 
   return (
     <group ref={groupRef} position={position} name={name}>

@@ -2,7 +2,8 @@ import { Theme } from "@semio/ui";
 import { useRef, memo, useEffect } from "react";
 import * as THREE from "three";
 import { useShallow } from "zustand/shallow";
-import { useMotionValueEvent, useSpring, useTransform } from "motion/react";
+import { useSpring, useTransform } from "motion/react";
+import { useCanvasMotionValueEvent } from "../shared/redraw";
 import { usePlayheadSpring, useInvariantScaleX, useAnimationStore } from "../../../hooks";
 import { SemanticTime } from "../../../types";
 import { AnimationData } from "../../../store-types";
@@ -58,19 +59,19 @@ export const PlayheadMarker = memo(function PlayheadMarker({
   const scaleX = useInvariantScaleX();
   const playheadSpring = usePlayheadSpring();
 
-  useMotionValueEvent(scaleX, "change", (s) => {
+  useCanvasMotionValueEvent(scaleX, "change", (s) => {
     if (markerRef.current) {
       markerRef.current.scale.x = s;
     }
   });
 
-  useMotionValueEvent(playheadSpring, "change", (h) => {
+  useCanvasMotionValueEvent(playheadSpring, "change", (h) => {
     if (markerRef.current) {
       markerRef.current.position.x = h;
     }
   });
 
-  useMotionValueEvent(cartColor, "change", (c) => {
+  useCanvasMotionValueEvent(cartColor, "change", (c) => {
     if (markerRef.current) {
       (markerRef.current.material as THREE.MeshBasicMaterial).color.set(c);
     }

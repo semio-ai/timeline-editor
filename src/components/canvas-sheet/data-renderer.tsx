@@ -12,7 +12,7 @@ import { useContext } from "react";
 import { useShallow } from "zustand/shallow";
 import { Theme, useCanvasContextMenu } from "@semio/ui";
 import { MotionValue } from "motion";
-import { animate, useMotionValue, useMotionValueEvent, useSpring } from "motion/react";
+import { animate, useMotionValue, useSpring } from "motion/react";
 import { Instances } from "@react-three/drei";
 import { useFrame } from "@react-three/fiber";
 import type { ThreeEvent } from "@react-three/fiber";
@@ -50,6 +50,7 @@ import {
 import { DEFAULT_COLOR, RENDER_MORPH_SPRING, Z } from "../../constants";
 import { AnimationContext } from "../../context";
 import { useHostCurve } from "../../host-curves";
+import { useCanvasMotionValueEvent } from "./shared/redraw";
 import { ComputedValueRenderer } from "./computed-value-renderer";
 import { DataPoint } from "./data-point";
 import { BatchedRow, PROMOTE_CAP } from "./batched-row";
@@ -454,7 +455,7 @@ const AuthoredDataRenderer = memo(function AuthoredDataRenderer({
   const handlesAppearanceMV = useSpring(0, { stiffness: 700, damping: 40 });
   const [handlesAppearance, setHandlesAppearance] = useState(0);
   const previousTrackRender = useRef(trackRender);
-  useMotionValueEvent(handlesAppearanceMV, "change", setHandlesAppearance);
+  useCanvasMotionValueEvent(handlesAppearanceMV, "change", setHandlesAppearance);
   useEffect(() => {
     let timeout: ReturnType<typeof setTimeout> | undefined;
     if (trackRender === TrackRender.Spline) {
