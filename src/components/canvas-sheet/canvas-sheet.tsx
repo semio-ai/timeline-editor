@@ -1,4 +1,4 @@
-import { memo, useMemo, useRef } from "react";
+import { memo, Suspense, useMemo, useRef, type ReactNode } from "react";
 import {
   Canvas,
   events as createPointerEvents,
@@ -67,6 +67,21 @@ const GL_OPTIONS = {
   toneMapping: THREE.NoToneMapping,
   antialias: true,
 } as const;
+
+/**
+ * Holds a canvas's content while any of it waits to load (a text's font, for
+ * one), inside the three.js tree.
+ *
+ * Without a boundary there, R3F's own fallback throws a promise out of the
+ * `<Canvas>` into the host page, which suspends to the page's nearest
+ * boundary — or, with none, holds every commit across the whole page until
+ * the canvas's content is ready. Caught here, a canvas waits by itself and
+ * shows its content once it has all of it; `ReadyGate` sits inside, so the
+ * sheet's reveal still waits for that.
+ */
+export function CanvasContent({ children }: { children: ReactNode }) {
+  return <Suspense fallback={null}>{children}</Suspense>;
+}
 
 const ESTIMATED_CANVAS_WIDTH = 800;
 const ROW_HEIGHT = 36;
@@ -157,14 +172,16 @@ export const TimelineCanvas = memo(function TimelineCanvas({
         }}
         gl={GL_OPTIONS}
       >
-        <ambientLight intensity={1} />
-        {/* manageCamera=false: CanvasCamera mirrors viewportMotion → camera. */}
-        <PanZoomControls manageCamera={false} />
-        <MotionCanvasProvider label="TimelineCamera">
-          <CanvasCamera mode="moving" />
-          {onReady && <ReadyGate onReady={onReady} />}
-          <TimelineCanvasContent viewId={viewId} theme={theme} fonts={fonts} />
-        </MotionCanvasProvider>
+        <CanvasContent>
+          <ambientLight intensity={1} />
+          {/* manageCamera=false: CanvasCamera mirrors viewportMotion → camera. */}
+          <PanZoomControls manageCamera={false} />
+          <MotionCanvasProvider label="TimelineCamera">
+            <CanvasCamera mode="moving" />
+            {onReady && <ReadyGate onReady={onReady} />}
+            <TimelineCanvasContent viewId={viewId} theme={theme} fonts={fonts} />
+          </MotionCanvasProvider>
+        </CanvasContent>
       </Canvas>
     </TooltipHost>
   );
@@ -252,8 +269,10 @@ export const TracksCanvas = memo(function TracksCanvas({
         }}
         gl={GL_OPTIONS}
       >
-        {onReady && <ReadyGate onReady={onReady} />}
-        <TracksCanvasContent viewId={viewId} theme={theme} rowIdLookup={rowIdLookup} />
+        <CanvasContent>
+          {onReady && <ReadyGate onReady={onReady} />}
+          <TracksCanvasContent viewId={viewId} theme={theme} rowIdLookup={rowIdLookup} />
+        </CanvasContent>
       </Canvas>
     </TooltipHost>
   );
@@ -363,15 +382,17 @@ export const MinimapCanvas = memo(function MinimapCanvas({
         }}
         gl={GL_OPTIONS}
       >
-        <ambientLight intensity={1} />
-        {/* manageCamera=false: bottom camera is fixed at [0, duration] —
-            gestures only write viewportMotion, which shifts/zooms main. */}
-        <PanZoomControls manageCamera={false} />
-        <MotionCanvasProvider label="MinimapCamera">
-          <CanvasCamera mode="fixed" />
-          {onReady && <ReadyGate onReady={onReady} />}
-          <MinimapCanvasContent theme={theme} fonts={fonts} />
-        </MotionCanvasProvider>
+        <CanvasContent>
+          <ambientLight intensity={1} />
+          {/* manageCamera=false: bottom camera is fixed at [0, duration] —
+              gestures only write viewportMotion, which shifts/zooms main. */}
+          <PanZoomControls manageCamera={false} />
+          <MotionCanvasProvider label="MinimapCamera">
+            <CanvasCamera mode="fixed" />
+            {onReady && <ReadyGate onReady={onReady} />}
+            <MinimapCanvasContent theme={theme} fonts={fonts} />
+          </MotionCanvasProvider>
+        </CanvasContent>
       </Canvas>
     </TooltipHost>
   );
