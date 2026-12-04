@@ -13,7 +13,12 @@ import { trackScrollMotion, setTrackScroll } from "../viewport-state";
 import { ComputedValueControl } from "./computed-value-control";
 import { TrackControl } from "./track-control";
 import { TrackMenuProvider } from "./track-menu-context";
-import { RowNavContext, rowNavPositions, type RowNavPosition } from "./controls/row-nav-item";
+import {
+  cursorFollowingRows,
+  RowNavContext,
+  rowNavPositions,
+  type RowNavPosition,
+} from "./controls/row-nav-item";
 
 export interface TrackListProps {
   height?: number;
@@ -54,6 +59,7 @@ export function TrackList({ height = 240, rowIdLookup }: TrackListProps): ReactN
   const navTotal = navPositions.size;
   const safeCursor = Math.min(cursor, Math.max(0, navTotal - 1));
   const nav = useMemo(() => ({ highlight: setCursor }), []);
+  const followRows = useMemo(() => cursorFollowingRows(setCursor), []);
 
   // Shared track-scroll MotionValue: drives both the ScrollArea here and
   // the canvas camera Y in non-spline modes.
@@ -120,7 +126,7 @@ export function TrackList({ height = 240, rowIdLookup }: TrackListProps): ReactN
             <RowNavContext.Provider value={nav}>
               <TreeNavRoot
                 highlightedIndex={safeCursor}
-                onHighlightedIndexChange={setCursor}
+                onHighlightedIndexChange={followRows}
                 total={navTotal}
                 ariaLabel="Tracks"
                 className="w-full outline-none"

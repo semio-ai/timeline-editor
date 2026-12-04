@@ -25,7 +25,7 @@ import {
   type AnimatableLeafControlProps,
 } from "./animatable-control";
 import { TrackMenuProvider } from "./track-menu-context";
-import { RowNavContext, rowNavPositions } from "./controls/row-nav-item";
+import { cursorFollowingRows, RowNavContext, rowNavPositions } from "./controls/row-nav-item";
 
 export interface AnimatableControlListProps {
   /** Restrict backing track rows to the host's namespace and animation instance. */
@@ -455,6 +455,7 @@ export function AnimatableControlList({
   const [cursor, setCursor] = useState(0);
   const safeCursor = Math.min(cursor, Math.max(0, controlRows.length - 1));
   const nav = useMemo(() => ({ highlight: setCursor }), []);
+  const followRows = useMemo(() => cursorFollowingRows(setCursor), []);
 
   const hasRows = controlRows.length > 0;
 
@@ -465,7 +466,7 @@ export function AnimatableControlList({
           <RowNavContext.Provider value={nav}>
             <TreeNavRoot
               highlightedIndex={safeCursor}
-              onHighlightedIndexChange={setCursor}
+              onHighlightedIndexChange={followRows}
               total={controlRows.length}
               ariaLabel="Controls"
               className={clsx("flex flex-col gap-0 outline-none", listClassName)}

@@ -1,9 +1,14 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { useState } from "react";
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { useMemo, useState } from "react";
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { TreeNavRoot } from "@semio/ui";
-import { RowNavContext, RowNavItem, rowNavPositions } from "../../components/controls/row-nav-item";
+import {
+  cursorFollowingRows,
+  RowNavContext,
+  RowNavItem,
+  rowNavPositions,
+} from "../../components/controls/row-nav-item";
 import { ControlRow } from "../../components/controls/control-row";
 
 afterEach(cleanup);
@@ -140,5 +145,37 @@ describe("a control row's status column", () => {
     ]);
     rerender(<ControlRow label="x" />);
     expect(container.querySelector('[data-testid="row-status"]')).not.toBeNull();
+  });
+});
+
+/** Two rows, each with a value field, under a list whose cursor follows rows. */
+function FieldRows() {
+  const [cursor, setCursor] = useState(0);
+  const follow = useMemo(() => cursorFollowingRows(setCursor), []);
+  const positions = rowNavPositions([0, 0]);
+  return (
+    <RowNavContext.Provider value={{ highlight: setCursor }}>
+      <TreeNavRoot highlightedIndex={cursor} onHighlightedIndexChange={follow} total={2}>
+        {positions.map((position, index) => (
+          <RowNavItem key={index} position={position} depth={0} isGroup={false}>
+            <input aria-label={`value ${String(index)}`} />
+          </RowNavItem>
+        ))}
+      </TreeNavRoot>
+      <output data-testid="cursor">{cursor}</output>
+    </RowNavContext.Provider>
+  );
+}
+
+describe("a field in a row other than the cursor's", () => {
+  it("keeps the focus a click gives it, and the cursor moves when Escape returns to the row", () => {
+    render(<FieldRows />);
+    const field = screen.getByRole("textbox", { name: "value 1" });
+    act(() => field.focus());
+    expect(document.activeElement).toBe(field);
+    expect(screen.getByTestId("cursor").textContent).toBe("0");
+    fireEvent.keyDown(field, { key: "Escape" });
+    expect(document.activeElement).toBe(screen.getAllByRole("treeitem")[1]);
+    expect(screen.getByTestId("cursor").textContent).toBe("1");
   });
 });

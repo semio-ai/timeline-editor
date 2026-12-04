@@ -10,6 +10,25 @@ export const RowNavContext = createContext<{ highlight: (index: number) => void 
   undefined,
 );
 
+/**
+ * The cursor setter a list hands `TreeNavRoot`, which leaves the cursor where
+ * it is when a row's focus comes from a control inside it. A row's focus
+ * handler hears a field's focus too, as it bubbles; moving the cursor then
+ * hands focus to the row itself, so a click into a value field on any row but
+ * the cursor's would lose the field before a key is typed. Escape from the
+ * control focuses the row, which moves the cursor there.
+ */
+export function cursorFollowingRows(setCursor: (index: number) => void): (index: number) => void {
+  return (index) => {
+    const active = document.activeElement;
+    const inRowControl =
+      active instanceof HTMLElement &&
+      active.getAttribute("role") !== "treeitem" &&
+      active.closest('[role="treeitem"]') !== null;
+    if (!inRowControl) setCursor(index);
+  };
+}
+
 /** Where a row sits in its list's cursor order, as the list passes it to the row. */
 export interface RowNavPosition {
   index: number;
