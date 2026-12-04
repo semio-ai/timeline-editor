@@ -35,6 +35,14 @@ npx vite build --config bench/vite.config.mjs   # writes bench-dist/local
    stay in that browser's local storage. **Copy results** on a build, or
    **Copy all results** on the comparison page, sends them to someone else.
 
+## Driving it from a script
+
+`?autorun` on a build's URL starts a run three seconds after the page loads.
+When it ends, `document.body.dataset.benchDone` is `"true"` and
+`window.benchResult` holds the run's results, which a WebDriver or Playwright
+script can read. `?size=large` picks 29 tracks × 300 keys, and
+`?only=hover sweep,resize` runs only the named scenarios after opening.
+
 ## What each scenario does
 
 | Scenario                               | Action                                                             | Read it as                                                       |

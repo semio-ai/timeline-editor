@@ -326,6 +326,7 @@ export async function runBenchmark(host: BenchHost, options: RunOptions): Promis
   const steps: StepResult[] = [];
 
   const step = async (name: string, action: () => Promise<void | StepOutcome>, settle = true) => {
+    if (options.only && name !== "open" && !options.only.includes(name)) return;
     progress(`Running: ${name}`);
     const longStart = longTasks.length;
     const drawStart = draws.calls;

@@ -98,7 +98,19 @@ function Bench(): ReactNode {
     setResult(outcome);
     setStatus("Done. Results are saved in this browser; the comparison page lists them.");
     setRunning(false);
+    // For a script driving the page: the run's results, and a marker it can wait for.
+    (window as unknown as { benchResult?: RunResult }).benchResult = outcome;
+    document.body.dataset.benchDone = "true";
   }, [size]);
+
+  // `?autorun` starts a run once the page has rested, so a script can drive
+  // the page in a browser it cannot click in.
+  useEffect(() => {
+    if (!params.has("autorun")) return;
+    const timer = setTimeout(() => void run(), 3000);
+    return () => clearTimeout(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   return (
     <div className="bench">
