@@ -14,6 +14,7 @@ import {
   useNames,
   useRowBackground,
   useRowEditState,
+  useRowEmphasis,
 } from "../hooks";
 import { useTrackValueReader } from "../hooks/use-track-value-reader";
 import { DEFAULT_COLOR, GROUP_TYPES } from "../constants";
@@ -70,15 +71,14 @@ function InnerTrackControl({
 
   // Row-level store reads that the control itself (vs the menu) needs for
   // rendering, selection background, and active-instance focus.
-  const { storeControlStripMode, animatables, emphasisRowId } = useAnimationStore(
+  const { storeControlStripMode, animatables } = useAnimationStore(
     useShallow((state: AnimationData) => ({
       storeControlStripMode: state.preferences.controlStripMode,
       animatables: state.animatables,
-      emphasisRowId: state.emphasisRowId,
     })),
   );
   const controlStripMode = controlStripOverride ?? storeControlStripMode;
-  const emphasis = emphasisRowId === sourceRow.id;
+  const emphasis = useRowEmphasis(sourceRow.id);
 
   // Store actions used outside the menu (selection, navigation, metadata edits).
   const {

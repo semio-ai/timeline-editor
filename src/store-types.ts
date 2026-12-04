@@ -37,6 +37,7 @@ import type { SimpleKeypoint, SimpleRawValue, SimpleTrack } from "./types/data/s
 import type { TrackEvaluator } from "./functions/track-curve";
 import type { FeedbackProvider } from "./functions/feedback-provider";
 import type { MetaCurve } from "./types/data/meta-curve";
+import type { EmphasisTarget } from "./functions/emphasis";
 
 export { TransitionDirective };
 
@@ -322,10 +323,22 @@ export interface AnimationData {
   selectionState: SelectionState;
 
   /**
-   * Source row ID currently hovered/emphasized. Transient, single-row, no hierarchy.
-   * Drives track-colored background tint in the track list and canvas band opacity.
+   * Source row ID under the pointer, in the track list, the controls or the
+   * canvas. Transient, single-row, no hierarchy. What shows as emphasized is
+   * worked out from this, the drag in progress and `linkedEmphasis`
+   * (`isRowEmphasized`, `isAnimatableEmphasized`).
    */
   emphasisRowId: string | null;
+  /**
+   * Animatables a control under the pointer emphasizes beyond its row's, such
+   * as a direct control with no track. Set with `emphasisRowId`.
+   */
+  emphasisTargets: readonly EmphasisTarget[];
+  /**
+   * Animatables the host reports hovered on its own surfaces, such as a scene
+   * gizmo. Every row and control showing one of them shows as emphasized.
+   */
+  linkedEmphasis: readonly EmphasisTarget[];
 
   /**
    * Some configurable preferences.
@@ -524,9 +537,17 @@ export interface AnimationActions {
    */
   setEntityStates: (states: Record<string, EntityAnimationState>) => void;
   /**
-   * Set the currently emphasized (hovered) source row. Pass null to clear.
+   * Set the source row under the pointer, and any animatables the control
+   * under it emphasizes beyond the row's. Pass null to clear both.
    */
-  setEmphasis: (rowId: string | null) => void;
+  setEmphasis: (rowId: string | null, targets?: readonly EmphasisTarget[]) => void;
+  /**
+   * Clear the pointer's emphasis if it is still on `rowId`. For a surface that
+   * cannot order its leave before the next surface's enter.
+   */
+  releaseEmphasis: (rowId: string) => void;
+  /** Set the animatables the host reports hovered on its own surfaces. */
+  setLinkedEmphasis: (targets: readonly EmphasisTarget[]) => void;
   /**
    * Select a track (replace selection with this track's trackIds, each with empty keypoint set).
    * Sets the reference anchor for subsequent range operations.

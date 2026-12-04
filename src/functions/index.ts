@@ -50,6 +50,7 @@ export * from "./row-edit-state";
 export * from "./source-ref";
 export * from "./entity-row";
 export * from "./key-at-stamp";
+export * from "./emphasis";
 export * from "./key-edit-targets";
 export * from "./track-curve";
 export { resolveAnimationDuration } from "./compute-animation-extent";

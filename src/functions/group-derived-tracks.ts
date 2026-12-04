@@ -1,6 +1,6 @@
 import type { AnimatableValue, DeprecatedComplexAnimatableValue, RawValue } from "@semio/data";
 import type { Track } from "../types";
-import { overriddenName, type ControlOverrides } from "./control-appearance";
+import { controlParentId, overriddenName, type ControlOverrides } from "./control-appearance";
 
 type AnimatableValueLike = AnimatableValue | DeprecatedComplexAnimatableValue;
 
@@ -27,6 +27,8 @@ export function groupDerivedTracks(
   controlOverrides?: ControlOverrides,
 ): DerivedTrackGroup[] {
   const groups = new Map<string, DerivedTrackGroup>();
+  // The controls each group's tracks belong to.
+  const groupControls = new Map<string, Set<string>>();
 
   trackIds.forEach((trackId) => {
     const track = tracks[trackId];
@@ -43,11 +45,10 @@ export function groupDerivedTracks(
     const axis = groupInfo?.axis ?? (segments.length > 1 ? segments.slice(1).join(".") : undefined);
 
     const derivedAnimatable = animatable;
-    const parentAnimatableId = track.animatableId.split(".")[0];
+    const parentAnimatableId = controlParentId(track.animatableId);
     const parentAnimatable = animatables[parentAnimatableId] ?? derivedAnimatable;
 
-    // A person's name for the control leads the group name the track stores.
-    const groupName = overriddenName(controlOverrides, parentAnimatableId) ?? track.groupName;
+    const groupName = track.groupName;
     const preferredName =
       groupName ?? parentAnimatable?.name ?? derivedAnimatable?.name ?? track.name;
     const bucket: DerivedTrackGroup = groups.get(baseTrackId) ?? {
@@ -71,6 +72,19 @@ export function groupDerivedTracks(
       derivedAnimatable,
     });
     groups.set(baseTrackId, bucket);
+    const controls = groupControls.get(baseTrackId) ?? new Set<string>();
+    controls.add(parentAnimatableId);
+    groupControls.set(baseTrackId, controls);
+  });
+
+  // A person's name for a control leads the group name its tracks store, but
+  // only for a group whose tracks are all that one control's: in a group of
+  // several controls, one control's name is not the group's.
+  groups.forEach((bucket, baseTrackId) => {
+    const controls = groupControls.get(baseTrackId);
+    if (controls?.size !== 1) return;
+    const [control] = controls;
+    bucket.name = overriddenName(controlOverrides, control) ?? bucket.name;
   });
 
   return Array.from(groups.values());

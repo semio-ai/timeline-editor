@@ -129,10 +129,11 @@ export function keysAtStamp(
   host?: HostCurve,
 ): KeysAtStamp {
   const frames = computed?.virtualFrames ?? [];
-  const currentFrame = frameAt(frames, localStamp);
+  const toWorld = (stamp: number) => worldStampOf(computed?.time, stamp);
+  const worldStamp = toWorld(localStamp);
   return keysInFrame(
-    currentFrame,
-    frames,
+    frameAt(frames, worldStamp, toWorld),
+    keysNearStamp(frames, worldStamp, toWorld),
     targetEntries,
     inSpans(host?.follows, localStamp, SAME_STAMP_MS),
     followerKeyAt(host?.followerKeys, localStamp, SAME_STAMP_MS),
@@ -140,13 +141,16 @@ export function keysAtStamp(
 }
 
 /**
- * The keys at `currentFrame`: those of every frame within `SAME_STAMP_MS` of
- * it, since a row groups its keys into frames by exact stamp and each track's
- * own lookup counts a key within the tolerance as there.
+ * The keys at the playhead: those of `nearFrames`, every frame within
+ * `SAME_STAMP_MS` of it, since a row groups its keys into frames by exact
+ * stamp and each track's own lookup counts a key within the tolerance as
+ * there. The frames are measured from the playhead, not from the nearest
+ * frame, so no key outside the tolerance counts; and in world time, as every
+ * other key-at-playhead lookup measures.
  */
 function keysInFrame(
   currentFrame: InstancedFrameInfo | undefined,
-  frames: readonly InstancedFrameInfo[],
+  nearFrames: readonly InstancedFrameInfo[],
   targetEntries: SourceRow["data"],
   follows: boolean,
   followerKey: boolean,
@@ -154,7 +158,7 @@ function keysInFrame(
   const targetKeys = new Set(targetEntries.map(entryKey));
   const targetPoints =
     currentFrame && targetKeys.size > 0
-      ? keysNearStamp(frames, currentFrame.stamp).flatMap((frame) =>
+      ? nearFrames.flatMap((frame) =>
           frame.points.filter((point) => targetKeys.has(entryKey(point))),
         )
       : [];
@@ -174,15 +178,23 @@ function keysInFrame(
   return { keyState, follows, followerKey, currentFrame, targetPoints, missingEntries };
 }
 
-/** The frame at `localStamp`, within `SAME_STAMP_MS`; the nearest when several are. */
+/**
+ * The frame at `worldStamp`, within `SAME_STAMP_MS` in world time; the nearest
+ * when several are. `toWorld` takes a frame's row stamp to world time.
+ */
 function frameAt(
   frames: readonly InstancedFrameInfo[],
-  localStamp: number,
+  worldStamp: number,
+  toWorld: (stamp: number) => number,
 ): InstancedFrameInfo | undefined {
   let best: InstancedFrameInfo | undefined;
+  let bestOff = Infinity;
   for (const frame of frames) {
-    const off = Math.abs(frame.stamp - localStamp);
-    if (off <= SAME_STAMP_MS && (!best || off < Math.abs(best.stamp - localStamp))) best = frame;
+    const off = Math.abs(toWorld(frame.stamp) - worldStamp);
+    if (off <= SAME_STAMP_MS && off < bestOff) {
+      best = frame;
+      bestOff = off;
+    }
   }
   return best;
 }
@@ -200,6 +212,8 @@ export function useKeyControlState(source: SourceRow): KeyControlState {
   const positionAt = useCallback(
     (stamp: number, bounds: [number, number], running: boolean) => {
       const local = rowStampOf(computedData?.time, stamp);
+      const frames = computedData?.virtualFrames ?? [];
+      const toWorld = (frameStamp: number) => worldStampOf(computedData?.time, frameStamp);
       return {
         prevTime:
           !running && computedData
@@ -209,7 +223,12 @@ export function useKeyControlState(source: SourceRow): KeyControlState {
           !running && computedData
             ? adjacentKeyTime(computedData, "next", stamp, bounds, true)
             : undefined,
-        currentFrame: frameAt(computedData?.virtualFrames ?? [], local),
+        currentFrame: frameAt(frames, stamp, toWorld),
+        // The frames within the tolerance of the playhead, as one string so
+        // the strip re-renders only when they change, not on every tick.
+        nearStamps: keysNearStamp(frames, stamp, toWorld)
+          .map((frame) => frame.stamp)
+          .join(","),
         follows: inSpans(host?.follows, local, SAME_STAMP_MS),
         followerKey: followerKeyAt(host?.followerKeys, local, SAME_STAMP_MS),
       };
@@ -224,7 +243,7 @@ export function useKeyControlState(source: SourceRow): KeyControlState {
   // Disabled playback controls retain a sensible render-time state without
   // subscribing to running ticks. Event handlers below always read live time.
   const playerNow = playerStore.getState().player;
-  const { prevTime, nextTime, currentFrame, follows, followerKey } =
+  const { prevTime, nextTime, currentFrame, nearStamps, follows, followerKey } =
     pausedPosition ?? positionAt(playerNow.stamp, playerNow.bounds, true);
 
   const prevEnabled = prevTime !== undefined;
@@ -232,17 +251,16 @@ export function useKeyControlState(source: SourceRow): KeyControlState {
   const dashed = !prevEnabled || !nextEnabled;
 
   const targetEntries = useMemo(() => keyTargets(source.data), [source.data]);
-  const { keyState, targetPoints, missingEntries } = useMemo(
-    () =>
-      keysInFrame(
-        currentFrame,
-        computedData?.virtualFrames ?? [],
-        targetEntries,
-        follows,
-        followerKey,
-      ),
-    [currentFrame, computedData, targetEntries, follows, followerKey],
-  );
+  const { keyState, targetPoints, missingEntries } = useMemo(() => {
+    const near = new Set(nearStamps ? nearStamps.split(",").map(Number) : []);
+    return keysInFrame(
+      currentFrame,
+      (computedData?.virtualFrames ?? []).filter((frame) => near.has(frame.stamp)),
+      targetEntries,
+      follows,
+      followerKey,
+    );
+  }, [currentFrame, nearStamps, computedData, targetEntries, follows, followerKey]);
 
   const store = useContext(AnimationContext);
   // Everything from the state at the call: the row, its instance's time

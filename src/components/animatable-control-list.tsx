@@ -8,6 +8,11 @@ import { flattenTree, TreeNavRoot, useCollapsibleTree, type TreeNode } from "@se
 import { useAnimationStore } from "../hooks";
 import type { ControlListGroup } from "../types";
 import {
+  controlParentId,
+  overriddenName,
+  type ControlOverrides,
+} from "../functions/control-appearance";
+import {
   AnimatableControl,
   type AnimatableControlMode,
   type AnimatableGroupControlProps,
@@ -109,6 +114,7 @@ export function AnimatableControlList({
     useShallow((state) => state.selectionState.instanceId),
   );
   const storeAnimatables = useAnimationStore(useShallow((state) => state.animatables));
+  const controlOverrides = useAnimationStore((state) => state.controlOverrides);
 
   const [localExpandedGroups, setLocalExpandedGroups] = useState<Record<string, boolean>>({});
   const expandedLookup = expandedGroups ?? localExpandedGroups;
@@ -220,6 +226,11 @@ export function AnimatableControlList({
 
     const grouped = Array.from(groupLookup.values()).map((group) => ({
       ...group,
+      // A host that labels groups itself keeps its label; a control's rename
+      // replaces only the default one, as for a leaf's label.
+      label: getGroupLabel
+        ? group.label
+        : (groupOverrideName(group.items, controlOverrides) ?? group.label),
       items: group.items.slice().sort(sortGroupChildren ?? defaultSortGroupChildren),
     }));
 
@@ -227,7 +238,14 @@ export function AnimatableControlList({
     ungroupedAnimatables.sort(sortUngrouped ?? defaultSortByName);
 
     return { groups: grouped, ungrouped: ungroupedAnimatables };
-  }, [getGroupLabel, resolvedAnimatables, sortGroupChildren, sortGroups, sortUngrouped]);
+  }, [
+    controlOverrides,
+    getGroupLabel,
+    resolvedAnimatables,
+    sortGroupChildren,
+    sortGroups,
+    sortUngrouped,
+  ]);
 
   // The list as a tree: host groups (or, without them, the animatables' own
   // groups), each over its sub-groups and controls. `flattenTree` turns it into
@@ -441,6 +459,7 @@ export function AnimatableControlList({
                           label={resolvedLabel}
                           childAnimatableIds={row.childAnimatableIds}
                           sourceRowId={resolvedSourceRowId}
+                          namespaceId={sourceNamespaceId}
                           expanded={resolvedExpanded}
                           addable={resolvedAddable}
                           depth={flatRow.depth}
@@ -487,6 +506,7 @@ export function AnimatableControlList({
                       <AnimatableControl
                         animatableId={row.animatableId}
                         sourceRowId={resolvedSourceRowId}
+                        namespaceId={sourceNamespaceId}
                         mode={resolvedMode}
                         depth={flatRow.depth}
                         navPosition={navPosition}
@@ -530,6 +550,21 @@ function defaultSortGroupChildren(left: AnimatableValue, right: AnimatableValue)
 
 function defaultSortGroups(left: GroupBucket, right: GroupBucket): number {
   return left.label.localeCompare(right.label);
+}
+
+/**
+ * A person's name for the control a group's items are the axes of, as the
+ * track list names that group: only when every item belongs to that one
+ * control, since one control's name is not a group of several's.
+ */
+function groupOverrideName(
+  items: readonly AnimatableValue[],
+  overrides: ControlOverrides | undefined,
+): string | undefined {
+  const controls = new Set(items.map((item) => controlParentId(item.id)));
+  if (controls.size !== 1) return undefined;
+  const [control] = controls;
+  return overriddenName(overrides, control);
 }
 
 function resolveGroupLabel(

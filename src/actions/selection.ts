@@ -2,6 +2,7 @@ import { namespaceEntity } from "@semio/data";
 import { produce } from "immer";
 import { uniq } from "lodash";
 import { createEmptySelectionState } from "../functions/selection-state-manager";
+import { sameTargets, type EmphasisTarget } from "../functions/emphasis";
 import type {
   AnimationData,
   AnimationStoreGetter,
@@ -206,8 +207,36 @@ export function setEntityStates(
   }));
 }
 
-export function setEmphasis(set: AnimationStoreSetter, rowId: string | null): void {
-  set(() => ({ emphasisRowId: rowId }));
+const NO_TARGETS: readonly EmphasisTarget[] = [];
+
+export function setEmphasis(
+  set: AnimationStoreSetter,
+  rowId: string | null,
+  targets: readonly EmphasisTarget[] = NO_TARGETS,
+): void {
+  set((state: AnimationData) =>
+    state.emphasisRowId === rowId && sameTargets(state.emphasisTargets, targets)
+      ? state
+      : {
+          emphasisRowId: rowId,
+          emphasisTargets: rowId === null && targets.length === 0 ? NO_TARGETS : targets,
+        },
+  );
+}
+
+export function releaseEmphasis(set: AnimationStoreSetter, rowId: string): void {
+  set((state: AnimationData) =>
+    state.emphasisRowId === rowId ? { emphasisRowId: null, emphasisTargets: NO_TARGETS } : state,
+  );
+}
+
+export function setLinkedEmphasis(
+  set: AnimationStoreSetter,
+  targets: readonly EmphasisTarget[],
+): void {
+  set((state: AnimationData) =>
+    sameTargets(state.linkedEmphasis, targets) ? state : { linkedEmphasis: targets },
+  );
 }
 
 export function selectTrack(

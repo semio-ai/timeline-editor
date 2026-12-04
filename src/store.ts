@@ -4,6 +4,7 @@ import { subscribeWithSelector } from "zustand/middleware";
 import { produce, enableMapSet } from "immer";
 import { create } from "zustand";
 import type { PersistedAnimation } from "./functions/stored-animation-format";
+import type { EmphasisTarget } from "./functions/emphasis";
 import {
   Track,
   StoredAnimation,
@@ -76,6 +77,8 @@ import {
   setEntityControlMode as setEntityControlModeAction,
   setEntityStates as setEntityStatesAction,
   setEmphasis as setEmphasisAction,
+  releaseEmphasis as releaseEmphasisAction,
+  setLinkedEmphasis as setLinkedEmphasisAction,
   selectTrack as selectTrackAction,
   toggleTrackInSelection as toggleTrackInSelectionAction,
   rangeSelectTracks as rangeSelectTracksAction,
@@ -107,6 +110,7 @@ import {
 import {
   computeStoredAnimation,
   computeUpdatedSources,
+  controlParentId,
   findKeypointAtWorldStamp,
   getNonEditableTrackIds,
   withControlOverride,
@@ -388,7 +392,10 @@ export const AnimationSlice = (
           // Likewise a group of one control's axis tracks names that control;
           // any other grouping keeps the group name its tracks store.
           const parents = new Set(
-            ref.trackIds.map((id) => get().tracks[id]?.animatableId?.split(".")[0]),
+            ref.trackIds.map((id) => {
+              const animatableId = get().tracks[id]?.animatableId;
+              return animatableId ? controlParentId(animatableId) : undefined;
+            }),
           );
           const [parent] = parents;
           if (parents.size === 1 && parent) get().setControlOverride(parent, { name });
@@ -677,7 +684,11 @@ export const AnimationSlice = (
       setEntityControlModeAction(set, get, entityId, mode, instanceId),
     setEntityStates: (states: Record<string, EntityAnimationState>) =>
       setEntityStatesAction(set, states),
-    setEmphasis: (rowId: string | null) => setEmphasisAction(set, rowId),
+    setEmphasis: (rowId: string | null, targets?: readonly EmphasisTarget[]) =>
+      setEmphasisAction(set, rowId, targets),
+    releaseEmphasis: (rowId: string) => releaseEmphasisAction(set, rowId),
+    setLinkedEmphasis: (targets: readonly EmphasisTarget[]) =>
+      setLinkedEmphasisAction(set, targets),
     selectTrack: (rowId: string, trackIds: string[]) => selectTrackAction(set, rowId, trackIds),
     toggleTrackInSelection: (rowId: string, trackIds: string[]) =>
       toggleTrackInSelectionAction(set, rowId, trackIds),
