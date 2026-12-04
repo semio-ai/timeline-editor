@@ -84,22 +84,25 @@ export function groupHolders(
 
 /**
  * The entity violations naming a control group (`Violation.group`) that each
- * row holds, by row id, from `hostEntityViolations` by namespace.
+ * row holds, by row id, then namespace, from `hostEntityViolations` by
+ * namespace; each list keeps its namespace's order.
  */
 export function groupedViolationsByRow(
   rows: Record<string, SourceRow>,
   controlGroups: Partial<Record<string, readonly ControlListGroup[]>> | undefined,
   hostEntityViolations: Partial<Record<string, readonly Violation[]>> | undefined,
-): Map<string, Violation[]> {
-  const byRow = new Map<string, Violation[]>();
+): Map<string, Map<string, Violation[]>> {
+  const byRow = new Map<string, Map<string, Violation[]>>();
   const holdersOf = groupHolders(rows, controlGroups);
   for (const [namespaceId, own] of Object.entries(hostEntityViolations ?? {})) {
     for (const violation of own ?? []) {
       if (!violation.group) continue;
       for (const rowId of holdersOf(namespaceId, violation.group)) {
-        const held = byRow.get(rowId);
-        if (held) held.push(violation);
-        else byRow.set(rowId, [violation]);
+        let held = byRow.get(rowId);
+        if (!held) byRow.set(rowId, (held = new Map()));
+        const list = held.get(namespaceId);
+        if (list) list.push(violation);
+        else held.set(namespaceId, [violation]);
       }
     }
   }

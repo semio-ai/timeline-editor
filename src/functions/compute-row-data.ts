@@ -84,10 +84,10 @@ interface RowComputationContext {
   hostEntityViolations?: Partial<Record<string, Violation[]>>;
   /**
    * The entity violations naming a host control group (`Violation.group`)
-   * that each row holds, by row id (`groupedViolationsByRow`); without it,
-   * only the entity's row and the timeline's show such a violation.
+   * that each row holds, by row id, then namespace (`groupedViolationsByRow`);
+   * without it, only the entity's row and the timeline's show such a violation.
    */
-  groupedViolations?: ReadonlyMap<string, readonly Violation[]>;
+  groupedViolations?: ReadonlyMap<string, ReadonlyMap<string, Violation[]>>;
 }
 
 export interface DragPreviewCache {
@@ -176,10 +176,9 @@ export function computeRowData(
   const baseRowId = parseFilteredSourceRowId(sourceRow.id)?.rowId ?? sourceRow.id;
   const holdsEntity = sourceRow.sourceType === "entity" || baseRowId === "global";
   namespaceIds.forEach((namespaceId) => {
-    const own = (context?.hostEntityViolations?.[namespaceId] ?? []).filter(
-      (violation) =>
-        holdsEntity || context?.groupedViolations?.get(sourceRow.id)?.includes(violation) === true,
-    );
+    const own = holdsEntity
+      ? (context?.hostEntityViolations?.[namespaceId] ?? [])
+      : (context?.groupedViolations?.get(sourceRow.id)?.get(namespaceId) ?? []);
     if (own.length > 0) filteredViolations[entityRowId(namespaceId)] = own;
   });
   const relevantTracks = pick(tracks, trackIds);
