@@ -661,6 +661,19 @@ export const DataPoint = memo(function DataPoint({
     [releaseEmphasis, sourceRowId],
   );
 
+  // A key that stays mounted while its hexagon stops drawing (its frame drops
+  // out of a drag's preview, say) loses the instance the pointer was over, so
+  // it never hears the pointer leave. It lets go of the hover itself, as it
+  // would by unmounting, or the hover shows again when the hexagon returns.
+  useEffect(() => {
+    if (shouldShowHexagon || !isHovered) return;
+    setIsHovered(false);
+    if (emphasizingRef.current) {
+      emphasizingRef.current = false;
+      releaseEmphasis(sourceRowId);
+    }
+  }, [shouldShowHexagon, isHovered, releaseEmphasis, sourceRowId]);
+
   const handleClick = useCallback((event: PointerGestureEvent) => {
     // Stop click bubbling to line/row handlers; selection is handled on pointer up.
     event.stopPropagation();
