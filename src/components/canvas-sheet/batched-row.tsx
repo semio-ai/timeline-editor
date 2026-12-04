@@ -497,6 +497,9 @@ function replayPress(
     if (replaying) return;
     if (event instanceof PointerEvent && event.pointerId !== press.pointerId) return;
     event.stopImmediatePropagation();
+    // The browser's own menu is decided by the original event; cancelling
+    // the copy when it is replayed would be too late.
+    if (event.type === "contextmenu") event.preventDefault();
     held.push(event as MouseEvent);
   };
   for (const type of REPLAYED_TYPES) window.addEventListener(type, hold, { capture: true });
@@ -693,8 +696,14 @@ const BatchedKeys = memo(function BatchedKeys({
       const target = key.selected ? KEY_SELECTED_BACKDROP_SCALE : KEY_BACKDROP_SCALE;
       const was = motion.current.get(key.id);
       const shownY = was ? was.fromY + (was.toY - was.fromY) * p : toY;
+      // A rerun that is not a view switch (the set of keys mounted on their
+      // own changed, say) keeps a running morph for a key whose place is
+      // unchanged, so the batch does not snap while the promoted keys ease.
+      let fromY = toY;
+      if (renderChanged) fromY = shownY;
+      else if (was && was.toY === toY) fromY = was.fromY;
       next.set(key.id, {
-        fromY: renderChanged ? shownY : toY,
+        fromY,
         toY,
         scale: was ? was.scale : target,
         velocity: was ? was.velocity : 0,

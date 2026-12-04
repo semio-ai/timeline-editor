@@ -4,7 +4,7 @@
 // Usage: node scripts/bench-server.mjs [port]   (default 8080)
 import { createServer } from "node:http";
 import { mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
-import { extname, join, normalize, resolve } from "node:path";
+import { extname, join, normalize, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const repo = resolve(fileURLToPath(import.meta.url), "../..");
@@ -21,6 +21,15 @@ const TYPES = {
 
 mkdirSync(results, { recursive: true });
 
+// The server listens on the network and takes any body, so nothing a client
+// sends may steer a file path: each part of a result's name keeps only safe
+// characters, and a served path must stay inside bench-dist/.
+const safe = (value) =>
+  String(value ?? "")
+    .replace(/[^A-Za-z0-9_-]/g, "-")
+    .slice(0, 64);
+const inside = (path, dir) => path === dir || path.startsWith(dir + sep);
+
 createServer((req, res) => {
   const url = new URL(req.url ?? "/", "http://localhost");
   if (req.method === "POST" && url.pathname === "/results") {
@@ -33,8 +42,10 @@ createServer((req, res) => {
         let browser = "safari";
         if (/Chrome\//.test(env.userAgent)) browser = "chrome";
         else if (/Firefox\//.test(env.userAgent)) browser = "firefox";
-        const name = `${env.startedAt.replace(/[:.]/g, "-")}-${browser}-${env.build}-${env.tracks}x${env.keys}.json`;
-        writeFileSync(join(results, name), JSON.stringify(run, null, 2));
+        const name = `${safe(env.startedAt)}-${browser}-${safe(env.build)}-${safe(env.tracks)}x${safe(env.keys)}.json`;
+        const file = join(results, name);
+        if (!inside(file, results)) throw new Error("Bad result name");
+        writeFileSync(file, JSON.stringify(run, null, 2));
         console.log(`saved ${name}`);
         res.writeHead(204).end();
       } catch (error) {
@@ -43,8 +54,14 @@ createServer((req, res) => {
     });
     return;
   }
-  let path = normalize(join(root, decodeURIComponent(url.pathname)));
-  if (!path.startsWith(root)) {
+  let path;
+  try {
+    path = normalize(join(root, decodeURIComponent(url.pathname)));
+  } catch {
+    res.writeHead(400).end();
+    return;
+  }
+  if (!inside(path, root)) {
     res.writeHead(403).end();
     return;
   }
