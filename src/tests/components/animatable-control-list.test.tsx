@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { createStore } from "zustand/vanilla";
 import { AnimationContext } from "../../context";
 import type { AnimationStore } from "../../store";
@@ -17,12 +17,19 @@ vi.mock("../../components/animatable-control", () => ({
     sourceRowId?: string;
     depth?: number;
     childAnimatableIds?: string[];
+    label?: string;
+    expanded?: boolean;
+    onToggle?: (next: boolean) => void;
   }) => (
-    <div
+    <button
+      type="button"
       data-testid={props.groupId ?? props.animatableId}
       data-source={props.sourceRowId}
       data-depth={props.depth}
       data-children={props.childAnimatableIds?.join(",")}
+      data-label={props.label}
+      data-expanded={props.expanded === undefined ? undefined : String(props.expanded)}
+      onClick={() => props.onToggle?.(!props.expanded)}
     />
   ),
 }));
@@ -107,7 +114,7 @@ describe("host-defined groups", () => {
       // group holding tracks, each over every track beneath it, its entries
       // tagged as a group's. With x the only track, every row has one entry.
       instancedTrackSources: Object.fromEntries(
-        ["target", "translation", "x"].map((id) => [
+        ["host:target", "host:translation", "x"].map((id) => [
           `e1@target/i/${id}`,
           {
             id: `e1@target/i/${id}`,
@@ -168,15 +175,140 @@ describe("host-defined groups", () => {
     renderTree(tree);
     expect(screen.getByTestId("x").getAttribute("data-source")).toBe("e1@target/i/x");
     expect(screen.getByTestId("translation").getAttribute("data-source")).toBe(
-      "e1@target/i/translation",
+      "e1@target/i/host:translation",
     );
-    expect(screen.getByTestId("target").getAttribute("data-source")).toBe("e1@target/i/target");
+    expect(screen.getByTestId("target").getAttribute("data-source")).toBe(
+      "e1@target/i/host:target",
+    );
     // A group with no tracks has no row in the track list to back it.
     expect(screen.getByTestId("other").hasAttribute("data-source")).toBe(false);
   });
 
   it("hides a collapsed group's contents", () => {
-    renderTree(tree, { target: false });
+    renderTree(tree, { "host:target": false });
     expect(rows().map(([id]) => id)).toEqual(["target", "other", "color", "color-r", "color-g"]);
+  });
+});
+
+describe("host groups beside the list's own grouping", () => {
+  const entry = (animatableId: string) => ({
+    instanceId: "i",
+    namespaceId: "e1@target",
+    animatableId,
+    type: "group",
+  });
+  function renderHost(
+    tree: ControlListGroup[],
+    {
+      rows = {},
+      controlOverrides,
+      getGroupLabel,
+      onGroupToggle,
+      getGroupProps,
+    }: {
+      rows?: Record<string, ReturnType<typeof entry>[]>;
+      controlOverrides?: Record<string, { name?: string }>;
+      getGroupLabel?: (groupId: string) => string;
+      onGroupToggle?: (groupId: string, expanded: boolean) => void;
+      getGroupProps?: (context: { groupId: string; hostGroup: boolean }) => object;
+    } = {},
+  ) {
+    const store = createStore(() => ({
+      selectionState: { instanceId: "i" },
+      controlOverrides,
+      animatables: {
+        "light.r": {
+          id: "light.r",
+          name: "Light R",
+          type: "number",
+          group: { id: "light", axis: "r", order: 0 },
+        },
+        "light.g": {
+          id: "light.g",
+          name: "Light G",
+          type: "number",
+          group: { id: "light", axis: "g", order: 1 },
+        },
+      },
+      instancedTrackSources: Object.fromEntries(
+        Object.entries(rows).map(([id, data]) => [id, { id, data }]),
+      ),
+    }));
+    return render(
+      <AnimationContext.Provider value={store as unknown as AnimationStore}>
+        <AnimatableControlList
+          animatableIds={["light.r", "light.g"]}
+          sourceNamespaceId="e1@target"
+          sourceInstanceId="i"
+          tree={tree}
+          getGroupLabel={getGroupLabel}
+          onGroupToggle={onGroupToggle}
+          getGroupProps={getGroupProps}
+        />
+      </AnimationContext.Provider>,
+    );
+  }
+  const ids = () => screen.getAllByTestId(/.+/).map((row) => row.dataset.testid);
+
+  it("keeps a host group apart from an axis group sharing its id, reporting the host's id", () => {
+    const onGroupToggle = vi.fn();
+    renderHost([{ id: "light", label: "Lights", animatableIds: ["light.r", "light.g"] }], {
+      rows: { "e1@target/i/host:light": [entry("light.r"), entry("light.g")] },
+      onGroupToggle,
+    });
+    expect(ids()).toEqual(["light", "light", "light.r", "light.g"]);
+    const [host, axes] = screen.getAllByTestId("light");
+    expect(host.dataset.label).toBe("Lights");
+    expect(host.dataset.source).toBe("e1@target/i/host:light");
+    expect(axes.dataset.depth).toBe("1");
+
+    // Collapsing the axis group leaves the host group open, and the host hears
+    // its own group's id either way.
+    fireEvent.click(axes);
+    expect(screen.getAllByTestId("light").map((row) => row.dataset.expanded)).toEqual([
+      "true",
+      "false",
+    ]);
+    expect(onGroupToggle).toHaveBeenLastCalledWith("light", false);
+    fireEvent.click(screen.getAllByTestId("light")[0]);
+    expect(screen.getAllByTestId("light")[0].dataset.expanded).toBe("false");
+    expect(onGroupToggle).toHaveBeenCalledTimes(2);
+    expect(onGroupToggle).toHaveBeenLastCalledWith("light", false);
+  });
+
+  it("tells the host which of two groups sharing an id is its own", () => {
+    const seen: [string, boolean][] = [];
+    renderHost([{ id: "light", label: "Lights", animatableIds: ["light.r", "light.g"] }], {
+      getGroupProps: ({ groupId, hostGroup }) => {
+        seen.push([groupId, hostGroup]);
+        return {};
+      },
+    });
+    expect(seen.slice(0, 2)).toEqual([
+      ["light", true],
+      ["light", false],
+    ]);
+  });
+
+  it("backs a host group with its own row, never a view's filtered copy of it", () => {
+    renderHost([{ id: "rig", label: "Rig", animatableIds: ["light.r", "light.g"] }], {
+      rows: {
+        "e1@target/i/host:rig": [entry("light.r"), entry("light.g")],
+        "filtered:v1:e1@target/i/host:rig": [entry("light.r"), entry("light.g")],
+      },
+    });
+    expect(screen.getByTestId("rig").dataset.source).toBe("e1@target/i/host:rig");
+  });
+
+  it("names a host group's axis bucket by its control's rename, unless the host labels groups", () => {
+    const tree = [{ id: "rig", label: "Rig", animatableIds: ["light.r", "light.g"] }];
+    renderHost(tree, { controlOverrides: { light: { name: "Lamp" } } });
+    expect(screen.getByTestId("light").dataset.label).toBe("Lamp");
+    cleanup();
+    renderHost(tree, {
+      controlOverrides: { light: { name: "Lamp" } },
+      getGroupLabel: (groupId) => `host ${groupId}`,
+    });
+    expect(screen.getByTestId("light").dataset.label).toBe("host light");
   });
 });

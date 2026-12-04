@@ -271,6 +271,7 @@ function flattenSources(
           isLastChild,
           isGroup: true,
           sourceType: group.type,
+          ...(group.hostOwned ? { hostOwned: true } : {}),
           parentId,
         };
 

@@ -7,6 +7,7 @@ import type { AnimatableValue } from "@semio/data";
 import { flattenTree, TreeNavRoot, useCollapsibleTree, type TreeNode } from "@semio/ui";
 import { useAnimationStore } from "../hooks";
 import type { ControlListGroup } from "../types";
+import { hostGroupIdOfRow, hostGroupSegment } from "../functions/host-group-row";
 import {
   controlParentId,
   overriddenName,
@@ -32,8 +33,13 @@ export interface AnimatableControlListProps {
   listClassName?: string;
   itemClassName?: string;
   defaultExpanded?: boolean;
+  /**
+   * Each group row's expanded flag, keyed by the row's node id: an animatable
+   * group's id, or a host group's id behind a `host:` prefix.
+   */
   expandedGroups?: Record<string, boolean>;
   onExpandedGroupsChange?: (next: Record<string, boolean>) => void;
+  /** Called with the group's own id (a host group's as the host gave it). */
   onGroupToggle?: (groupId: string, expanded: boolean) => void;
   getLeafProps?: (context: LeafContext) => Partial<AnimatableLeafControlProps>;
   getGroupProps?: (context: GroupContext) => Partial<AnimatableGroupControlProps>;
@@ -61,6 +67,8 @@ type ControlNodeData =
       childAnimatableIds: string[];
       sourceRowId?: string;
       addable: boolean;
+      /** One of the host's groups (`tree`), not an animatable's own group. */
+      hostGroup?: boolean;
     }
   | {
       kind: "animatable";
@@ -87,6 +95,11 @@ interface GroupContext {
   sourceRowId?: string;
   expanded: boolean;
   addable: boolean;
+  /**
+   * The group is one of the host's (`tree`), its id the host's; otherwise it
+   * is an animatable group, its id the animatables'. The two can share an id.
+   */
+  hostGroup: boolean;
 }
 
 export function AnimatableControlList({
@@ -279,9 +292,11 @@ export function AnimatableControlList({
     };
 
     if (tree) {
-      const groupRowIdByTreeId = new Map(
-        rowsForInstance.map((row) => [row.id.slice(row.id.lastIndexOf("/") + 1), row.id]),
-      );
+      const groupRowIdByTreeId = new Map<string, string>();
+      rowsForInstance.forEach((row) => {
+        const hostGroupId = hostGroupIdOfRow(row.id);
+        if (hostGroupId !== undefined) groupRowIdByTreeId.set(hostGroupId, row.id);
+      });
       const known = (id: string) => storeAnimatables[id] !== undefined;
       // A host group's own controls keep their animatable's group, so a
       // vector's axes still read as one row with its axes beneath.
@@ -313,6 +328,11 @@ export function AnimatableControlList({
             ? leaf(entry)
             : axisGroup({
                 ...entry,
+                // A host that labels groups itself keeps its label; otherwise a
+                // control's rename names its axes' group, as in the default grouping.
+                label: getGroupLabel
+                  ? entry.label
+                  : (groupOverrideName(entry.items, controlOverrides) ?? entry.label),
                 items: entry.items.slice().sort(sortGroupChildren ?? defaultSortGroupChildren),
               }),
         );
@@ -325,16 +345,17 @@ export function AnimatableControlList({
         if (children.length === 0) return undefined;
         const childIds = descendantAnimatableIds(children);
         return {
-          id: group.id,
+          id: hostGroupSegment(group.id),
           data: {
             kind: "group",
             groupId: group.id,
             label: group.label,
             childAnimatableIds: childIds,
             // The track list builds a row for each of the host's groups that
-            // holds tracks (`controlGroups`), its id ending in the group's.
+            // holds tracks (`controlGroups`), in the host groups' own id space.
             sourceRowId: groupRowIdByTreeId.get(group.id),
             addable: childIds.some((id) => !rowByAnimatableId.has(id)),
+            hostGroup: true,
           },
           children,
         };
@@ -344,6 +365,7 @@ export function AnimatableControlList({
 
     return [...groups.map(axisGroup), ...ungrouped.map((animatable) => leaf(animatable.id))];
   }, [
+    controlOverrides,
     getGroupLabel,
     groupRowIdByChildKey,
     groupRowIdByGroupId,
@@ -356,30 +378,34 @@ export function AnimatableControlList({
     ungrouped,
   ]);
 
-  // Collapse is kept as each group's expanded flag (`expandedGroups`, or the
-  // list's own), defaulting to `defaultExpanded`; the tree hook reads it as
-  // the set of collapsed groups.
-  const collapsedIds = useMemo(() => {
+  // Collapse is kept as each group row's expanded flag (`expandedGroups`, or
+  // the list's own), keyed by the row's node id so a host group and an axis
+  // group sharing an id stay apart, and defaulting to `defaultExpanded`; the
+  // tree hook reads it as the set of collapsed groups.
+  const { collapsedIds, groupIdByNode } = useMemo(() => {
     const ids: string[] = [];
+    const groupIds = new Map<string, string>();
     const walk = (list: TreeNode<ControlNodeData>[]) =>
       list.forEach((node) => {
         if (!node.children?.length) return;
+        if (node.data.kind === "group") groupIds.set(node.id, node.data.groupId);
         if (!(expandedLookup[node.id] ?? defaultExpanded)) ids.push(node.id);
         walk(node.children);
       });
     walk(nodes);
-    return ids;
+    return { collapsedIds: ids, groupIdByNode: groupIds };
   }, [defaultExpanded, expandedLookup, nodes]);
 
-  const handleToggle = (groupId: string, expanded: boolean) => {
-    const next = { ...expandedLookup, [groupId]: expanded };
+  const handleToggle = (nodeId: string, expanded: boolean) => {
+    const next = { ...expandedLookup, [nodeId]: expanded };
     if (expandedGroups && onExpandedGroupsChange) {
       onExpandedGroupsChange(next);
     } else {
       setLocalExpandedGroups(next);
       onExpandedGroupsChange?.(next);
     }
-    onGroupToggle?.(groupId, expanded);
+    // A host reads its own group id, not the row's node id.
+    onGroupToggle?.(groupIdByNode.get(nodeId) ?? nodeId, expanded);
   };
   const collapse = useCollapsibleTree({
     collapsed: collapsedIds,
@@ -427,6 +453,7 @@ export function AnimatableControlList({
                       sourceRowId: row.sourceRowId,
                       expanded: flatRow.expanded,
                       addable: row.addable,
+                      hostGroup: row.hostGroup ?? false,
                     });
                     const {
                       sourceRowId: overrideSourceRowId,
@@ -443,7 +470,7 @@ export function AnimatableControlList({
 
                     return (
                       <motion.div
-                        key={`group-${row.groupId}`}
+                        key={`group-${flatRow.id}`}
                         initial={{ opacity: 0, y: -20 }}
                         animate={{ opacity: 1, y: 0 }}
                         exit={{
@@ -465,7 +492,7 @@ export function AnimatableControlList({
                           depth={flatRow.depth}
                           navPosition={navPosition}
                           onToggle={(next) => {
-                            collapse.setCollapsed(row.groupId, !next);
+                            collapse.setCollapsed(flatRow.id, !next);
                             overrideOnToggle?.(next);
                           }}
                           {...groupProps}

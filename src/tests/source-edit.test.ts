@@ -76,6 +76,11 @@ describe("resolveSourceRef", () => {
     expect(ref).toEqual({ kind: "trackGroup", trackIds: ["t1", "t2"] });
   });
 
+  it("resolves nothing to rename for a host's group, whose name is the host's", () => {
+    const row = groupRow("group", [datum({ trackId: "t1" }), datum({ trackId: "t2" })]);
+    expect(resolveSourceRef({ ...row, hostOwned: true })).toBeUndefined();
+  });
+
   it("resolves leaf rows to a track ref", () => {
     const ref = resolveSourceRef({
       id: "row",

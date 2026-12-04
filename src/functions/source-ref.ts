@@ -17,6 +17,8 @@ export function resolveSourceRef(row: SourceRow): SourceRef | undefined {
   if (!row.isGroup) {
     return first.trackId ? { kind: "track", trackId: first.trackId } : undefined;
   }
+  // A host's group is named by the host; the track list has no source to edit.
+  if (row.hostOwned) return undefined;
 
   switch (row.sourceType) {
     case "entity": {

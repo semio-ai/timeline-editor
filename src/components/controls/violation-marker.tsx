@@ -94,7 +94,9 @@ export const ViolationMarker = memo(function ViolationMarker({
         </button>
       }
     >
-      {store && <ViolationPopover store={store} segment={segment} violations={violations} />}
+      {store && (
+        <ViolationPopover store={store} segment={segment} violations={violations} everyOccurrence />
+      )}
     </Popover>
   );
 });

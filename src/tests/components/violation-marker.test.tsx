@@ -182,4 +182,17 @@ describe("pressing a row's violation marker", () => {
     expect(within(panel).getAllByTestId("violation-show-details")).toHaveLength(2);
     expect(rowPress).not.toHaveBeenCalled();
   });
+
+  it("lists each violation it counts, though two are one track's and one kind's", () => {
+    renderMarker(
+      storeWith([
+        { ...violation("a", ViolationType.Velocity), stampRange: { start: 0, end: 10 } },
+        { ...violation("b", ViolationType.Velocity), stampRange: { start: 50, end: 60 } },
+      ]),
+    );
+    expect(marker()?.getAttribute("aria-label")).toBe("2 violations: Velocity Limit");
+    fireEvent.click(marker()!);
+    const panel = screen.getByTestId("violation-panel");
+    expect(within(panel).getAllByTestId("violation-show-details")).toHaveLength(2);
+  });
 });

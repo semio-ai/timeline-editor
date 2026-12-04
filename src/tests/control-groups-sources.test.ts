@@ -1,7 +1,14 @@
 import { describe, expect, it } from "vitest";
 import type { AnimatableValue, RawValue } from "@semio/data";
 import { computeDefaultSourcesFromInstance } from "../functions/compute-default-sources-from-instance";
-import type { Animation, AnimationInstance, ControlListGroup, Source, Track } from "../types";
+import type {
+  Animation,
+  AnimationInstance,
+  ControlListGroup,
+  Source,
+  SourceGroup,
+  Track,
+} from "../types";
 
 const track = (id: string, animatableId: string): Track<RawValue> =>
   ({ id, animatableId, name: id, keypoints: [] }) as unknown as Track<RawValue>;
@@ -69,10 +76,26 @@ describe("track rows from the host's control groups", () => {
       "t-lamp",
     ]);
     expect(sources.map((source) => source.id)).toEqual([
-      "ns/i/head:target",
-      "ns/i/other",
+      "ns/i/host:head:target",
+      "ns/i/host:other",
       "ns/i/t-lamp",
     ]);
+  });
+
+  it("gives a host group a row of its own beside an axis group sharing its id, marked the host's", () => {
+    const [host] = computeDefaultSourcesFromInstance(
+      "ns",
+      instance,
+      { a: animation },
+      animatables,
+      tracks,
+      undefined,
+      [{ id: "color", label: "Colour", animatableIds: ["color-r", "color-g"] }],
+    );
+    expect(host).toMatchObject({ id: "ns/i/host:color", groupId: "color", hostOwned: true });
+    const [axes] = (host as SourceGroup).children;
+    expect(axes).toMatchObject({ id: "ns/i/color", groupId: "color" });
+    expect(axes).not.toHaveProperty("hostOwned");
   });
 
   it("falls back to the animation's saved groups without host groups", () => {

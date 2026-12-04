@@ -6,6 +6,7 @@ import type { ControlListGroup } from "../types/data/control-group";
 import { getIconCode } from "./get-icon-code";
 import type { ControlOverrides } from "./control-appearance";
 import { groupDerivedTracks } from "./group-derived-tracks";
+import { hostGroupSegment } from "./host-group-row";
 
 const DEFAULT_SOURCE_TRACK_FLAGS = { visible: true, locked: false } as const;
 
@@ -137,7 +138,7 @@ export function computeDefaultSourcesFromInstance(
       const children = [...nested, ...derivedSources(own)];
       if (children.length === 0) return undefined;
       return {
-        id: `${namespaceId}/${animationInstance.id}/${group.id}`,
+        id: `${namespaceId}/${animationInstance.id}/${hostGroupSegment(group.id)}`,
         groupId: group.id,
         name: group.label,
         animationId: animation.id,
@@ -146,6 +147,7 @@ export function computeDefaultSourcesFromInstance(
         type: "group",
         expanded: true,
         children,
+        hostOwned: true,
       };
     };
     controlGroups.forEach((group) => {

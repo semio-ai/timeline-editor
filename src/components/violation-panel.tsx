@@ -63,6 +63,13 @@ export interface ViolationPanelProps {
    * non-selected children.
    */
   selection?: ViolationSelection;
+  /**
+   * List every violation in the segment, one row each, rather than one row
+   * per track, kind and instance. A row's violation marker counts each one, so
+   * its popover lists each one; a band's segment is a single interval, where
+   * one row per kind is enough.
+   */
+  everyOccurrence?: boolean;
 }
 
 interface ViolationRow {
@@ -125,7 +132,12 @@ export function ViolationPopover({
  * It reads the editor's store, so it renders inside the store's provider: a
  * band's tooltip draws {@link ViolationPopover}, which provides it.
  */
-export function ViolationPanel({ segment, violations, selection }: ViolationPanelProps) {
+export function ViolationPanel({
+  segment,
+  violations,
+  selection,
+  everyOccurrence = false,
+}: ViolationPanelProps) {
   const displayedViolationIds = useMemo(() => {
     if (!selection) return segment.violations;
     return segment.violations.filter((vid) => {
@@ -155,6 +167,10 @@ export function ViolationPanel({ segment, violations, selection }: ViolationPane
       displayedViolationIds.reduce<Violation[]>((list, vid) => {
         const violation = violations[vid];
         if (!violation) return list;
+        if (everyOccurrence) {
+          list.push(violation);
+          return list;
+        }
         // One row per track (or subject), kind and instance: each instance's
         // violation is its own, with its own interval and its own id to
         // inspect.
@@ -168,7 +184,7 @@ export function ViolationPanel({ segment, violations, selection }: ViolationPane
         if (!existing) list.push(violation);
         return list;
       }, []),
-    [displayedViolationIds, violations],
+    [displayedViolationIds, everyOccurrence, violations],
   );
 
   // An entity's own violation is named by its subject and takes the default
