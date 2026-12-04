@@ -24,6 +24,7 @@ import {
   type RenderSampleCache,
   type RenderSegment,
   type SelectionFrame,
+  VerticalAxis,
   type VerticalAxisRange,
 } from "../../types";
 import { computeOklabMix, materializeSegmentSample } from "../../functions";
@@ -31,6 +32,7 @@ import {
   batchedKeys,
   curveRuns,
   nearestWithin,
+  segmentNear,
   spansNear,
   type BatchedKey,
   type BatchedSegment,
@@ -80,6 +82,9 @@ const PROBE_Z = Z.BackgroundData - 1;
 /** How far from a key's centre, in pixels, a press is on it: the selected backdrop's radius. */
 const KEY_HIT_RADIUS_PX = KEY_HEXAGON_ARGS[0] * KEY_SELECTED_BACKDROP_SCALE;
 
+/** How far from a curve, in pixels, a press is on it: half `TransitionSegment`'s hit line. */
+const SEGMENT_HIT_RADIUS_PX = 4;
+
 /** The most keys, and the most segments, mounted at once near the pointer. */
 export const PROMOTE_CAP = 24;
 
@@ -112,6 +117,8 @@ export interface BatchedRowProps {
   height: number;
   verticalBounds: { min: number; max: number };
   verticalAxisRange?: VerticalAxisRange;
+  /** The view's vertical-axis setting: a change to it eases the spline's curve as a view switch does. */
+  verticalAxis?: VerticalAxis;
   theme: Theme.Light | Theme.Dark;
   /** A colour every key takes instead of its tracks' (a muted row's grey). */
   colorOverride?: string;
@@ -146,6 +153,7 @@ export const BatchedRow = memo(function BatchedRow({
   height,
   verticalBounds,
   verticalAxisRange,
+  verticalAxis = VerticalAxis.Normalized,
   theme,
   colorOverride,
   segmentColor,
@@ -244,21 +252,30 @@ export const BatchedRow = memo(function BatchedRow({
 
   const [promoted, setPromoted] = useState<Promoted>({ keys: NO_IDS, segments: NO_IDS });
   const scaleX = useInvariantScaleX();
-  const handlePointerMove = useCallback(
-    (event: ThreeEvent<PointerEvent>) => {
-      // Held while a button is down and through a drag, so the key under a
-      // press, and the one being dragged, stay mounted until it ends.
-      if (dragging || event.buttons !== 0) return;
-      const x = event.point.x;
+  const scaleY = useInvariantScaleY();
+  // Mounts the keys and segments near `x`, in place of those mounted before,
+  // along with one that a press landed on. A press replaces the set as a move
+  // does, so taps with no move between them never add up past the cap the
+  // row's instanced keys are sized for.
+  const promoteNear = useCallback(
+    (x: number, pressed?: { keyId?: string; segmentId?: string }) => {
       const radius = PROMOTE_RADIUS_PX * scaleX.get();
-      const nextKeys = new Set(
-        nearestWithin(keyOrder.positions, x, radius, PROMOTE_CAP).map(
-          (index) => keyOrder.ids[index],
-        ),
-      );
-      const nextSegments = new Set(
-        spansNear(segmentSpans, x, radius, PROMOTE_CAP).map((index) => segments[index].id),
-      );
+      const nearKeys = nearestWithin(
+        keyOrder.positions,
+        x,
+        radius,
+        PROMOTE_CAP - (pressed?.keyId ? 1 : 0),
+      ).map((index) => keyOrder.ids[index]);
+      const nearSegments = spansNear(
+        segmentSpans,
+        x,
+        radius,
+        PROMOTE_CAP - (pressed?.segmentId ? 1 : 0),
+      ).map((index) => segments[index].id);
+      const nextKeys = new Set(nearKeys);
+      if (pressed?.keyId) nextKeys.add(pressed.keyId);
+      const nextSegments = new Set(nearSegments);
+      if (pressed?.segmentId) nextSegments.add(pressed.segmentId);
       setPromoted((previous) => {
         const keysSame = sameIds(previous.keys, nextKeys);
         const segmentsSame = sameIds(previous.segments, nextSegments);
@@ -269,7 +286,16 @@ export const BatchedRow = memo(function BatchedRow({
         };
       });
     },
-    [dragging, keyOrder, scaleX, segmentSpans, segments],
+    [keyOrder, scaleX, segmentSpans, segments],
+  );
+  const handlePointerMove = useCallback(
+    (event: ThreeEvent<PointerEvent>) => {
+      // Held while a button is down and through a drag, so the key under a
+      // press, and the one being dragged, stay mounted until it ends.
+      if (dragging || event.buttons !== 0) return;
+      promoteNear(event.point.x);
+    },
+    [dragging, promoteNear],
   );
 
   const connected = useThree(
@@ -278,51 +304,74 @@ export const BatchedRow = memo(function BatchedRow({
   const invalidate = useThree((state) => state.invalidate);
   const replay = useRef<(() => void) | null>(null);
   useEffect(() => () => replay.current?.(), []);
-  const handlePress = useCallback(
-    (keyId: string, event: ThreeEvent<PointerEvent>) => {
+
+  // A press the real keys and segments did not take reaches the probe. When
+  // it lands on a key's hexagon or on the curve, what it landed on was still
+  // in the batch, or was mounted too late in the same frame to take it: a tap
+  // with no move before it, or a pointer that jumped and pressed at once.
+  // Either way it is mounted and the press replayed to it.
+  const handleProbeDown = useCallback(
+    (event: ThreeEvent<PointerEvent>) => {
+      // The replayed press goes on to whatever lies under the row, as it
+      // would past a key or segment of its own on a short row.
       if (replay.current) return;
-      setPromoted((previous) =>
-        previous.keys.has(keyId)
-          ? previous
-          : { ...previous, keys: new Set([...previous.keys, keyId]) },
-      );
+      const probe = event.eventObject;
+      const local = probe.parent ? probe.parent.worldToLocal(event.point.clone()) : event.point;
+      const sx = scaleX.get();
+      const sy = scaleY.get();
+      let keyId: string | undefined;
+      if (drawsKeys) {
+        const radiusX = KEY_HIT_RADIUS_PX * sx;
+        const radiusY = KEY_HIT_RADIUS_PX * sy;
+        let nearest = Infinity;
+        // Every key within reach along x: one nearer in x can be far off in y.
+        for (const index of nearestWithin(keyOrder.positions, local.x, radiusX, Infinity)) {
+          const key = keys[keyOrder.indices[index]];
+          if (!key.hexagon) continue;
+          const dx = (key.x - local.x) / radiusX;
+          const dy = ((isSpline ? renderScaleY(key.value) : 0) - local.y) / radiusY;
+          const distance = dx * dx + dy * dy;
+          if (distance <= 1 && distance < nearest) {
+            nearest = distance;
+            keyId = key.id;
+          }
+        }
+      }
+      let segmentId: string | undefined;
+      if (keyId === undefined) {
+        const index = segmentNear(
+          batchedSegments,
+          segmentSpans,
+          local.x,
+          local.y,
+          sx,
+          sy,
+          SEGMENT_HIT_RADIUS_PX,
+        );
+        if (index !== undefined) segmentId = segments[index].id;
+      }
+      if (keyId === undefined && segmentId === undefined) return;
+      event.stopPropagation();
+      promoteNear(local.x, { keyId, segmentId });
       replay.current = replayPress(connected, event.nativeEvent, invalidate, () => {
         replay.current = null;
       });
     },
-    [connected, invalidate],
-  );
-
-  // A press the real keys did not take reaches the probe. When it lands on a
-  // key's hexagon, that key was still in the batch, or was mounted too late
-  // in the same frame to take it: a tap with no move before it, or a pointer
-  // that jumped and pressed at once. Either way it goes to the key.
-  const scaleY = useInvariantScaleY();
-  const handleProbeDown = useCallback(
-    (event: ThreeEvent<PointerEvent>) => {
-      if (!drawsKeys) return;
-      const probe = event.eventObject;
-      const local = probe.parent ? probe.parent.worldToLocal(event.point.clone()) : event.point;
-      const radiusX = KEY_HIT_RADIUS_PX * scaleX.get();
-      const radiusY = KEY_HIT_RADIUS_PX * scaleY.get();
-      let hit: string | undefined;
-      let nearest = Infinity;
-      for (const index of nearestWithin(keyOrder.positions, local.x, radiusX, PROMOTE_CAP)) {
-        const key = keys[keyOrder.indices[index]];
-        if (!key.hexagon) continue;
-        const dx = (key.x - local.x) / radiusX;
-        const dy = ((isSpline ? renderScaleY(key.value) : 0) - local.y) / radiusY;
-        const distance = dx * dx + dy * dy;
-        if (distance <= 1 && distance < nearest) {
-          nearest = distance;
-          hit = key.id;
-        }
-      }
-      if (hit === undefined) return;
-      event.stopPropagation();
-      handlePress(hit, event);
-    },
-    [drawsKeys, keyOrder, keys, scaleX, scaleY, isSpline, renderScaleY, handlePress],
+    [
+      drawsKeys,
+      keyOrder,
+      keys,
+      scaleX,
+      scaleY,
+      isSpline,
+      renderScaleY,
+      batchedSegments,
+      segmentSpans,
+      segments,
+      promoteNear,
+      connected,
+      invalidate,
+    ],
   );
 
   const shownKeys = useMemo(() => {
@@ -367,6 +416,7 @@ export const BatchedRow = memo(function BatchedRow({
       <BatchedCurve
         segments={batchedSegments}
         trackRender={trackRender}
+        verticalAxis={verticalAxis}
         height={height}
         color={segmentColor}
         theme={theme}
@@ -422,13 +472,16 @@ function copyEvent(event: MouseEvent, type = event.type): MouseEvent {
 }
 
 /**
- * Hands a press that landed on a batched key to the key of its own mounted
- * for it. A press with no pointer move before it (a tap on a touch screen or
- * with a pen) reaches the row before its key is mounted, and a newly mounted
- * key takes the pointer only from the next frame. So the press is held, the
+ * Hands a press that landed on a batched key or curve to the key or segment
+ * of its own mounted for it. A press with no pointer move before it (a tap on
+ * a touch screen or with a pen) reaches the row before it is mounted, and a
+ * newly mounted key or segment takes the pointer only from the next frame. So the press is held, the
  * events that follow it are held behind it, and once the key has been drawn
  * the press and those events are dispatched again in order, where the key
- * takes them as it would have taken the originals. Returns a function that
+ * takes them as it would have taken the originals. The events are held from
+ * the whole window, since a mouse that leaves the canvas before the replay
+ * sends its release elsewhere, and a press replayed without its release would
+ * leave the key tracking a press that has ended. Returns a function that
  * drops whatever is still held.
  */
 function replayPress(
@@ -446,11 +499,11 @@ function replayPress(
     event.stopImmediatePropagation();
     held.push(event as MouseEvent);
   };
-  for (const type of REPLAYED_TYPES) target.addEventListener(type, hold, { capture: true });
+  for (const type of REPLAYED_TYPES) window.addEventListener(type, hold, { capture: true });
   const finish = () => {
     if (finished) return;
     finished = true;
-    for (const type of REPLAYED_TYPES) target.removeEventListener(type, hold, { capture: true });
+    for (const type of REPLAYED_TYPES) window.removeEventListener(type, hold, { capture: true });
     done();
   };
   // The key mounts on the next render; its instance takes the pointer once a
@@ -807,6 +860,7 @@ interface LineRef {
 const BatchedCurve = memo(function BatchedCurve({
   segments,
   trackRender,
+  verticalAxis,
   height,
   color,
   theme,
@@ -816,6 +870,7 @@ const BatchedCurve = memo(function BatchedCurve({
 }: {
   segments: readonly BatchedSegment[];
   trackRender: TrackRender;
+  verticalAxis: VerticalAxis;
   height: number;
   color: string;
   theme: Theme.Light | Theme.Dark;
@@ -836,19 +891,30 @@ const BatchedCurve = memo(function BatchedCurve({
   const lineWidth = trackRender === TrackRender.Key ? 2.5 : 2;
   const fills = trackRender === TrackRender.Preview || trackRender === TrackRender.Transition;
 
-  // Each segment's points as the previous view drew them, so a view switch
-  // eases them as `TransitionSegment` does: only where the point counts match.
-  const previous = useRef<{ render: TrackRender; points: Map<string, Float32Array> } | null>(null);
+  // Each segment's points as the previous view drew them, so a view switch,
+  // or a change of the spline's vertical axis, eases them as
+  // `TransitionSegment` does: only where the point counts match. The row's
+  // promoted segments ease their hit lines on the same morph, so the curve
+  // must too, or the two part while it runs.
+  const previous = useRef<{
+    render: TrackRender;
+    axis: VerticalAxis;
+    points: Map<string, Float32Array>;
+  } | null>(null);
   const morph = useRef<Map<string, Float32Array> | null>(null);
   useLayoutEffect(() => {
     const was = previous.current;
-    morph.current = was && was.render !== trackRender ? was.points : null;
+    const eases =
+      was !== null &&
+      (was.render !== trackRender ||
+        (trackRender === TrackRender.Spline && was.axis !== verticalAxis));
+    morph.current = eases ? was.points : null;
     const points = new Map<string, Float32Array>();
     for (const segment of segments) {
       if (segment.points.length > 0) points.set(segment.id, segment.points);
     }
-    previous.current = { render: trackRender, points };
-  }, [segments, trackRender]);
+    previous.current = { render: trackRender, axis: verticalAxis, points };
+  }, [segments, trackRender, verticalAxis]);
 
   const lineRefs = useRef<(LineRef | null)[]>([]);
   const invalidate = useThree((state) => state.invalidate);

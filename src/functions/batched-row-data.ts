@@ -372,3 +372,45 @@ export function spansNear(
     .map((entry) => entry.index)
     .sort((a, b) => a - b);
 }
+
+/**
+ * The index of the segment whose curve passes nearest `(x, y)`, within
+ * `radiusPx` pixels of it, or `undefined`. Each segment's `points` are
+ * `x, y` pairs in the row's space, and `spans` are its stretches along x as
+ * `spansNear` takes them (a segment with none takes no pointer). `scaleX` and
+ * `scaleY` are world units per pixel, so the distance is measured as the
+ * pointer sees it whatever the zoom.
+ */
+export function segmentNear(
+  segments: readonly { points: ArrayLike<number> }[],
+  spans: readonly (readonly [number, number] | undefined)[],
+  x: number,
+  y: number,
+  scaleX: number,
+  scaleY: number,
+  radiusPx: number,
+): number | undefined {
+  let hit: number | undefined;
+  let nearest = radiusPx * radiusPx;
+  for (const index of spansNear(spans, x, radiusPx * scaleX, Infinity)) {
+    const points = segments[index].points;
+    for (let i = 0; i + 3 < points.length; i += 2) {
+      const ax = (points[i] - x) / scaleX;
+      const ay = (points[i + 1] - y) / scaleY;
+      const bx = (points[i + 2] - x) / scaleX;
+      const by = (points[i + 3] - y) / scaleY;
+      const dx = bx - ax;
+      const dy = by - ay;
+      const length = dx * dx + dy * dy;
+      const t = length > 0 ? Math.min(1, Math.max(0, -(ax * dx + ay * dy) / length)) : 0;
+      const px = ax + dx * t;
+      const py = ay + dy * t;
+      const distance = px * px + py * py;
+      if (distance <= nearest) {
+        nearest = distance;
+        hit = index;
+      }
+    }
+  }
+  return hit;
+}

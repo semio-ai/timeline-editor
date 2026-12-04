@@ -4,6 +4,7 @@ import {
   batchedKeys,
   curveRuns,
   nearestWithin,
+  segmentNear,
   spansNear,
   type BatchedKeyContext,
   type BatchedSegment,
@@ -192,5 +193,37 @@ describe("spansNear", () => {
     expect(spansNear(spans, 11, 2, 10)).toEqual([0, 2]);
     expect(spansNear(spans, 11, 2, 1)).toEqual([0]);
     expect(spansNear(spans, 35, 2, 10)).toEqual([]);
+  });
+});
+
+describe("segmentNear", () => {
+  // Two segments meeting at x = 10: a flat one, then one rising steeply.
+  const segments = [
+    { points: Float32Array.from([0, 0, 10, 0]) },
+    { points: Float32Array.from([10, 0, 12, 20]) },
+  ];
+  const spans: ([number, number] | undefined)[] = [
+    [0, 10],
+    [10, 12],
+  ];
+
+  it("finds the curve within reach of the press, in pixels", () => {
+    expect(segmentNear(segments, spans, 5, 3, 1, 1, 4)).toBe(0);
+    expect(segmentNear(segments, spans, 5, 5, 1, 1, 4)).toBeUndefined();
+  });
+
+  it("measures the distance to the line, not to its points", () => {
+    // Over the flat segment in x, but beside the steep one's line in y.
+    expect(segmentNear(segments, spans, 9, 10, 1, 1, 4)).toBe(1);
+  });
+
+  it("measures at the zoom the pointer sees", () => {
+    // Three world units off is 1.5 pixels at two units per pixel, and 6 at half a unit.
+    expect(segmentNear(segments, spans, 5, 3, 1, 2, 4)).toBe(0);
+    expect(segmentNear(segments, spans, 5, 3, 1, 0.5, 4)).toBeUndefined();
+  });
+
+  it("skips a segment that takes no pointer", () => {
+    expect(segmentNear(segments, [undefined, [10, 12]], 5, 1, 1, 1, 4)).toBeUndefined();
   });
 });

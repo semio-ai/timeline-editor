@@ -31,7 +31,9 @@ git -C "$repo" fetch --quiet origin "${base_ref#origin/}" || true
 git -C "$repo" worktree add --quiet --detach "$worktree" "$base_ref"
 # The base timeline with this checkout's benchmark page. The page needs the
 # dense-clip fixture; a base that predates it gets this checkout's copy of the
-# fixture's file, which the timeline's own code never imports.
+# fixture's file, which the timeline's own code never imports. A base that has
+# a benchmark page of its own has it replaced, so both builds run the same one.
+rm -rf "${worktree:?}/bench"
 cp -R "$repo/bench" "$worktree/bench"
 if ! grep -q "createDenseAnimationStore" "$worktree/src/test-fixtures/animation-store-factory.ts"; then
   cp "$repo/src/test-fixtures/animation-store-factory.ts" "$worktree/src/test-fixtures/animation-store-factory.ts"

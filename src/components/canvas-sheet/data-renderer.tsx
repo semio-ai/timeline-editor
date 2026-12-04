@@ -567,7 +567,13 @@ const AuthoredDataRenderer = memo(function AuthoredDataRenderer({
 
   const keyFrames = keyComputed.selection;
   const segments = computedData?.render?.segments;
-  const batched = (keyFrames?.length ?? 0) > ROW_KEYS_DRAWN_ONE_BY_ONE;
+  // A drag's preview can drop keys from the row's frames, taking a row across
+  // the threshold mid-gesture; switching renderer then would unmount the key
+  // holding the gesture's pointer capture. So the choice holds until the drag
+  // ends, and is made again after it.
+  const wantsBatch = (keyFrames?.length ?? 0) > ROW_KEYS_DRAWN_ONE_BY_ONE;
+  const [batched, setBatched] = useState(wantsBatch);
+  if (!hasActiveDrag && batched !== wantsBatch) setBatched(wantsBatch);
   const keyMarkerLookup = renderMarkersByKey(keyComputed.markers);
 
   if (!sourceRow || !computedData) return null;
@@ -655,6 +661,7 @@ const AuthoredDataRenderer = memo(function AuthoredDataRenderer({
               segments={segments ?? []}
               renderSampleCache={renderSampleCache}
               trackRender={renderMode}
+              verticalAxis={verticalAxisSetting}
               drawsKeys={drawsKeys(renderMode, sourceRow)}
               height={height - 1}
               verticalBounds={effectiveVerticalBounds}
