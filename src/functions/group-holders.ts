@@ -40,6 +40,9 @@ export function groupHolders(
   const rowsOf = (namespaceId: string, instanceId: string, groupId: string) =>
     Object.values(rows).filter(
       (row) =>
+        // A track whose id reads like a group segment draws a row named like
+        // one: only the host's own group rows are groups.
+        row.hostOwned === true &&
         hostGroupIdOfRow(parseFilteredSourceRowId(row.id)?.rowId ?? row.id) === groupId &&
         row.data.some(
           (datum) => datum.namespaceId === namespaceId && datum.instanceId === instanceId,

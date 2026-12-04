@@ -5,7 +5,12 @@ import type { SourceRow } from "../types/util/source";
 
 /** A row drawing one entry of namespace `namespaceId`, instance "i". */
 const row = (id: string, namespaceId: string, parentId?: string): SourceRow =>
-  ({ id, parentId, data: [{ namespaceId, instanceId: "i", trackId: "t" }] }) as SourceRow;
+  ({
+    id,
+    parentId,
+    data: [{ namespaceId, instanceId: "i", trackId: "t" }],
+    ...(id.includes(`/${hostGroupSegment("")}`) && { hostOwned: true }),
+  }) as SourceRow;
 
 describe("the rows holding a control group", () => {
   // Two entities of one model: the same group ids, and here the same instance id.
@@ -38,5 +43,22 @@ describe("the rows holding a control group", () => {
     expect(holds(`a/i/${hostGroupSegment("head")}`, "a", eyes)).toBe(true);
     // Namespace b's groups are not given, so its eyes have no row to sit on.
     expect(holds(`b/i/${hostGroupSegment("head")}`, "b", eyes)).toBe(false);
+  });
+
+  it("are never a track's row whose id reads like a group's", () => {
+    // Track `host:eyes` draws row `a/i/host:eyes`, the id a group `eyes` row would have.
+    const track: SourceRow = {
+      ...row("a/i/track", "a", "instance:a/i"),
+      id: `a/i/${hostGroupSegment("eyes")}`,
+    };
+    delete (track as { hostOwned?: boolean }).hostOwned;
+    const holds = groupHolders(
+      { ...rows, [track.id]: track },
+      { a: [{ id: "head", label: "Head", children: [{ id: "eyes", label: "Eyes" }] }] },
+    );
+    const eyes = { id: "eyes", instanceId: "i" };
+    expect(holds(track.id, "a", eyes)).toBe(false);
+    // The group draws no row of its own, so its enclosing group's stands in.
+    expect(holds(`a/i/${hostGroupSegment("head")}`, "a", eyes)).toBe(true);
   });
 });
