@@ -306,6 +306,11 @@ describe("host groups beside the list's own grouping", () => {
     expect(onGroupToggle).toHaveBeenLastCalledWith("light", false);
   });
 
+  it("reads an empty list of host groups as none, grouping the controls itself", () => {
+    renderHost([]);
+    expect(ids()).toEqual(["light", "light.r", "light.g"]);
+  });
+
   it("draws only the controls the list is given, wherever the host's groups place others", () => {
     renderHost([{ id: "rig", label: "Rig", animatableIds: ["light.r", "light.g"] }], {
       animatableIds: ["light.r"],

@@ -57,7 +57,8 @@ export interface AnimatableControlListProps {
    * Host-defined groups, drawn in the given order in place of the default
    * grouping. Each draws as a group row over every control beneath it, then
    * its sub-groups, then its own controls; those still group by their
-   * animatable's own group (a vector's axes), in the order given.
+   * animatable's own group (a vector's axes), in the order given. An empty
+   * list is no host groups: the list groups its controls itself.
    */
   tree?: ControlListGroup[];
 }
@@ -303,7 +304,9 @@ export function AnimatableControlList({
       };
     };
 
-    if (tree) {
+    // No host groups (none given, or an empty list) means the list's own grouping,
+    // as the track list's `controlGroups` does.
+    if (tree && tree.length > 0) {
       const groupRowIdByTreeId = new Map<string, string>();
       // Each row by the last segment of its id, view-filtered copies aside: a
       // scoped axis group's row is found by its segment.

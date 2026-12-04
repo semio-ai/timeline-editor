@@ -126,4 +126,17 @@ describe("track rows from the host's control groups", () => {
     );
     expect(shape(sources)).toEqual([{ Saved: ["t-x"] }]);
   });
+
+  it("reads an empty list of host groups as none", () => {
+    const sources = computeDefaultSourcesFromInstance(
+      "ns",
+      instance,
+      { a: animation },
+      animatables,
+      tracks,
+      undefined,
+      [],
+    );
+    expect(shape(sources)).toEqual([{ Saved: ["t-x"] }]);
+  });
 });
