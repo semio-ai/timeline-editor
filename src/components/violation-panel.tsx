@@ -324,7 +324,9 @@ function ViolationRows({
         };
       }),
       ...notices.map((notice, index) => {
-        const animatable = animatables[tracks[notice.trackId]?.animatableId ?? ""];
+        // A statement about a control with no track names the control itself
+        // (`RowStatusEntry.trackId`), whose animatable gives its glyph.
+        const animatable = animatables[tracks[notice.trackId]?.animatableId ?? notice.trackId];
         return {
           id: `notice:${String(index)}`,
           track: names[notice.trackId] || names.default,

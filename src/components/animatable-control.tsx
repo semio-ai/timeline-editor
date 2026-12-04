@@ -103,6 +103,12 @@ export interface AnimatableLeafControlProps extends AnimatableControlBaseProps {
    */
   onAddTrack?: () => void;
   /**
+   * Why the host takes no track for this control (an arming input, which is
+   * a person's command and never animated): Add Track is then unavailable,
+   * its tooltip saying why, rather than offered and refused.
+   */
+  addTrackRefusal?: string;
+  /**
    * Optional override for the label shown in the value editor.
    */
   label?: string;
@@ -160,6 +166,7 @@ function AnimatableLeafControl({
   onValueChange,
   allowDisarmDuringPlayback = false,
   onAddTrack,
+  addTrackRefusal,
   label,
   onRename,
   disabled = false,
@@ -253,9 +260,16 @@ function AnimatableLeafControl({
 
   const editorDisabled = disabled || running;
   const addTrackAction = useMemo(() => {
-    if (editorDisabled || resolvedMode !== "track-missing") return undefined;
+    if (editorDisabled || resolvedMode !== "track-missing" || addTrackRefusal) return undefined;
     return onAddTrack ?? (canAutoCreateTrack ? handleAddTrack : undefined);
-  }, [editorDisabled, resolvedMode, onAddTrack, canAutoCreateTrack, handleAddTrack]);
+  }, [
+    editorDisabled,
+    resolvedMode,
+    addTrackRefusal,
+    onAddTrack,
+    canAutoCreateTrack,
+    handleAddTrack,
+  ]);
 
   const handleChangeColor = useCallback(
     (v: string) => {
@@ -388,6 +402,7 @@ function AnimatableLeafControl({
                   nextVisible={false}
                   centerIcon="plus"
                   centerAltText="Add Track"
+                  centerDisabledReason={addTrackRefusal}
                   onCenter={addTrackAction}
                 />
               )

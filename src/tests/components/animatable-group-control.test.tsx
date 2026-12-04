@@ -33,6 +33,11 @@ vi.mock("../../components/canvas-sheet/context-menus/animatable-control-menu", a
   ),
 }));
 
+// A direct control's value reads the host's live values; none here.
+vi.mock("../../hooks/use-key-value", () => ({
+  useKeyValue: (_key: string | undefined, fallback: unknown) => fallback,
+}));
+
 afterEach(() => {
   cleanup();
   menu.inline = true;
@@ -178,5 +183,33 @@ describe("a control group's status marker", () => {
     const { store } = storeWithLights();
     renderGroup(store, { namespaceId: "ns" });
     expect(marker()).toBeNull();
+  });
+});
+
+describe("a control the host takes no track for", () => {
+  it("offers no Add Track, and says why", () => {
+    menu.inline = false;
+    const { store, createTrack } = storeWithLights();
+    const draw = (refusal?: string) =>
+      render(
+        <AnimationContext.Provider value={store}>
+          <AnimatableControl
+            animatableId="light.r"
+            mode="track-missing"
+            addTrackRefusal={refusal}
+          />
+        </AnimationContext.Provider>,
+      );
+    draw();
+    const offered = screen.getByRole("button", { name: "Add Track" });
+    const offeredDisabled = (offered as HTMLButtonElement).disabled;
+    cleanup();
+    draw("Arming inputs cannot be animated.");
+    const add = screen.getByRole("button", { name: "Add Track" }) as HTMLButtonElement;
+    expect(add.disabled).toBe(true);
+    fireEvent.click(add);
+    expect(createTrack).not.toHaveBeenCalled();
+    // The same control without a refusal is offered as it was.
+    expect(offeredDisabled).toBe(false);
   });
 });

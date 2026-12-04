@@ -9,6 +9,13 @@ import { entityRowId } from "../../functions";
 import { ViolationType, type Violation } from "../../types";
 import type { AnimationStore } from "../../store";
 
+// Each entry's glyph as the code it draws, so a test can read which it is.
+vi.mock("../../components/data-icon", () => ({
+  DataIcon: ({ iconCode }: { iconCode: string }) => (
+    <span data-testid="entry-glyph" data-code={iconCode} />
+  ),
+}));
+
 afterEach(cleanup);
 
 const violation = (id: string, type: ViolationType): Violation => ({
@@ -246,5 +253,37 @@ describe("pressing a row's violation marker", () => {
     expect(screen.getByTestId("violation-panel").textContent).toContain(
       "Ignored: arming inputs cannot be animated.",
     );
+  });
+
+  it("draws a statement about a control with no track with its control's own glyph", () => {
+    const store = storeWith([]);
+    store.setState((state) => ({
+      animatables: {
+        ...state.animatables,
+        lamp: {
+          id: "lamp",
+          name: "Lamp",
+          type: "number",
+          default: 0,
+          constraints: {},
+          pub: { public: true, units: "rad" },
+        } as never,
+      },
+    }));
+    render(
+      <AnimationContext.Provider value={store}>
+        <ViolationMarker
+          sourceRowId="control:lamp"
+          trackIds={[]}
+          color="#ff0000"
+          items={[
+            { severity: "warning", text: "Quori 7 does not declare this input.", trackId: "lamp" },
+          ]}
+        />
+      </AnimationContext.Provider>,
+    );
+    fireEvent.click(marker()!);
+    const glyphs = within(screen.getByTestId("violation-panel")).getAllByTestId("entry-glyph");
+    expect(glyphs.map((glyph) => glyph.dataset.code)).toEqual(["rad"]);
   });
 });

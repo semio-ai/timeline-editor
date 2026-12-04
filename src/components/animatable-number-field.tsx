@@ -25,6 +25,17 @@ export interface AnimatableNumberFieldProps {
  * editing a numeric animatable's value directly renders this rather than wiring
  * the conversion itself, so none of them can show one unit and store another.
  */
+/** The decimals the field shows a value to (`SliderNumberField`'s display). */
+const SHOWN_DECIMALS = 2;
+
+/**
+ * `value`, unless it shows as zero, which is then zero: a value a hair below
+ * zero (a drag's float residue, or -0) would otherwise read "-0.00".
+ */
+export function withoutNegativeZero(value: number): number {
+  return Number(value.toFixed(SHOWN_DECIMALS)) === 0 ? 0 : value;
+}
+
 export function AnimatableNumberField({
   animatable,
   value,
@@ -52,7 +63,7 @@ export function AnimatableNumberField({
       strictText={false}
       strictSlider={hasFiniteBounds}
       disabled={disabled}
-      value={display.toDisplay(value)}
+      value={withoutNegativeZero(display.toDisplay(value))}
       min={min}
       max={max}
       relativeDragRange={hasFiniteBounds ? undefined : display.relativeDragRange}

@@ -17,6 +17,7 @@ export interface RowStatusItem {
 
 /** A host's statement about one of a row's tracks. */
 export interface RowStatusEntry extends RowStatusItem {
+  /** The track it is about, or for a control with no track, the control's animatable id. */
   trackId: string;
 }
 

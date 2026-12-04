@@ -11,6 +11,7 @@ import { DEFAULT_COLOR } from "../constants";
 import { buildTrackKey } from "../utils/track-key";
 import { useTrackValue } from "../hooks/use-track-value";
 import { fieldUnitDisplay } from "../functions/field-unit-display";
+import { withoutNegativeZero } from "./animatable-number-field";
 
 export interface AnimatableEditorProps {
   rowId: string;
@@ -197,7 +198,9 @@ function InnerAnimatableEditor({
         strictText={false}
         strictSlider={hasFiniteBounds}
         disabled={playing || !data.editable || !active}
-        value={displayValue !== null ? displayValue : renderTransformer(rawValue)}
+        value={withoutNegativeZero(
+          displayValue !== null ? displayValue : renderTransformer(rawValue),
+        )}
         min={limits.min !== undefined ? renderTransformer(limits.min) : undefined}
         max={limits.max !== undefined ? renderTransformer(limits.max) : undefined}
         relativeDragRange={relativeDragRange}
