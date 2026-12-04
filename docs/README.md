@@ -59,6 +59,54 @@ dispose 20 old geometries and zero materials, and unmount disposes the final
 geometry and the material once. Shader link counts and GPU frame times have not
 been measured.
 
+## Dense rows
+
+A key drawn as a key of its own is a `DataPoint`: a component with pointer
+handling, drag gestures and a context menu, plus a `TransitionSegment` (a curve
+line and a wider hit line) to its neighbour. Each costs about a millisecond to
+mount, so a row keyed at every frame of a recorded clip (motion data, a tracked
+take: hundreds of keys per row) stalls the page for seconds when the timeline
+draws it, and its keys sit closer than a key is wide, so they cannot be picked
+out one by one anyway.
+
+`functions/row-key-window.ts` decides, per row, from the row's key positions and
+the camera's frustum and pixel scale:
+
+- A row of at most `ROW_KEYS_ALWAYS_DRAWN` (64) keys draws them all, at any zoom.
+- A longer row with more keys in view than the view can show
+  `KEY_PICK_SPACING_PX` (24 px) apart is **dense**: `canvas-sheet/dense-row.tsx`
+  draws its keys as one instanced mesh and its curve as one line per run of
+  segments that meet end to start; `functions/dense-row-data.ts` works out each
+  key's state and the runs.
+- A longer row that is not dense draws the keys in view and an overscan of half
+  as many on each side, with the segments that reach them. The window keeps one
+  length while the view pans, so moving it mounts only the keys it gains.
+
+A dense row leaves that state once its keys in view sit 30 px apart
+(`KEY_PICK_SPACING_PX / LEAVE_DENSE`), a quarter further than the spacing that
+made it dense, so a zoom resting at the boundary does not flip it.
+
+A dense row's keys take a key's look at rest from `canvas-sheet/utils/key-look.ts`,
+which `DataPoint` draws from too: fill, backdrop, selection, the reference key and
+the fade of unused spans; its buffer segments are muted, and hidden in the
+Transition view, as a segment of its own draws them. None of it takes the
+pointer, so a dense row has no hover, drag or menu per key, no per-key stamp
+lines in the Preview and Transition views, no area fill under its segments in
+those views, and no spline handles. Selection still reaches its keys through the
+row and box selection, which work from data.
+
+`hooks/use-row-key-window.ts` recomputes the window as the frustum moves, and in
+the render that brings new keys, so a window's indices never address a list
+they were not computed for. During a drag the window holds, and the dragged
+key (the drag state's `anchorFrameId`) is drawn wherever it moves, so it keeps
+the component that holds the gesture; keys a pan brings into view mid-drag are
+drawn when it ends.
+
+Each key's own lookups go through `functions/row-key-index.ts`, one index per
+row list shared by all its keys: a lookup that scanned the row cost the row the
+square of its key count on every store change. `useAltKeyPressed` serves every
+component from one pair of window listeners for the same reason.
+
 ## Wheel and pinch input
 
 `PanZoomControls` (`src/components/controls/pan-zoom-controls.tsx`) owns wheel and

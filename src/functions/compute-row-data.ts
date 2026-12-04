@@ -45,6 +45,7 @@ import { computeFrames } from "./compute-frames";
 import { computeWorldStamp } from "./compute-instance-time";
 import { rowInstanceOf, spansSeveralInstances } from "./view-filtered-source-row";
 import { resolveAnimationDuration } from "./compute-animation-extent";
+import { markerKey } from "./row-key-index";
 import { trackCurve, type TrackEvaluator, type TrackCurve } from "./track-curve";
 import { computeSubjectViolations, type FeedbackSubject } from "./feedback-provider";
 import { withStableIds } from "./stable-violation-ids";
@@ -644,14 +645,14 @@ function buildSelectionFrames(
   frames: InstancedFrameInfo[],
   markers: RenderMarker[],
 ): SelectionFrame[] {
-  const markerKeys = new Set(markers.map((marker) => `${marker.trackKey}#${marker.id}`));
+  const markerKeys = new Set(markers.map((marker) => markerKey(marker.trackKey, marker.id)));
   const selectionFrames: SelectionFrame[] = [];
 
   for (const frame of frames) {
     const points = frame.points
       .filter((point) => {
         const trackKey = buildTrackKey(point.namespaceId, point.instanceId, point.trackId);
-        return markerKeys.has(`${trackKey}#${point.id}`);
+        return markerKeys.has(markerKey(trackKey, point.id));
       })
       .map((point) => ({
         markerId: point.id,
