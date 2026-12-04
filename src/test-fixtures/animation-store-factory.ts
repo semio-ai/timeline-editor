@@ -282,3 +282,89 @@ export function getMarkerPaths(namespaceId: string, instanceId: string, trackId:
  * Export helper functions for external use
  */
 export { createAnimatables, createTracks, createAnimations, createNamespaces };
+
+/**
+ * A store holding one animation keyed at every frame, shaped like recorded
+ * motion: `tracks` number tracks of `keysPerTrack` keys each, `intervalMs`
+ * apart, every track's values a smooth wave with its own phase. It is the
+ * load a dense clip puts on the timeline, for stories and tests that measure
+ * or exercise drawing many keys.
+ */
+export function createDenseAnimationStore(options?: {
+  tracks?: number;
+  keysPerTrack?: number;
+  intervalMs?: number;
+  trackEvaluator?: TrackEvaluator;
+}): AnimationStore {
+  const trackCount = options?.tracks ?? 29;
+  const keyCount = Math.max(2, options?.keysPerTrack ?? 300);
+  const intervalMs = options?.intervalMs ?? 20;
+  const duration = (keyCount - 1) * intervalMs;
+  const palette = ["#FF6B6B", "#4ECDC4", "#45B7D1", "#96CEB4", "#FFEAA7", "#DDA0DD"];
+
+  const animatables: Record<string, AnimatableValue> = {};
+  const tracks: StoredAnimation["tracks"] = [];
+  for (let t = 0; t < trackCount; t += 1) {
+    const id = `joint-${String(t)}`;
+    const color = palette[t % palette.length];
+    animatables[id] = {
+      id,
+      name: `Joint ${String(t)}`,
+      type: "number",
+      default: 0,
+      constraints: { min: -2, max: 2 },
+      pub: { public: true, output: `joints.${id}`, units: "rad", color },
+    } as AnimatableValue;
+    const points = Array.from({ length: keyCount }, (_, k) => ({
+      id: `${id}-k${String(k)}`,
+      // Normalized stamps, as stored format 1 holds them.
+      stamp: k / (keyCount - 1),
+      value: Math.sin((k / keyCount) * Math.PI * 4 + t) * (0.5 + (t % 3) * 0.3),
+    }));
+    tracks.push({ id: `track-${id}`, name: `Joint ${String(t)}`, animatableId: id, points, settings: { color } });
+  }
+
+  const store = createAnimationStore({
+    trackEvaluator: options?.trackEvaluator,
+    framerate: 1000 / intervalMs,
+    timeDisplay: TimeDisplay.Frames,
+    expanded: true,
+    preferences: {
+      controlStripMode: ControlStripMode.KeySkip,
+      handleVisibility: HandleVisibility.TrackSelection,
+      violationVisibility: ViolationVisibility.Visible,
+      newKeyDefaults: {
+        transitions: {
+          in: StandardTransitionType.Cubic,
+          out: StandardTransitionType.Cubic,
+          pairing: TransitionPairing.Paired,
+        },
+      },
+    },
+  });
+
+  const migrated = migrateAnimationSet(
+    { dense: { id: "dense", name: "Dense take", duration, tracks, groups: [] } },
+    animatables,
+  );
+  const state = store.getState();
+  state.setAnimatables(migrated.animatables);
+  state.setAnimations(migrated.animations);
+  state.setNamespaces({
+    default: {
+      id: "default",
+      name: "Default",
+      animationInstances: {
+        main: {
+          id: "main",
+          animationId: "dense",
+          settings: { active: true, offset: 0, timescale: 1 },
+        },
+      },
+    },
+  });
+  state.setEntityControlMode("default", "animation", "main");
+  state.setActiveEntity("default");
+  state.focusSelectionInstance("main");
+  return store;
+}

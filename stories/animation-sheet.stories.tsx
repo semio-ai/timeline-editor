@@ -8,6 +8,7 @@ import {
   type AnimationStore,
   createTestAnimationStore,
   createMinimalAnimationStore,
+  createDenseAnimationStore,
   INSTANCE_IDS,
   TrackRender,
   useAnimationStore,
@@ -37,7 +38,7 @@ function AnimationSheetWithStore({
   trackRender,
   ...props
 }: AnimationSheetProps & {
-  storeType?: "full" | "minimal" | "namespaceA" | "namespaceB";
+  storeType?: "full" | "minimal" | "namespaceA" | "namespaceB" | "dense";
   evaluate?: boolean;
   /** How every view of the sheet draws its tracks, when not the store's default. */
   trackRender?: TrackRender;
@@ -49,6 +50,13 @@ function AnimationSheetWithStore({
     switch (storeType) {
       case "minimal":
         return createMinimalAnimationStore();
+      case "dense": {
+        // `?tracks=&keys=` on the story's URL size the clip, for measuring.
+        const params = new URLSearchParams(window.location.search);
+        const tracks = Number(params.get("tracks")) || undefined;
+        const keysPerTrack = Number(params.get("keys")) || undefined;
+        return createDenseAnimationStore({ tracks, keysPerTrack });
+      }
       case "namespaceA":
         return createTestAnimationStore({
           includeNamespaceA: true,
@@ -67,6 +75,10 @@ function AnimationSheetWithStore({
   }, [storeType]);
 
   useEffect(() => (evaluate ? attachTestEvaluator(store) : undefined), [store, evaluate]);
+  // The story's store, for scripts that drive the sheet (switch views, select).
+  useEffect(() => {
+    (window as unknown as { timelineStore?: AnimationStore }).timelineStore = store;
+  }, [store]);
   useEffect(() => {
     if (trackRender === undefined) return;
     for (const viewId of Object.keys(store.getState().editorViews)) {
@@ -90,6 +102,7 @@ function AnimationSheetWithStore({
           {/* The sheet takes the height left below the status line, measured here. */}
           <div ref={ref} style={{ flex: "1 1 0", minHeight: 0 }}>
             <AnimationSheet
+              fonts={storyFonts()}
               {...props}
               height={props.height ?? (bounds.height > 0 ? bounds.height : 600)}
             />
@@ -98,6 +111,15 @@ function AnimationSheetWithStore({
       </AnimationContext.Provider>
     </DataStoreContext.Provider>
   );
+}
+
+/**
+ * `?font=` on the story's URL, as both canvas fonts: a script running the
+ * story where the font CDN is unreachable serves its own font there.
+ */
+function storyFonts(): AnimationSheetProps["fonts"] {
+  const font = new URLSearchParams(window.location.search).get("font");
+  return font ? { mono: font, ui: font } : undefined;
 }
 
 /** How many of the sheet's tracks have a curve the test evaluator evaluated. */
@@ -145,6 +167,21 @@ export const Minimal: Story = {
  */
 export const Splines: Story = {
   render: () => <AnimationSheetWithStore storeType="full" trackRender={TrackRender.Spline} />,
+};
+
+/**
+ * A clip keyed at every frame, as recorded motion is: 29 tracks of 300 keys,
+ * 20 ms apart
+ */
+export const DenseClip: Story = {
+  render: () => <AnimationSheetWithStore storeType="dense" />,
+};
+
+/**
+ * The dense clip in the spline view
+ */
+export const DenseClipSplines: Story = {
+  render: () => <AnimationSheetWithStore storeType="dense" trackRender={TrackRender.Spline} />,
 };
 
 /**
