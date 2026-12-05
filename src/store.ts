@@ -15,6 +15,8 @@ import {
   DragStartInput,
   ValueDragStartInput,
   ValueDragUpdateInput,
+  ValueDragsStartInput,
+  ValueDragsUpdateInput,
   HandleDragStartInput,
   HandleDragUpdateInput,
   MarkerPoint,
@@ -98,8 +100,10 @@ import { clickMarkerAction, clearSelectionAction } from "./actions/click-marker"
 import {
   startDrag,
   startValueDrag,
+  startValueDrags,
   updateDrag,
   updateValueDrag,
+  updateValueDrags,
   commitDrag,
   commitValueDrag,
   cancelDrag,
@@ -760,6 +764,17 @@ export const AnimationSlice = (
         }),
       );
     },
+    startValueDrags: (input: ValueDragsStartInput) => {
+      set(
+        produce((state: AnimationData): void => {
+          if (state.boxSelectState) {
+            state.selectionState.keypoints = state.boxSelectState.initialKeypoints;
+            state.boxSelectState = null;
+          }
+          startValueDrags(state, input);
+        }),
+      );
+    },
     startHandleDrag: (input: HandleDragStartInput) => {
       set(
         produce((state: AnimationData): void => {
@@ -783,6 +798,13 @@ export const AnimationSlice = (
       set(
         produce((state: AnimationData): void => {
           updateValueDrag(state, input);
+        }),
+      );
+    },
+    updateValueDrags: (input: ValueDragsUpdateInput) => {
+      set(
+        produce((state: AnimationData): void => {
+          updateValueDrags(state, input);
         }),
       );
     },

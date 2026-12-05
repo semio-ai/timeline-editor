@@ -514,7 +514,7 @@ describe("derived store edges", () => {
               modifiers: { alt: false, shift: false, meta: false },
             });
             const drag = store.getState().dragState;
-            return drag && { scale: drag.anchor.valueScale, delta: drag.normalizedValueDelta };
+            return drag && { scale: drag.anchor.valueScale, targets: drag.valueTargets };
           },
         );
         expect(control).toBeDefined();
