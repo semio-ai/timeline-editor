@@ -109,7 +109,16 @@ export function applyDragDeltas(
     }
   }
 
-  if (
+  // A value drag names each track's key and the value it takes outright, so a
+  // track keys exactly the value its gesture asked for, clamped to the
+  // animatable's constraints, whatever its row's range.
+  const valueTarget = dragState.valueTargets?.[trackId];
+  if (isSelected && valueTarget?.keypointId === keypoint.id && typeof nextValue === "number") {
+    nextValue = applyPrecision(
+      clampValue(valueTarget.value, constraintBounds),
+      valueTarget.valueScale,
+    );
+  } else if (
     isSelected &&
     (dragState.axis === "vertical" || dragState.axis === "both") &&
     typeof dragState.normalizedValueDelta === "number"

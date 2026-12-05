@@ -98,6 +98,19 @@ export interface DragState {
    */
   insertedKeypoint?: { trackId: string; keypointId: string };
   /**
+   * A value drag's tracks, in the order the drag was started with: the key each
+   * one sets at the drag's stamp, resolved when the drag began.
+   */
+  valueTracks?: ValueDragTrack[];
+  /**
+   * The value each track of a value drag is set to, by track id. A track of
+   * `valueTracks` without one keeps its stored points: it is neither previewed
+   * nor written.
+   */
+  valueTargets?: Record<string, ValueDragTarget>;
+  /** The id the host gave a value drag, so it can tell its drag from one that replaced it. */
+  valueDragId?: string;
+  /**
    * Canonical track snapshots at drag start. Preview overlays deltas onto these without mutating
    * the live tracks.
    */
@@ -192,6 +205,77 @@ export interface ValueDragUpdateInput {
   currentValue: number;
   /** Modifier keys at the time of update. */
   modifiers: DragState["modifiers"];
+}
+
+/** One track of a value drag over several tracks. */
+export interface ValueDragTrackInput {
+  /** Track whose value at the drag's stamp is set. */
+  trackId: string;
+  /** Row showing the track (for UI scoping and the default value scale). */
+  rowId: string;
+  /** Optional override for the track's value scale, as on {@link ValueDragStartInput}. */
+  valueScale?: ValueScale;
+}
+
+/**
+ * Payload for starting a value drag over several tracks of one instance at one
+ * stamp: the gesture sets each track's value there, previews them together and
+ * commits them as one write. A one-track drag ({@link ValueDragStartInput}) is
+ * this with a single track.
+ */
+export interface ValueDragsStartInput {
+  /** Namespace/instance context of every track. */
+  namespaceId: string;
+  instanceId: string;
+  /** Player/world stamp used to resolve each track's key. */
+  worldStamp: number;
+  /**
+   * The instance-local stamp a key inserted by the drag takes, for a host that
+   * holds the stamp in local time and must key exactly there. Without it a new
+   * key takes `worldStamp` converted to local time. An existing key within the
+   * key tolerance of `worldStamp` is edited either way.
+   */
+  localStamp?: number;
+  /** The tracks, in the order the drag reports them. */
+  tracks: ValueDragTrackInput[];
+  /** An id for the drag, kept on its `dragState` as `valueDragId`. */
+  dragId?: string;
+}
+
+/** Payload for updating a value drag over several tracks. */
+export interface ValueDragsUpdateInput {
+  /**
+   * The value of each track, in canonical units, by track id. A track left out
+   * (or given a non-finite value) keeps its stored points.
+   */
+  values: Record<string, number>;
+  /** Modifier keys at the time of update. */
+  modifiers: DragState["modifiers"];
+}
+
+/** A value drag's track as the drag resolved it at its start. */
+export interface ValueDragTrack {
+  trackId: string;
+  rowId: string;
+  /** The key the drag sets: the track's key at the stamp, or the one it inserts there. */
+  keypointId: string;
+  /** Whether the drag inserts `keypointId` (the track held no key at the stamp). */
+  inserted: boolean;
+  /** The track's points with the drag's key in place. */
+  points: Keypoint<RawValue>[];
+  /** The ops inserting the drag's key (and splitting its segment) when `inserted`. */
+  seedDiffs?: TrackDiffOp[];
+  /** Handle offsets of the track's points, held while its key moves. */
+  markerHandleOffsets?: Record<string, DragMarkerHandleOffsets>;
+  valueScale?: ValueScale;
+}
+
+/** The value a value drag sets one track's key to. */
+export interface ValueDragTarget {
+  keypointId: string;
+  value: number;
+  /** Rounds the value when it carries a precision. */
+  valueScale?: ValueScale;
 }
 
 /** Payload for starting a handle drag. */

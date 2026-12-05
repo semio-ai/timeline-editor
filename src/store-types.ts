@@ -16,6 +16,8 @@ import type {
   DragUpdateInput,
   ValueDragStartInput,
   ValueDragUpdateInput,
+  ValueDragsStartInput,
+  ValueDragsUpdateInput,
   HandleDragStartInput,
   HandleDragUpdateInput,
   SourceRef,
@@ -975,6 +977,12 @@ export interface AnimationActions {
   startValueDrag: (input: ValueDragStartInput) => void;
 
   /**
+   * Start a value drag over several tracks of one instance at one stamp, which
+   * previews them together and commits them as one write.
+   */
+  startValueDrags: (input: ValueDragsStartInput) => void;
+
+  /**
    * Start a handle drag and return its pairing intent measured in screen units.
    */
   startHandleDrag: (input: HandleDragStartInput) => TransitionPairing | undefined;
@@ -988,6 +996,11 @@ export interface AnimationActions {
    * Update the active value-driven drag with a new value.
    */
   updateValueDrag: (input: ValueDragUpdateInput) => void;
+
+  /**
+   * Update the active value drag with a value for each of its tracks.
+   */
+  updateValueDrags: (input: ValueDragsUpdateInput) => void;
 
   /**
    * Update the active handle drag with pointer deltas.
