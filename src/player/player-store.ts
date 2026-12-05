@@ -176,7 +176,35 @@ export const usePlayerStore = createPlayerStore();
  * host has no player to share with it (a story, a standalone sheet).
  */
 export function createPlayerStore() {
-  return create<PlayerData & PlayerActions>()(subscribeWithSelector(PlayerSlice));
+  const store = create<PlayerData & PlayerActions>()(subscribeWithSelector(PlayerSlice));
+  isolateListeners(store);
+  return store;
+}
+
+/**
+ * Has every subscriber of `store` hear every change, whichever of them
+ * throws: a listener that throws is reported and the ones after it are still
+ * told. A player is read by several parties at once — the host's transport,
+ * its followers and the UI — and the store calls them in turn, so without
+ * this one listener failing on a pause would leave the others, the UI among
+ * them, showing the player as running: its transport button would then pause
+ * again rather than play, and its direct controls would stay locked.
+ */
+function isolateListeners(store: { subscribe: (...args: never[]) => () => void }): void {
+  const subscribe = store.subscribe as (...args: unknown[]) => () => void;
+  store.subscribe = ((...args: unknown[]) => {
+    // `subscribe(listener)`, or `subscribe(selector, listener, options)`.
+    const at = typeof args[1] === "function" ? 1 : 0;
+    const listener = args[at] as (...values: unknown[]) => void;
+    args[at] = (...values: unknown[]) => {
+      try {
+        listener(...values);
+      } catch (error) {
+        console.error("A subscriber of the player threw; the others were still told.", error);
+      }
+    };
+    return subscribe(...args);
+  }) as typeof store.subscribe;
 }
 
 export type PlayerStore = ReturnType<typeof createPlayerStore>;

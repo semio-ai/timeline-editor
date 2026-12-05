@@ -46,6 +46,12 @@ export interface SourceGroup extends SourceBase {
   /** Child sources contained in this group. */
   children: Source[];
   /**
+   * The group comes from the host's control groups (`controlGroups`): its
+   * structure and name are the host's, not the animation's, so the track list
+   * does not edit them.
+   */
+  hostOwned?: boolean;
+  /**
    * Optional layout hint for row flattening.
    * - "nested": show child rows independently.
    * - "interleave": interleave children by stamp.
@@ -88,6 +94,10 @@ export type Source = SourceGroup | SourceTrack;
  * Flattened source row used for rendering and controls.
  */
 export interface SourceRow {
+  /** Computed rows carry no track entries or authoring controls. */
+  kind?: "computed";
+  /** Host-owned display metadata for a computed row. */
+  computed?: import("../../computed-rows").ComputedValueRow;
   /** Unique id for this row. */
   id: string;
   /** Whether the row is expanded (for group rows). */
@@ -109,6 +119,8 @@ export interface SourceRow {
    * without parsing the row id. Undefined for leaf track rows.
    */
   sourceType?: SourceGroup["type"];
+  /** For group rows, whether the group is the host's ({@link SourceGroup.hostOwned}). */
+  hostOwned?: boolean;
   /** Parent row ID, if this row is nested inside a group. */
   parentId?: string;
 }

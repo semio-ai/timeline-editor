@@ -4,16 +4,16 @@ import * as THREE from "three";
 import { useFrame, ThreeEvent, useThree } from "@react-three/fiber";
 import { clamp } from "lodash";
 import { useShallow } from "zustand/react/shallow";
-import { closestFrame, isOrthographicCamera } from "@semio/utils";
+import { isOrthographicCamera } from "@semio/utils";
 import {
   useMotionValue,
   easeOut,
   useSpring,
-  useMotionValueEvent,
   useTransform,
   type MotionValue,
 } from "motion/react";
 import { useCursor } from "@react-three/drei";
+import { useCanvasMotionValueEvent } from "../shared/redraw";
 import { TrackText } from "../shared";
 import { DynamicRoundedRect } from "../shared/rounded-rectangle-geometry";
 import { useTriangleCaretGeometry } from "../shared/triangle-caret";
@@ -24,6 +24,7 @@ import {
   useInvariantScaleX,
   useTween,
   useDragGestures,
+  usePlayheadSnap,
 } from "../../../hooks";
 import { Z } from "../../../constants";
 import { AnimationData, AnimationActions } from "../../../store-types";
@@ -163,9 +164,8 @@ export const PlayheadCart = memo(function PlayheadCart({
   );
   const playerStore = useAnimationStore((state) => state.playerStore);
 
-  const { framerate, addPreview, removePreview, previewCurrent } = useAnimationStore(
+  const { addPreview, removePreview, previewCurrent } = useAnimationStore(
     useShallow((state: AnimationData & AnimationActions) => ({
-      framerate: state.framerate as number,
       addPreview: state.addPreview,
       removePreview: state.removePreview,
       previewCurrent:
@@ -211,6 +211,7 @@ export const PlayheadCart = memo(function PlayheadCart({
   // removes it from three.js's intersection list at the source.
   const cartDragMeshOriginalRaycastRef = useRef<THREE.Mesh["raycast"] | null>(null);
 
+  const snap = usePlayheadSnap();
   // Drag gestures (cart only — edge indicators are click-only)
   const dragHandlers = useDragGestures({
     disabled: playing,
@@ -218,11 +219,7 @@ export const PlayheadCart = memo(function PlayheadCart({
       setIsDragging(true);
     },
     onDrag: (position, altKey) => {
-      if (altKey || altPressed) {
-        resetPlayer(position);
-      } else {
-        resetPlayer(closestFrame(position, framerate));
-      }
+      resetPlayer(snap(position, altKey || altPressed));
     },
     onDragEnd: () => {
       setIsDragging(false);
@@ -247,7 +244,7 @@ export const PlayheadCart = memo(function PlayheadCart({
   }, [cartBrightness, theme, previewCurrent]);
   const cartColor = useTransform(cartBrightness, [0, 1], ["#000000", "#ffffff"]);
 
-  useMotionValueEvent(cartColor, "change", (value) => {
+  useCanvasMotionValueEvent(cartColor, "change", (value) => {
     setMaterialColor(cartLineRef.current, value);
     setMaterialColor(cartCaretRef.current, value);
   });
@@ -275,13 +272,13 @@ export const PlayheadCart = memo(function PlayheadCart({
     ease: easeOut,
   });
 
-  useMotionValueEvent(cartOpacity, "change", (o) => {
+  useCanvasMotionValueEvent(cartOpacity, "change", (o) => {
     setMaterialOpacity(cartLineRef.current, o);
     setMaterialOpacity(cartCaretRef.current, o);
   });
 
   // Resize cart drag mesh as the cart's width spring changes.
-  useMotionValueEvent(cartWidthSpring, "change", (w: number) => {
+  useCanvasMotionValueEvent(cartWidthSpring, "change", (w: number) => {
     if (cartDragMeshRef.current) cartDragMeshRef.current.scale.x = w + HIT_PADDING_PX;
   });
 
@@ -599,11 +596,11 @@ const EdgeCaret = memo(function EdgeCaret({
     [side],
   );
 
-  useMotionValueEvent(widthMotion, "change", (w) => {
+  useCanvasMotionValueEvent(widthMotion, "change", (w) => {
     if (meshRef.current) meshRef.current.position.x = positionFor(w);
   });
-  useMotionValueEvent(opacityMotion, "change", (o) => setMaterialOpacity(meshRef.current, o));
-  useMotionValueEvent(colorMotion, "change", (c) => setMaterialColor(meshRef.current, c));
+  useCanvasMotionValueEvent(opacityMotion, "change", (o) => setMaterialOpacity(meshRef.current, o));
+  useCanvasMotionValueEvent(colorMotion, "change", (c) => setMaterialColor(meshRef.current, c));
 
   return (
     <mesh
@@ -638,7 +635,7 @@ const EdgeClickMesh = memo(function EdgeClickMesh({
 
   useCursor(hovered, "pointer", "auto", gl.domElement);
 
-  useMotionValueEvent(widthMotion, "change", (w) => {
+  useCanvasMotionValueEvent(widthMotion, "change", (w) => {
     if (meshRef.current) meshRef.current.scale.x = w + HIT_PADDING_PX;
   });
 

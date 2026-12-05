@@ -9,6 +9,7 @@ import type { AggregateState } from "../functions/three-way-aggregate";
 import type { AnimationActions, AnimationData } from "../store-types";
 import type { SourceRow } from "../types";
 import type { TrackPropertiesStripProps } from "../components/controls/track-properties-strip";
+import { followerKeyHandler } from "../host-keys";
 import { useActiveAnimationId } from "./use-active-animation-id";
 import { useAnimationStore } from "./use-animation-store";
 import { useKeyControlState } from "./use-key-control-state";
@@ -110,7 +111,8 @@ export function useControlMenu({
   );
 
   const {
-    updateControlColor,
+    setControlOverride,
+    updateTrack,
     setTracksVisible,
     setTracksMuted,
     setTracksLocked,
@@ -125,7 +127,8 @@ export function useControlMenu({
     insertKeypointsAtWorldStamp,
   } = useAnimationStore(
     useShallow((state: AnimationActions) => ({
-      updateControlColor: state.updateControlColor,
+      setControlOverride: state.setControlOverride,
+      updateTrack: state.updateTrack,
       setTracksVisible: state.setTracksVisible,
       setTracksMuted: state.setTracksMuted,
       setTracksLocked: state.setTracksLocked,
@@ -195,11 +198,34 @@ export function useControlMenu({
     setTracksLocked(sourceIds, nextToggleValue(rowLocked));
   }, [sourceIds, rowLocked, rowReadonly, setTracksLocked]);
 
+  const rowAnimatableIds = useAnimationStore(
+    useShallow((state: AnimationData) =>
+      uniq(
+        trackIds
+          .map((id) => state.tracks[id]?.animatableId)
+          .filter((id): id is string => Boolean(id)),
+      ),
+    ),
+  );
+  // Tracks of no control: they have no control to carry a colour, so each
+  // keeps its own.
+  const controlFreeTracks = useAnimationStore(
+    useShallow((state: AnimationData) =>
+      trackIds
+        .map((id) => state.tracks[id])
+        .filter((track): track is NonNullable<typeof track> => !!track && !track.animatableId),
+    ),
+  );
+
   const handleChangeColor = useCallback(
     (v: string) => {
-      if (trackIds[0]) updateControlColor(trackIds[0], v);
+      // Every track of a control shares its colour, so a row's recolour is the control's.
+      rowAnimatableIds.forEach((id) => setControlOverride(id, { color: v }));
+      controlFreeTracks.forEach((track) =>
+        updateTrack({ id: track.id, settings: { ...track.settings, color: v } }),
+      );
     },
-    [trackIds, updateControlColor],
+    [rowAnimatableIds, controlFreeTracks, setControlOverride, updateTrack],
   );
 
   // ── Keyframe callbacks ───────────────────────────────────────────────
@@ -207,9 +233,11 @@ export function useControlMenu({
   // the row last rendered them.
   const handleAddKeyframe = useCallback(() => {
     if (playing || allReadonly) return;
-    const stamp = playerStore.getState().player.stamp;
-    const { keyState: keyStateAtCall, missingEntries, entries } = keyStateNow();
+    const { keyState: keyStateAtCall, missingEntries, entries, keyedStamp } = keyStateNow();
     const targets = keyStateAtCall === "partial" ? missingEntries : entries;
+    // Beside keys the row already holds, at their stamp rather than the
+    // playhead's, which may sit a hair off them (see `SAME_STAMP_MS`).
+    const stamp = keyedStamp ?? playerStore.getState().player.stamp;
     // Batched so adding keys across a row's tracks is one undoable edit.
     insertKeypointsAtWorldStamp(
       targets.map((datum) => ({ trackId: datum.trackId, instanceId: datum.instanceId })),
@@ -226,11 +254,37 @@ export function useControlMenu({
     removeKeypoints(targetPoints.map((p) => ({ trackId: p.trackId, keypointId: p.id })));
   }, [playing, allReadonly, keyStateNow, removeKeypoints]);
 
-  /** Removes the keys at the playhead when every track has one, and adds the missing ones otherwise. */
+  /**
+   * Removes the keys at the playhead when every track has one, and adds the
+   * missing ones otherwise. On a row that follows another level there, the
+   * host's follower handler, if it takes the click, acts instead.
+   */
   const handleToggleKeyframe = useCallback(() => {
-    if (keyStateNow().keyState === "full") handleRemoveKeyframe();
+    const now = keyStateNow();
+    if (now.follows && !playing && !allReadonly) {
+      const handled = followerKeyHandler()?.({
+        rowId: sourceRow.id,
+        entries: now.entries.map(({ trackId, namespaceId, instanceId }) => ({
+          trackId,
+          namespaceId,
+          instanceId,
+        })),
+        stamp: playerStore.getState().player.stamp,
+        atKey: now.targetPoints.length > 0 || now.followerKey,
+      });
+      if (handled) return;
+    }
+    if (now.keyState === "full") handleRemoveKeyframe();
     else handleAddKeyframe();
-  }, [keyStateNow, handleAddKeyframe, handleRemoveKeyframe]);
+  }, [
+    keyStateNow,
+    playing,
+    allReadonly,
+    sourceRow.id,
+    playerStore,
+    handleAddKeyframe,
+    handleRemoveKeyframe,
+  ]);
 
   const handlePaste = useCallback(() => {
     pasteAtStamp(playerStore.getState().player.stamp);

@@ -1,6 +1,8 @@
 import { useMemo, useRef, memo, useEffect, useCallback } from "react";
 import * as THREE from "three";
-import { MotionValue, useMotionValueEvent } from "motion/react";
+import { useThree } from "@react-three/fiber";
+import { MotionValue } from "motion/react";
+import { useCanvasMotionValueEvent } from "./redraw";
 
 export interface RoundedRectangleGeometryProps {
   /** Corner radius (remains constant during morphing) */
@@ -248,6 +250,7 @@ export const DynamicRoundedRect = memo(function MorphableRoundedRect({
   const meshRef = useRef<THREE.Mesh>(null);
   const geometryRef = useRef<THREE.BufferGeometry>(new THREE.BufferGeometry());
   const lastDims = useRef<{ width: number; height: number }>({ width: 1, height: 1 });
+  const invalidate = useThree((state) => state.invalidate);
 
   // Geometry update function
   const updateGeometry = useCallback(
@@ -259,11 +262,12 @@ export const DynamicRoundedRect = memo(function MorphableRoundedRect({
         geometryRef.current.attributes.normal.needsUpdate = true;
       if (geometryRef.current.attributes.uv) geometryRef.current.attributes.uv.needsUpdate = true;
       lastDims.current = { width, height };
+      invalidate();
     },
-    [radius, segments],
+    [radius, segments, invalidate],
   );
 
-  useMotionValueEvent(color, "change", (newColor) => {
+  useCanvasMotionValueEvent(color, "change", (newColor) => {
     if (meshRef.current) {
       (meshRef.current.material as THREE.MeshBasicMaterial).color.set(newColor);
     }
@@ -275,10 +279,11 @@ export const DynamicRoundedRect = memo(function MorphableRoundedRect({
       const mat = meshRef.current?.material as THREE.MeshBasicMaterial | undefined;
       if (!mat) return;
       mat.opacity = o;
+      invalidate();
     };
     apply(opacityMotion.get());
     return opacityMotion.on("change", apply);
-  }, [opacityMotion]);
+  }, [opacityMotion, invalidate]);
 
   useEffect(() => {
     // Initial geometry

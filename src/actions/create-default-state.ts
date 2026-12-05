@@ -32,6 +32,8 @@ export const createDefaultState = (): AnimationData => {
     previews: [],
     selectionState: createEmptySelectionState(),
     emphasisRowId: null,
+    emphasisTargets: [],
+    linkedEmphasis: [],
     preferences: {
       controlStripMode: ControlStripMode.KeySkip,
       handleVisibility: HandleVisibility.TrackSelection,

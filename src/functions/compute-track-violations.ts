@@ -38,6 +38,12 @@ type Constraints =
   | BooleanConstraints
   | ColorConstraints;
 type RGBKey = keyof RawRGB;
+/** The violation kinds the editor checks itself; the host reports the others. */
+type EditorViolationType =
+  | ViolationType.Upper
+  | ViolationType.Lower
+  | ViolationType.Velocity
+  | ViolationType.Rate;
 type HSLKey = keyof RawHSL;
 
 /*
@@ -70,7 +76,7 @@ export function computeTrackViolations(
   const timeDelta: number = intervalSize / 1000; // Convert interval to seconds
 
   const completedViolations = new Array<Violation>();
-  const openViolations: Record<ViolationType, Violation | undefined> = {
+  const openViolations: Record<EditorViolationType, Violation | undefined> = {
     [ViolationType.Upper]: undefined,
     [ViolationType.Lower]: undefined,
     [ViolationType.Velocity]: undefined,
@@ -99,7 +105,7 @@ export function computeTrackViolations(
             ) || violationChecker(valueStart, valueEnd, animatableValue.constraints, timeDelta)
           : violationChecker(valueStart, valueEnd, animatableValue.constraints, timeDelta);
       if (violates) {
-        const openViolation = openViolations[violationType as keyof typeof violationChecker];
+        const openViolation = openViolations[violationType];
         if (openViolation === undefined) {
           // Open a new violation
           openViolations[violationType] = {
@@ -112,13 +118,11 @@ export function computeTrackViolations(
           } as Violation;
         } else if (openViolation !== undefined) {
           // Update the end time of the current open violation
-          (
-            openViolations[violationType as keyof typeof violationChecker] as Violation
-          ).stampRange.end = stampEnd;
+          openViolation.stampRange.end = stampEnd;
         }
-      } else if (openViolations[violationType as keyof typeof violationChecker] !== undefined) {
+      } else if (openViolations[violationType] !== undefined) {
         // Close the violation
-        completedViolations.push(openViolations[violationType as keyof typeof violationChecker]);
+        completedViolations.push(openViolations[violationType]);
         openViolations[violationType] = undefined;
       }
     }
@@ -258,7 +262,7 @@ type ViolationChecker = (
   constraints: Constraints,
   timeDelta: number,
 ) => boolean;
-const violationCheckers: Record<ViolationType, ViolationChecker> = {
+const violationCheckers: Record<EditorViolationType, ViolationChecker> = {
   [ViolationType.Upper]: (
     currentValue: RawValue,
     _nextValue: RawValue,
@@ -279,9 +283,9 @@ const violationCheckers: Record<ViolationType, ViolationChecker> = {
     _timeDelta: number,
   ) => false,
 };
-const violationCheckerEntries: [ViolationType, ViolationChecker][] = Object.entries(
+const violationCheckerEntries: [EditorViolationType, ViolationChecker][] = Object.entries(
   violationCheckers,
-) as [ViolationType, ViolationChecker][];
+) as [EditorViolationType, ViolationChecker][];
 
 /**
  * A track's violations on an instance: its curve (in local time) checked as

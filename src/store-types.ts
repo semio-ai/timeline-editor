@@ -4,6 +4,8 @@ import { TimeDisplay } from "@semio/ui";
 import type { StoreApi } from "zustand";
 import type { PlayerStore } from "./player/player-store";
 import type { PersistedAnimation } from "./functions/stored-animation-format";
+import type { ControlOverride, ControlOverrides } from "./functions/control-appearance";
+import type { ControlListGroup } from "./types/data/control-group";
 import type {
   Animation,
   StoredAnimation,
@@ -25,12 +27,17 @@ import type {
   Namespace,
   DerivedSnapshot,
   TransitionInfo,
+  TrackKey,
+  Violation,
+  ViolationType,
 } from "./types";
 import { StandardTransitionType, TransitionDirective, TransitionPairing } from "./types";
 import type { SelectionState } from "./types/util/selection-state";
 import type { SimpleKeypoint, SimpleRawValue, SimpleTrack } from "./types/data/simple-track";
 import type { TrackEvaluator } from "./functions/track-curve";
 import type { FeedbackProvider } from "./functions/feedback-provider";
+import type { MetaCurve } from "./types/data/meta-curve";
+import type { EmphasisTarget } from "./functions/emphasis";
 
 export { TransitionDirective };
 
@@ -169,6 +176,17 @@ export enum ViolationVisibility {
 }
 
 /**
+ * How strongly violation bands draw. Medium is the plain band; Low fades it;
+ * High strengthens it, edges it, and moves a track colour too close to the
+ * background away from it in lightness.
+ */
+export enum ViolationSalience {
+  High = "high",
+  Medium = "medium",
+  Low = "low",
+}
+
+/**
  * Controls which controls appear in the right-side strip of each track row.
  * - KeySkip: Skip-back, keypoint add/remove, skip-forward (default).
  * - Properties: Visibility, mute, lock toggles.
@@ -182,6 +200,8 @@ export interface AnimationPreferencesPatch {
   controlStripMode?: ControlStripMode;
   handleVisibility?: HandleVisibility;
   violationVisibility?: ViolationVisibility;
+  violationSalience?: ViolationSalience;
+  hiddenViolationTypes?: ViolationType[];
   newKeyDefaults?: {
     transitions?: Partial<NewKeyTransitionPreferences>;
   };
@@ -231,6 +251,51 @@ export interface AnimationData {
    */
   tracks: Record<string, SimpleTrack>;
   /**
+   * Values the host derived from tracks, by track id, each drawn over its
+   * track's row in spline mode: one curve, or several, each told apart by its
+   * style (`MetaCurve.dashed`). The host writes it with `setState` and keeps
+   * it in step with `tracks`; the editor only reads it, and a track with no
+   * entry draws none.
+   */
+  metaCurves?: Record<string, MetaCurve | readonly MetaCurve[]>;
+  /**
+   * Violations a host computed, by track key (`namespace/instance/track`,
+   * `buildTrackKey`). A key present here, even with no violation, is a track
+   * the host checks: the editor runs none of its own checks there and shows
+   * the host's violations, for the stored tracks and for a drag's preview
+   * alike, so the host keeps it in step with both. The editor only reads it.
+   */
+  hostViolations?: Partial<Record<TrackKey, Violation[]>>;
+  /**
+   * Violations a host computed of an entity as a whole, by namespace id: where
+   * no track applies, as when a robot's joint no track moves breaks its torque
+   * limit (see {@link Violation}). Each names its `subject` and no track, in
+   * the timeline's time. A namespace present here, even with no violation, is
+   * an entity the host checks as a whole: the timeline always shows its
+   * entity's row, where these violations sit, so its rows keep their place as
+   * violations come and go. The editor only reads it.
+   */
+  hostEntityViolations?: Partial<Record<string, Violation[]>>;
+  /**
+   * The kinds of violation the host could not check, each with why: torque on
+   * a robot whose GLB gives no masses, say. The toolbar's Types menu marks
+   * each as not checked, with its reasons. The editor only reads it.
+   */
+  uncheckedViolationTypes?: Partial<Record<ViolationType, string[]>>;
+  /**
+   * Whether the host's violation inspector is open. The toolbar's violation
+   * count opens and closes it; the host shows it, as the violation list or,
+   * with `inspectedViolationId` set, one violation's detail.
+   */
+  violationListOpen?: boolean;
+  /**
+   * The violation the host's inspector shows in detail, by its id — stable
+   * across edits that keep its interval overlapping (`withStableIds`). The
+   * timeline's popover opens one with Show Details and shows it as selected.
+   * An id no current violation has is the host's to show as nothing selected.
+   */
+  inspectedViolationId?: string;
+  /**
    * Duration of the playback region, in milliseconds.
    */
   duration: number;
@@ -258,10 +323,22 @@ export interface AnimationData {
   selectionState: SelectionState;
 
   /**
-   * Source row ID currently hovered/emphasized. Transient, single-row, no hierarchy.
-   * Drives track-colored background tint in the track list and canvas band opacity.
+   * Source row ID under the pointer, in the track list, the controls or the
+   * canvas. Transient, single-row, no hierarchy. What shows as emphasized is
+   * worked out from this, the drag in progress and `linkedEmphasis`
+   * (`isRowEmphasized`, `isAnimatableEmphasized`).
    */
   emphasisRowId: string | null;
+  /**
+   * Animatables a control under the pointer emphasizes beyond its row's, such
+   * as a direct control with no track. Set with `emphasisRowId`.
+   */
+  emphasisTargets: readonly EmphasisTarget[];
+  /**
+   * Animatables the host reports hovered on its own surfaces, such as a scene
+   * gizmo. Every row and control showing one of them shows as emphasized.
+   */
+  linkedEmphasis: readonly EmphasisTarget[];
 
   /**
    * Some configurable preferences.
@@ -274,8 +351,30 @@ export interface AnimationData {
     handleVisibility: HandleVisibility;
     /** Controls when violation overlays are rendered. */
     violationVisibility: ViolationVisibility;
+    /** How strongly violation bands draw; Medium when unset. */
+    violationSalience?: ViolationSalience;
+    /**
+     * The kinds of violation the timeline leaves out — of its bands, its
+     * violation count and its track markers; none when unset. A kind added
+     * later shows until someone hides it.
+     */
+    hiddenViolationTypes?: ViolationType[];
   };
   animatables: Record<string, AnimatableValue>;
+  /**
+   * The colour and name a person gave each control, keyed by animatable id,
+   * ahead of what its model and animations say (`controlColor`,
+   * `controlName`). A host that persists them supplies them here.
+   */
+  controlOverrides?: ControlOverrides;
+
+  /**
+   * How each namespace's controls are organized, keyed by namespace id. A
+   * namespace with groups here shows its tracks in them, in place of the
+   * groups an animation saves: the structure belongs to the controls, which
+   * a person does not rearrange, so every animation reads the same.
+   */
+  controlGroups?: Record<string, ControlListGroup[]>;
 
   /**
    * Current drag state for virtual dragging functionality.
@@ -297,6 +396,8 @@ export interface AnimationData {
    * Global set of instanced track sources
    */
   instancedTrackSources: Record<string, SourceRow>;
+  /** Host-only computed rows; never part of animation storage or playback. */
+  computedRows?: readonly import("./computed-rows").ComputedValueRow[];
   /**
    * Full hierarchical source tree (entity → instance → groups → tracks).
    * Used by rendering pipeline, sourceRowIds, and derived snapshot.
@@ -436,9 +537,17 @@ export interface AnimationActions {
    */
   setEntityStates: (states: Record<string, EntityAnimationState>) => void;
   /**
-   * Set the currently emphasized (hovered) source row. Pass null to clear.
+   * Set the source row under the pointer, and any animatables the control
+   * under it emphasizes beyond the row's. Pass null to clear both.
    */
-  setEmphasis: (rowId: string | null) => void;
+  setEmphasis: (rowId: string | null, targets?: readonly EmphasisTarget[]) => void;
+  /**
+   * Clear the pointer's emphasis if it is still on `rowId`. For a surface that
+   * cannot order its leave before the next surface's enter.
+   */
+  releaseEmphasis: (rowId: string) => void;
+  /** Set the animatables the host reports hovered on its own surfaces. */
+  setLinkedEmphasis: (targets: readonly EmphasisTarget[]) => void;
   /**
    * Select a track (replace selection with this track's trackIds, each with empty keypoint set).
    * Sets the reference anchor for subsequent range operations.
@@ -752,11 +861,12 @@ export interface AnimationActions {
    */
   getAnimationsToSave: () => (PersistedAnimation | StoredAnimation)[];
   /**
-   * Update the color of a control.
-   * @param controlId - The ID of the control.
-   * @param color - The color to set.
+   * Sets or clears a control's override (`ControlOverride`): the one write
+   * behind every recolour and rename of a control or of its tracks, so each
+   * surface shows the same thing. A field set to `undefined` clears it. A
+   * host that persists overrides replaces this to write its own record.
    */
-  updateControlColor: (controlId: string, color: string) => void;
+  setControlOverride: (animatableId: string, patch: ControlOverride) => void;
   /**
    * Set the muted state of a source track. Mute is the user's per-track
    * toggle; the clip an entity plays on its devices leaves out the muted
@@ -836,6 +946,16 @@ export interface AnimationActions {
    * @param preferences - The preferences to set.
    */
   setPreferences: (preferences: AnimationPreferencesPatch) => void;
+  /**
+   * Opens or closes the host's violation inspector (`violationListOpen`).
+   * Closing it also lets go of the violation it showed in detail.
+   */
+  setViolationListOpen: (open: boolean) => void;
+  /**
+   * Shows a violation's detail in the host's inspector, opening it, or, given
+   * `undefined`, goes back to the list (`inspectedViolationId`).
+   */
+  inspectViolation: (violationId: string | undefined) => void;
   /**
    * Update the duration of an animation.
    * @param animationId - The ID of the animation.

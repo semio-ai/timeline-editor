@@ -1,6 +1,6 @@
 import { SliderNumberField, Size } from "@semio/ui";
-import { unitDisplay } from "@semio/utils";
 import { type AnimatableNumber } from "@semio/data";
+import { fieldUnitDisplay } from "../functions/field-unit-display";
 
 export interface AnimatableNumberFieldProps {
   animatable: AnimatableNumber;
@@ -19,11 +19,11 @@ export interface AnimatableNumberFieldProps {
  * A numeric animatable's value as an editable field, in the units a person reads.
  *
  * The one place a field converts between stored and displayed values (see
- * `unitDisplay`): it shows radians in degrees and a percentage's fraction as 0–100,
- * converts the animatable's limits the same way, and hands `onChange` the stored
- * value back. Every surface editing a numeric animatable's value directly renders
- * this rather than wiring the conversion itself, so none of them can show one unit
- * and store another.
+ * `fieldUnitDisplay`): it shows radians in degrees, a percentage's fraction as
+ * 0–100 and a small range in metres in millimetres, converts the animatable's
+ * limits the same way, and hands `onChange` the stored value back. Every surface
+ * editing a numeric animatable's value directly renders this rather than wiring
+ * the conversion itself, so none of them can show one unit and store another.
  */
 export function AnimatableNumberField({
   animatable,
@@ -35,8 +35,12 @@ export function AnimatableNumberField({
   wrapperClassName,
   className,
 }: AnimatableNumberFieldProps) {
-  const display = unitDisplay(animatable.pub?.units);
   const constraints = animatable.constraints;
+  const display = fieldUnitDisplay(
+    animatable.pub?.units,
+    typeof constraints?.min === "number" ? constraints.min : undefined,
+    typeof constraints?.max === "number" ? constraints.max : undefined,
+  );
   const min = typeof constraints?.min === "number" ? display.toDisplay(constraints.min) : undefined;
   const max = typeof constraints?.max === "number" ? display.toDisplay(constraints.max) : undefined;
   const hasFiniteBounds =

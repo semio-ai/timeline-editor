@@ -1,6 +1,6 @@
 import { useRef, useMemo, useState, useEffect, memo, useContext } from "react";
 import * as THREE from "three";
-import { cubicBezier, MotionValue, useMotionValueEvent } from "motion/react";
+import { cubicBezier, MotionValue } from "motion/react";
 import { isOrthographicCamera } from "@semio/utils";
 import { useCursor } from "@react-three/drei";
 import { useFrame, useThree } from "@react-three/fiber";
@@ -17,6 +17,7 @@ import {
   setViewport,
   setViewportBound,
 } from "../../viewport-state";
+import { useCanvasMotionValueEvent } from "./shared/redraw";
 import { buildMinimapMenuItems } from "./context-menus";
 import { HoverMarker } from "./overlays/hover-marker";
 import { PlayheadMarker } from "./overlays/playhead-marker";
@@ -109,7 +110,7 @@ export const MinimapDisplay = memo(function MinimapDisplay({
   }, [isActive, activeHeight, inactiveHeight]);
 
   // Listen to height changes
-  useMotionValueEvent(heightTween, "change", (newHeight) => {
+  useCanvasMotionValueEvent(heightTween, "change", (newHeight) => {
     setCurrentHeight(newHeight);
   });
 
@@ -136,7 +137,7 @@ export const MinimapDisplay = memo(function MinimapDisplay({
   useCursor(dragging === "viewport", "grabbing", "auto", gl.domElement);
   useCursor(dragging === "left" || dragging === "right", "ew-resize", "auto", gl.domElement);
 
-  useMotionValueEvent(viewportMotion, "change", (v) => {
+  useCanvasMotionValueEvent(viewportMotion, "change", (v) => {
     setCurrentViewport([v[0], v[1]]);
   });
 

@@ -32,6 +32,9 @@ export interface DerivedInputs {
   sourceRowIdsByView: AnimationData["sourceRowIdsByView"];
   trackEvaluator: AnimationData["trackEvaluator"];
   feedbackProvider: AnimationData["feedbackProvider"];
+  hostViolations: AnimationData["hostViolations"];
+  hostEntityViolations: AnimationData["hostEntityViolations"];
+  controlGroups: AnimationData["controlGroups"];
 }
 
 export function selectDerivedInputs(state: AnimationData): DerivedInputs {
@@ -48,6 +51,9 @@ export function selectDerivedInputs(state: AnimationData): DerivedInputs {
     sourceRowIdsByView: state.sourceRowIdsByView,
     trackEvaluator: state.trackEvaluator,
     feedbackProvider: state.feedbackProvider,
+    hostViolations: state.hostViolations,
+    hostEntityViolations: state.hostEntityViolations,
+    controlGroups: state.controlGroups,
   };
 }
 
@@ -75,6 +81,9 @@ export function computeDerivedState(
     selectionState: inputs.selectionState,
     trackEvaluator: inputs.trackEvaluator,
     feedbackProvider,
+    hostViolations: inputs.hostViolations,
+    hostEntityViolations: inputs.hostEntityViolations,
+    controlGroups: inputs.controlGroups,
     version: versionHint,
     previousRows,
   });

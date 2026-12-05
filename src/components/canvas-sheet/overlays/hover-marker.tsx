@@ -1,7 +1,7 @@
 import { Theme } from "@semio/ui";
 import { useRef, memo } from "react";
 import * as THREE from "three";
-import { useMotionValueEvent } from "motion/react";
+import { useCanvasMotionValueEvent } from "../shared/redraw";
 import { useAnimationStore, useHoverSpring, useInvariantScaleX } from "../../../hooks";
 import { Z } from "../../../constants";
 
@@ -24,14 +24,14 @@ export const HoverMarker = memo(function HoverMarker({
   const scaleX = useInvariantScaleX();
   const hoverSpring = useHoverSpring();
 
-  useMotionValueEvent(scaleX, "change", (s) => {
+  useCanvasMotionValueEvent(scaleX, "change", (s) => {
     if (markerRef.current) {
       markerRef.current.scale.x = s;
       // markerRef.current.scale.set(s, 1, 1);
     }
   });
 
-  useMotionValueEvent(hoverSpring, "change", (h) => {
+  useCanvasMotionValueEvent(hoverSpring, "change", (h) => {
     if (markerRef.current) {
       if (h !== undefined) {
         (markerRef.current.material as THREE.MeshBasicMaterial).opacity = 0.5;

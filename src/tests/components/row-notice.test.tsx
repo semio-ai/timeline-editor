@@ -2,38 +2,47 @@
 import { expect, it } from "vitest";
 import { renderHook } from "@testing-library/react";
 import type { ReactNode } from "react";
-import { RowNoticeContext, useRowNotice } from "../../components/controls/label-with-notice";
+import { RowNoticeContext, useRowStatusItems } from "../../components/controls/label-with-notice";
 import type { SourceRow } from "../../types";
 
-const row = (data: { namespaceId: string; animatableId: string; type: string }[]) =>
-  ({ id: "row", data }) as unknown as SourceRow;
+const row = (
+  data: { namespaceId: string; animatableId: string; trackId: string; type: string }[],
+) => ({ id: "row", data }) as unknown as SourceRow;
 
-/** The host's notice: the namespace and the animatable it was asked about. */
+/** The host's statements: a note naming the namespace and animatable asked about, and a warning for `y`. */
 const host = ({ children }: { children: ReactNode }) => (
   <RowNoticeContext.Provider
-    value={(namespaceId, animatableId) => `${namespaceId} ${animatableId}`}
+    value={(namespaceId, animatableId) => [
+      { severity: "note", text: `${namespaceId} ${animatableId}` },
+      ...(animatableId === "y" ? [{ severity: "warning" as const, text: "y differs" }] : []),
+    ]}
   >
     {children}
   </RowNoticeContext.Provider>
 );
 
-it("shows the host's notice for a one-track row's track", () => {
+it("gives a one-track row the host's statements about its track", () => {
   const { result } = renderHook(
-    () => useRowNotice(row([{ namespaceId: "e@target", animatableId: "joint", type: "number" }])),
+    () =>
+      useRowStatusItems(
+        row([{ namespaceId: "e@target", animatableId: "joint", trackId: "t", type: "number" }]),
+      ),
     { wrapper: host },
   );
-  expect(result.current).toBe("e@target joint");
+  expect(result.current).toEqual([{ severity: "note", text: "e@target joint", trackId: "t" }]);
 });
 
-it("shows the caller's notice in its place, and none for a group row or without a host", () => {
-  const leaf = row([{ namespaceId: "e@target", animatableId: "joint", type: "number" }]);
-  expect(renderHook(() => useRowNotice(leaf, "given"), { wrapper: host }).result.current).toBe(
-    "given",
-  );
+it("rolls up a group row's children's statements, each with its track, and none without a host", () => {
   const group = row([
-    { namespaceId: "e@target", animatableId: "x", type: "number" },
-    { namespaceId: "e@target", animatableId: "y", type: "number" },
+    { namespaceId: "e@target", animatableId: "x", trackId: "tx", type: "group" },
+    { namespaceId: "e@target", animatableId: "y", trackId: "ty", type: "group" },
+    // A second entry of one track states nothing twice.
+    { namespaceId: "e@target", animatableId: "y", trackId: "ty", type: "group" },
   ]);
-  expect(renderHook(() => useRowNotice(group), { wrapper: host }).result.current).toBeUndefined();
-  expect(renderHook(() => useRowNotice(leaf)).result.current).toBeUndefined();
+  expect(renderHook(() => useRowStatusItems(group), { wrapper: host }).result.current).toEqual([
+    { severity: "note", text: "e@target x", trackId: "tx" },
+    { severity: "note", text: "e@target y", trackId: "ty" },
+    { severity: "warning", text: "y differs", trackId: "ty" },
+  ]);
+  expect(renderHook(() => useRowStatusItems(group)).result.current).toEqual([]);
 });

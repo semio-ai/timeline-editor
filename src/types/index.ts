@@ -1,10 +1,12 @@
 export * from "./data/animation";
 export type * from "./data/interpolator";
+export type * from "./data/meta-curve";
 export * from "./data/keypoint";
 export type * from "./data/namespace";
 export type * from "./data/recorded-track";
 export type * from "./data/track";
 export type * from "./data/track-group";
+export type * from "./data/control-group";
 export type * from "./data/violation";
 export * from "./data/violation";
 export * from "./util";

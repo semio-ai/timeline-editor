@@ -6,12 +6,12 @@ import {
   useMotionValue,
   useSpring,
   useTransform,
-  useMotionValueEvent,
   MotionValue,
 } from "motion/react";
 import { shallow } from "zustand/shallow";
 import { useFrame } from "@react-three/fiber";
 import { isOrthographicCamera } from "@semio/utils";
+import { useCanvasMotionValueEvent } from "../shared/redraw";
 import { PlayerData } from "../../../player/player-store";
 import { useInvariantScaleX, useAnimationStore, usePlayerSubscription } from "../../../hooks";
 import { AnimationData } from "../../../store-types";
@@ -87,7 +87,7 @@ export const BoundsOverlay = memo(function BoundsOverlay({
   const overlayColor = theme === Theme.Light ? "#ffffff" : "#000000";
   const overlayOpacity = 0.4;
 
-  useMotionValueEvent(cartColor, "change", (color) => {
+  useCanvasMotionValueEvent(cartColor, "change", (color) => {
     if (markerLeftRef.current) {
       (markerLeftRef.current.material as THREE.MeshBasicMaterial).color.set(color);
     }

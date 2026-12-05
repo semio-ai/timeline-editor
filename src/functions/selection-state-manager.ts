@@ -9,6 +9,7 @@ import type {
   RenderMarker,
 } from "../types";
 import { buildTrackKey } from "../utils/track-key";
+import { markerKey } from "./row-key-index";
 
 const FOREGROUND_LAYERS = new Set<LayerBand>([
   LayerBand.ForegroundSelected,
@@ -219,9 +220,7 @@ interface LegacyMarkerPoint {
   layerBand?: LayerBand;
 }
 
-function buildMarkerKey(trackKey: string, markerId: string): string {
-  return `${trackKey}#${markerId}`;
-}
+const buildMarkerKey = markerKey;
 
 function buildMarkerLookup(markers: RenderMarker[]): Map<string, RenderMarker> {
   const lookup = new Map<string, RenderMarker>();

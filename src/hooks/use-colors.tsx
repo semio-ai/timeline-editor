@@ -2,6 +2,7 @@ import { useContext, createContext, ReactNode, useMemo } from "react";
 import { uniq } from "lodash";
 import { useShallow } from "zustand/shallow";
 import { DEFAULT_COLOR } from "../constants";
+import { controlColor } from "../functions/control-appearance";
 import { useAnimationStore } from "./use-animation-store";
 
 /**
@@ -16,24 +17,50 @@ const DEFAULT_COLOR_MAP: ColorLookup = { default: DEFAULT_COLOR };
 export const ColorContext = createContext<ColorLookup>(DEFAULT_COLOR_MAP);
 
 export function ColorContextProvider({ children }: { children: ReactNode }) {
-  const [tracks, animatables] = useAnimationStore(
-    useShallow((state) => [state.tracks, state.animatables]),
+  const [tracks, animatables, controlOverrides] = useAnimationStore(
+    useShallow((state) => [state.tracks, state.animatables, state.controlOverrides]),
   );
 
+  // A new lookup each time, never the shared default: a context consumer
+  // re-renders only when the value it gets is a different object, so a lookup
+  // updated in place would leave every row showing its old colour.
   const colorMap = useMemo(() => {
-    const trackColors = Object.entries(tracks).reduce((acc, [id, track]) => {
-      acc[id] =
-        track.settings?.color || animatables[track.animatableId]?.pub?.color || DEFAULT_COLOR;
-      return acc;
-    }, DEFAULT_COLOR_MAP);
-    const animatableColors = Object.entries(animatables).reduce((acc, [id, animatable]) => {
-      acc[id] = animatable.pub?.color || DEFAULT_COLOR;
-      return acc;
-    }, trackColors);
-    return animatableColors;
-  }, [tracks, animatables]);
+    const lookup: ColorLookup = { ...DEFAULT_COLOR_MAP };
+    const source = { animatables, controlOverrides };
+    for (const [id, track] of Object.entries(tracks)) {
+      lookup[id] = controlColor(source, track.animatableId, track) || DEFAULT_COLOR;
+    }
+    for (const id of Object.keys(animatables)) {
+      lookup[id] = controlColor(source, id) || DEFAULT_COLOR;
+    }
+    return lookup;
+  }, [tracks, animatables, controlOverrides]);
 
   return <ColorContext.Provider value={colorMap}>{children}</ColorContext.Provider>;
+}
+
+/** The colour `idOrIds` share in `lookup`: the default where they differ or none are given. */
+export function colorOfTracks(lookup: ColorLookup, idOrIds?: string | readonly string[]): string {
+  if (idOrIds === undefined || idOrIds === null) {
+    return lookup.default;
+  }
+  if (typeof idOrIds === "string") {
+    return lookup[idOrIds] || lookup.default;
+  }
+  if (idOrIds.length === 0) {
+    return lookup.default;
+  }
+  const allColors = uniq(idOrIds.map((id) => lookup[id] || lookup.default));
+  return allColors.length === 1 ? allColors[0] : lookup.default;
+}
+
+/** The colour lookup itself, for resolving many keys' colours at once. */
+export function useColorLookup(): ColorLookup {
+  const lookup = useContext(ColorContext);
+  if (!lookup) {
+    throw new Error("useColorLookup must be used within a ColorProvider");
+  }
+  return lookup;
 }
 
 /**
@@ -47,16 +74,5 @@ export function useColors(idOrIds?: string | string[]): string {
   if (!lookup) {
     throw new Error("useColors must be used within a ColorProvider");
   }
-  if (idOrIds === undefined || idOrIds === null) {
-    return lookup.default;
-  }
-  if (typeof idOrIds === "string") {
-    return lookup[idOrIds] || lookup.default;
-  } else {
-    if (idOrIds.length === 0) {
-      return lookup.default;
-    }
-    const allColors = uniq(idOrIds.map((id) => lookup[id] || lookup.default));
-    return allColors.length === 1 ? allColors[0] : lookup.default;
-  }
+  return colorOfTracks(lookup, idOrIds);
 }

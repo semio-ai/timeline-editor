@@ -89,6 +89,14 @@ per evaluator (a frozen track found again by identity, any other by its document
 and frees its compiled resource on eviction. Without an
 evaluator, rows draw authored Béziers and have no readouts or violations.
 
+## Computed value rows
+
+Hosts can display keyless, read-only traces through `store.setState({ computedRows })`
+and the existing `setHostCurves` API. Samples are keyed by `computedRowId(id)` and
+use timeline milliseconds. The editor draws these values without storing keys or
+choosing which level leads. See [the host integration contract](docs/README.md#computed-value-rows)
+for an example, visibility, sampling, scaling and persistence boundaries.
+
 ## Playback
 
 `usePlayerStore` holds the shared transport state under `s.player` (`stamp`,
@@ -266,3 +274,21 @@ version's `staged/v<version>` tag from origin.
 ## License
 
 Apache-2.0
+
+## Host key actions
+
+`setFollowerKeyHandler` handles follower-circle clicks and, when installed,
+adds **Swap Lead** to editable key hexagons' context menus. Both send the row,
+its track entries, and the world stamp in milliseconds to the same handler;
+the host decides what the action means. Normal selection and dragging are unchanged.
+
+`setNewHandleSlopeProvider` optionally supplies a slope for either side of a
+numeric key inserted at a world stamp. The request identifies the track,
+namespace, instance, side, and world and clip-local stamps in milliseconds.
+Return value units per **clip-local second** or `undefined` to keep the existing
+insertion behavior. A finite slope replaces that side with an explicit handle
+when a numeric neighbor exists; its time delta is one third of the distance to
+that neighbor, and its value delta is slope × delta milliseconds / 1000. Clear
+either handler by passing `undefined`. The slope provider runs during insertion,
+including drag previews, and should be pure. Keys inserted by other APIs that
+accept explicit transitions retain those transitions.

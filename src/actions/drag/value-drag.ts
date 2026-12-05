@@ -11,8 +11,8 @@ import type {
 } from "../../types";
 import type { TrackDiffOp } from "../../types/util/diff";
 import type { SimpleKeypoint, SimpleRawValue, SimpleTrack } from "../../types/data/simple-track";
-import { computeLocalStamp } from "../../functions/compute-instance-time";
 import { insertKeypointAtWorldStamp } from "../insert-keypoint-at-stamp";
+import { findKeyAtStamp, localToWorld } from "../../functions/key-at-stamp";
 import { cloneTransitionValue } from "../../utils/clone-transitions";
 import { DEFAULT_TRANSITION_IN, DEFAULT_TRANSITION_OUT } from "../../constants";
 import { getWorldControlPoints } from "../../functions/get-world-control-points";
@@ -26,8 +26,6 @@ const DEFAULT_TRANSFORM: DragStampTransform = {
   offset: 0,
   timescale: 1,
 };
-
-const EPSILON = 1e-6;
 
 const resolveInstanceTransform = (state: AnimationData, instanceId: string): DragStampTransform => {
   for (const namespace of Object.values(state.namespaces)) {
@@ -191,8 +189,11 @@ const buildAnchorFrameId = (
   instanceId: string,
 ): string => `${keypointId}-${trackId}-${namespaceId}-${instanceId}`;
 
-const findKeypointAtStamp = (track: SimpleTrack, localStamp: number): SimpleKeypoint | undefined =>
-  track.points.find((point) => Math.abs(point.stamp - localStamp) <= EPSILON);
+const findKeypointAtStamp = (
+  track: SimpleTrack,
+  worldStamp: number,
+  timing: { timescale: number; offset: number },
+): SimpleKeypoint | undefined => findKeyAtStamp(track.points, worldStamp, localToWorld(timing));
 
 const resolveValueScale = (
   inputScale: ValueScale | undefined,
@@ -321,13 +322,7 @@ export function startValueDrag(state: AnimationData, input: ValueDragStartInput)
   const instanceId = input.instanceId;
 
   const instanceTransform = resolveInstanceTransform(state, instanceId);
-  const localStamp = computeLocalStamp(
-    input.worldStamp,
-    instanceTransform.timescale,
-    instanceTransform.offset,
-  );
-
-  let keypoint = findKeypointAtStamp(track, localStamp);
+  let keypoint = findKeypointAtStamp(track, input.worldStamp, instanceTransform);
   let insertedKeypoint: DragState["insertedKeypoint"];
   let seedDiffs: TrackDiffOp[] | undefined;
   let activeTrack = track;

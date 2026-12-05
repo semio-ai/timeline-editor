@@ -12,7 +12,7 @@ import { useContext } from "react";
 import { useShallow } from "zustand/shallow";
 import { Theme, useCanvasContextMenu } from "@semio/ui";
 import { MotionValue } from "motion";
-import { animate, useMotionValue, useMotionValueEvent, useSpring } from "motion/react";
+import { animate, useMotionValue, useSpring } from "motion/react";
 import { Instances } from "@react-three/drei";
 import { useFrame } from "@react-three/fiber";
 import type { ThreeEvent } from "@react-three/fiber";
@@ -20,17 +20,21 @@ import * as THREE from "three";
 import { uniq } from "lodash";
 import { isOrthographicCamera } from "@semio/utils";
 import { namespaceEntity } from "@semio/data";
-import { useAnimationStore, useColors } from "../../hooks";
+import { useAnimationStore, useColors, useRowEmphasis } from "../../hooks";
 import {
   keyRowOf,
   filterHandlesByVisibility,
   rowStampOf,
   shouldRowShowHandles,
   worldStampOf,
+  violationSelection,
+  type ViolationSelection,
 } from "../../functions";
 import { rowRenderSamples } from "../../functions/materialize-segment-sample";
+import { renderMarkersByKey } from "../../functions/row-key-index";
 import {
   LayerBand,
+  RenderSegment,
   SelectionFrame,
   SourceRow,
   TrackRender,
@@ -45,14 +49,36 @@ import {
 } from "../../store-types";
 import { DEFAULT_COLOR, RENDER_MORPH_SPRING, Z } from "../../constants";
 import { AnimationContext } from "../../context";
+import { useHostCurve } from "../../host-curves";
+import { useCanvasMotionValueEvent } from "./shared/redraw";
+import { ComputedValueRenderer } from "./computed-value-renderer";
 import { DataPoint } from "./data-point";
+import { BatchedRow, PROMOTE_CAP } from "./batched-row";
+import { KEY_HEXAGON_ARGS } from "./utils/key-look";
 import { FrustumBackground } from "./frustum-background";
 import { ViolationRenderer } from "./violation-renderer";
 import { TransitionSegment } from "./transition-segment";
+import { FadedSpans, FollowerKeys, TraceLine } from "./host-curve";
 import { BezierHandles } from "./bezier-handles";
+import { MetaCurveLine } from "./meta-curve-line";
 import { buildTrackMenuItems } from "./context-menus";
 
 const HANDLE_REVEAL_DELAY_MS = 120;
+
+/**
+ * The most keys a row draws as a component each. A longer row is drawn as a
+ * batch (`BatchedRow`) that looks the same, with the keys and segments near
+ * the pointer mounted as components of their own.
+ */
+export const ROW_KEYS_DRAWN_ONE_BY_ONE = 64;
+
+/** Room for the keys a batched row mounts near the pointer and the one being dragged, two instances each. */
+const STABLE_INSTANCE_LIMIT = (PROMOTE_CAP + 1) * 2;
+
+/** Whether a row draws its keys in `trackRender`: a group row has no single value to place on a spline. */
+function drawsKeys(trackRender: TrackRender, sourceRow: SourceRow): boolean {
+  return !(trackRender === TrackRender.Spline && sourceRow.data.length > 1);
+}
 
 const DataPointsRenderer = memo(function DataPointsRenderer({
   sourceRow,
@@ -67,6 +93,8 @@ const DataPointsRenderer = memo(function DataPointsRenderer({
   height = 36,
   colorOverride,
   holdCountDuringDrag = false,
+  stableInstances = false,
+  unused,
 }: {
   sourceRow: SourceRow;
   selectionFrames: SelectionFrame[];
@@ -80,6 +108,14 @@ const DataPointsRenderer = memo(function DataPointsRenderer({
   height?: number;
   colorOverride?: string;
   holdCountDuringDrag?: boolean;
+  /**
+   * Keep one instanced mesh however many keys come and go: the keys a
+   * batched row mounts near the pointer change as it moves, and remounting
+   * the mesh would remount the key under the pointer with it.
+   */
+  stableInstances?: boolean;
+  /** Spans where the row's keys are not what plays; keys in them are drawn faded. */
+  unused?: [number, number][];
 }) {
   const instanceCount = selectionFrames.length * 2;
   const stableCountRef = useRef(instanceCount);
@@ -107,18 +143,19 @@ const DataPointsRenderer = memo(function DataPointsRenderer({
   // Keep instanced children mounted during drag.
   // Outside drag, remount on row/instance/count changes so empty/non-empty transitions refresh
   // instance buffers correctly for new animations.
-  const instancesKey = `${sourceRow.id}:${activeInstanceId ?? "none"}:${String(keyInstanceCount)}`;
+  const instancesKey = stableInstances
+    ? `${sourceRow.id}:${activeInstanceId ?? "none"}`
+    : `${sourceRow.id}:${activeInstanceId ?? "none"}:${String(keyInstanceCount)}`;
 
-  // If the track render is spline, but the row is a group, ignore it
-  if (trackRender === TrackRender.Spline && sourceRow.data.length > 1) {
+  if (!drawsKeys(trackRender, sourceRow)) {
     return null;
   }
 
   return (
     <Instances
       key={instancesKey}
-      limit={Math.max(instanceCount, 1024)}
-      range={instanceCount}
+      limit={stableInstances ? STABLE_INSTANCE_LIMIT : Math.max(instanceCount, 1024)}
+      range={stableInstances ? undefined : instanceCount}
       // three.js' InstancedMesh frustum-culls based on the SHARED
       // geometry's bounding sphere (radius ~5 around the model origin),
       // not the world-space spread of individual instance positions. With
@@ -131,7 +168,7 @@ const DataPointsRenderer = memo(function DataPointsRenderer({
       frustumCulled={false}
     >
       {/* Shared geometry and material for all instances */}
-      <cylinderGeometry args={[5, 5, 1, 6]} />
+      <cylinderGeometry args={KEY_HEXAGON_ARGS} />
       <meshBasicMaterial toneMapped={false} />
 
       {/* Individual instances */}
@@ -148,6 +185,7 @@ const DataPointsRenderer = memo(function DataPointsRenderer({
           verticalBounds={verticalBounds}
           verticalAxisRange={verticalAxisRange}
           colorOverride={colorOverride}
+          unused={unused}
         />
       ))}
     </Instances>
@@ -174,7 +212,13 @@ export interface DataRendererProps {
 // This causes selection issues, particularly for the last marker in multi-selection drags
 // This architectural issue will be resolved in Phase 2+ refactoring
 // See: docs/dragging-architecture-proposal.md and docs/phase2-preparation.md
-export const DataRenderer = memo(function DataRenderer({
+export const DataRenderer = memo(function DataRenderer(props: DataRendererProps) {
+  const row = useAnimationStore((state) => state.instancedTrackSources[props.sourceRowId]);
+  if (row?.kind === "computed") return <ComputedValueRenderer {...props} row={row} />;
+  return <AuthoredDataRenderer {...props} />;
+});
+
+const AuthoredDataRenderer = memo(function AuthoredDataRenderer({
   sourceRowId,
   height = 36,
   viewId,
@@ -200,7 +244,11 @@ export const DataRenderer = memo(function DataRenderer({
   const keyComputed = useAnimationStore(
     useShallow((state: StoreState) => {
       const computed = state.derivedSnapshot?.rows?.[keyRowId]?.computed;
-      return { selection: computed?.selection, time: computed?.time };
+      return {
+        selection: computed?.selection,
+        time: computed?.time,
+        markers: computed?.render?.markers,
+      };
     }),
   );
   // Only this row's samples: the whole cache is new on every build.
@@ -219,23 +267,28 @@ export const DataRenderer = memo(function DataRenderer({
       (state: StoreState) => state.preferences.violationVisibility ?? ViolationVisibility.Visible,
     ),
   );
-  const violationSelectedTrackIds = useMemo<ReadonlySet<string> | undefined>(
+  const violationSelectionShown = useMemo<ViolationSelection | undefined>(
     () =>
       violationVisibility === ViolationVisibility.Selection
-        ? new Set(selectionState.keypoints.keys())
+        ? violationSelection(selectionState)
         : undefined,
-    [violationVisibility, selectionState.keypoints],
+    [violationVisibility, selectionState],
   );
   const hasActiveDrag = useAnimationStore(
     useShallow((state: StoreState) => Boolean(state.dragState)),
   );
+  // The frame of the key a drag on this row moves, drawn wherever it goes.
+  const draggedFrameId = useAnimationStore((state: StoreState) =>
+    state.dragState?.anchor?.rowId === keyRowId ? state.dragState.anchorFrameId : undefined,
+  );
   const focusSelectionInstance = useAnimationStore(
     useShallow((state: StoreState) => state.focusSelectionInstance),
   );
-  const emphasis = useAnimationStore(
-    useShallow((state: StoreState) => state.emphasisRowId === sourceRowId),
-  );
+  const emphasis = useRowEmphasis(sourceRowId);
   const setEmphasis = useAnimationStore(useShallow((state: StoreState) => state.setEmphasis));
+  const releaseEmphasis = useAnimationStore(
+    useShallow((state: StoreState) => state.releaseEmphasis),
+  );
   const selectTrack = useAnimationStore(useShallow((state: StoreState) => state.selectTrack));
   const toggleTrackInSelection = useAnimationStore(
     useShallow((state: StoreState) => state.toggleTrackInSelection),
@@ -327,16 +380,16 @@ export const DataRenderer = memo(function DataRenderer({
   }, [computedData?.render?.markers, isGroupRow]);
   const baseColor = useColors(trackIds);
   const color = rowMuted ? DEFAULT_COLOR : baseColor;
-  const hoverCountRef = useRef(0);
-  const [isRowHovered, setIsRowHovered] = useState(false);
-
-  const handleSegmentHoverChange = useCallback((hovering: boolean) => {
-    hoverCountRef.current = Math.max(0, hoverCountRef.current + (hovering ? 1 : -1));
-    if (hoverCountRef.current < 0) {
-      hoverCountRef.current = 0;
-    }
-    setIsRowHovered(hoverCountRef.current > 0);
-  }, []);
+  // A line, a key or a handle under the pointer emphasizes its row, as the
+  // row's place in the track list does. Released only while it is still this
+  // row's, since the canvas may deliver the next row's enter first.
+  const handleRowHoverChange = useCallback(
+    (hovering: boolean) => {
+      if (hovering) setEmphasis(sourceRowId);
+      else releaseEmphasis(sourceRowId);
+    },
+    [releaseEmphasis, setEmphasis, sourceRowId],
+  );
 
   const uniqueInstanceId = useMemo(() => {
     if (!sourceRow) return undefined;
@@ -402,7 +455,7 @@ export const DataRenderer = memo(function DataRenderer({
   const handlesAppearanceMV = useSpring(0, { stiffness: 700, damping: 40 });
   const [handlesAppearance, setHandlesAppearance] = useState(0);
   const previousTrackRender = useRef(trackRender);
-  useMotionValueEvent(handlesAppearanceMV, "change", setHandlesAppearance);
+  useCanvasMotionValueEvent(handlesAppearanceMV, "change", setHandlesAppearance);
   useEffect(() => {
     let timeout: ReturnType<typeof setTimeout> | undefined;
     if (trackRender === TrackRender.Spline) {
@@ -495,10 +548,33 @@ export const DataRenderer = memo(function DataRenderer({
     return { ...computedData.verticalBounds, visualOffset: 0, visualScale: 1 };
   }, [computedData, viewId, height]);
 
-  const effectiveVerticalBounds = useMemo(
-    () => ({ min: axisRange.min, max: axisRange.max }),
-    [axisRange.max, axisRange.min],
-  );
+  const host = useHostCurve(sourceRow?.id);
+  // A row with a trace takes its vertical scale from the trace, since it has
+  // no keys of its own to take one from.
+  // A trace row is scaled to its trace; a row with values that follow
+  // another level is scaled to cover its keys and those values both.
+  const effectiveVerticalBounds = useMemo(() => {
+    const extra = host?.trace?.length ? host.trace : host?.follow;
+    if (!extra?.length) return { min: axisRange.min, max: axisRange.max };
+    let min = host?.trace?.length ? Infinity : axisRange.min;
+    let max = host?.trace?.length ? -Infinity : axisRange.max;
+    for (const [, value] of extra) {
+      if (value < min) min = value;
+      if (value > max) max = value;
+    }
+    return { min, max };
+  }, [axisRange.max, axisRange.min, host]);
+
+  const keyFrames = keyComputed.selection;
+  const segments = computedData?.render?.segments;
+  // A drag's preview can drop keys from the row's frames, taking a row across
+  // the threshold mid-gesture; switching renderer then would unmount the key
+  // holding the gesture's pointer capture. So the choice holds until the drag
+  // ends, and is made again after it.
+  const wantsBatch = (keyFrames?.length ?? 0) > ROW_KEYS_DRAWN_ONE_BY_ONE;
+  const [batched, setBatched] = useState(wantsBatch);
+  if (!hasActiveDrag && batched !== wantsBatch) setBatched(wantsBatch);
+  const keyMarkerLookup = renderMarkersByKey(keyComputed.markers);
 
   if (!sourceRow || !computedData) return null;
 
@@ -516,6 +592,54 @@ export const DataRenderer = memo(function DataRenderer({
       d.layerBand === LayerBand.ForegroundLocked,
   );
 
+  // A row's keys and segments drawn as components of their own: all of them
+  // on a short row, and those near the pointer on a batched one.
+  const renderKeys = (frames: SelectionFrame[], stable: boolean) => (
+    <DataPointsRenderer
+      sourceRow={sourceRow}
+      selectionFrames={frames}
+      activeInstanceId={activeInstanceForOwningEntity}
+      xTransform={keyXTransform}
+      verticalBounds={effectiveVerticalBounds}
+      verticalAxisRange={axisRange}
+      theme={theme}
+      trackRender={renderMode}
+      renderMorphProgress={renderMorphProgress}
+      height={height - 1}
+      colorOverride={rowMuted ? DEFAULT_COLOR : undefined}
+      holdCountDuringDrag={hasActiveDrag}
+      stableInstances={stable}
+      unused={host?.unused}
+    />
+  );
+  const renderSegments = (shown: readonly RenderSegment[], hitOnly: boolean) => (
+    <>
+      {shown.map((segment) => {
+        return (
+          <Fragment key={segment.id}>
+            <TransitionSegment
+              trackRender={renderMode}
+              verticalAxis={verticalAxisSetting}
+              height={height - 1}
+              verticalBounds={effectiveVerticalBounds}
+              sourceRow={sourceRow}
+              segment={segment}
+              theme={theme}
+              verticalAxisRange={axisRange}
+              onHoverChange={handleRowHoverChange}
+              emphasized={emphasis}
+              color={resolvedSegmentColor}
+              layer={transitionLayer}
+              renderSampleCache={renderSampleCache}
+              renderMorphProgress={renderMorphProgress}
+              hitOnly={hitOnly}
+            />
+          </Fragment>
+        );
+      })}
+    </>
+  );
+
   return (
     <group position={[0, yOffset, baseZ]}>
       {shouldRenderTrackSwitchOverlay && trackRender !== TrackRender.Spline && (
@@ -528,45 +652,93 @@ export const DataRenderer = memo(function DataRenderer({
       {/* Data content — hidden when track is not visible (backdrop remains) */}
       {rowVisible && (
         <>
-          {/* Render the hexagons/visuals for each keyed point */}
-          <DataPointsRenderer
-            sourceRow={sourceRow}
-            selectionFrames={keyComputed.selection ?? []}
-            activeInstanceId={activeInstanceForOwningEntity}
-            xTransform={keyXTransform}
-            verticalBounds={effectiveVerticalBounds}
-            verticalAxisRange={axisRange}
-            theme={theme}
-            trackRender={renderMode}
-            renderMorphProgress={renderMorphProgress}
-            height={height - 1}
-            colorOverride={rowMuted ? DEFAULT_COLOR : undefined}
-            holdCountDuringDrag={hasActiveDrag}
-          />
-
-          {/* Render transition segments */}
-          {(computedData.render?.segments ?? []).map((segment) => {
-            return (
-              <Fragment key={segment.id}>
-                <TransitionSegment
-                  trackRender={renderMode}
-                  verticalAxis={verticalAxisSetting}
-                  height={height - 1}
-                  verticalBounds={effectiveVerticalBounds}
-                  sourceRow={sourceRow}
-                  segment={segment}
-                  theme={theme}
-                  verticalAxisRange={axisRange}
-                  onHoverChange={handleSegmentHoverChange}
-                  isRowHovered={isRowHovered}
-                  color={resolvedSegmentColor}
-                  layer={transitionLayer}
-                  renderSampleCache={renderSampleCache}
-                  renderMorphProgress={renderMorphProgress}
-                />
-              </Fragment>
-            );
-          })}
+          {batched ? (
+            <BatchedRow
+              rowId={sourceRow.id}
+              frames={keyFrames ?? []}
+              markerLookup={keyMarkerLookup}
+              xTransform={keyXTransform}
+              segments={segments ?? []}
+              renderSampleCache={renderSampleCache}
+              trackRender={renderMode}
+              verticalAxis={verticalAxisSetting}
+              drawsKeys={drawsKeys(renderMode, sourceRow)}
+              height={height - 1}
+              verticalBounds={effectiveVerticalBounds}
+              verticalAxisRange={axisRange}
+              theme={theme}
+              colorOverride={rowMuted ? DEFAULT_COLOR : undefined}
+              segmentColor={resolvedSegmentColor}
+              layer={transitionLayer}
+              emphasized={emphasis}
+              selectedInstanceId={selectionState.instanceId}
+              selectedKeypoints={selectionState.keypoints}
+              reference={selectionState.reference}
+              unused={host?.unused}
+              renderMorphProgress={renderMorphProgress}
+              draggedFrameId={draggedFrameId}
+              dragging={hasActiveDrag}
+              renderKeys={(frames) => renderKeys(frames, true)}
+              renderSegments={(shown) => renderSegments(shown, true)}
+            />
+          ) : (
+            <>
+              {renderKeys(keyFrames ?? [], false)}
+              {renderSegments(segments ?? [], false)}
+            </>
+          )}
+          {host?.trace && (
+            <TraceLine
+              trace={host.trace}
+              xTransform={xTransform}
+              trackRender={renderMode}
+              height={height - 1}
+              verticalBounds={effectiveVerticalBounds}
+              verticalAxisRange={axisRange}
+              layer={transitionLayer}
+              color={color}
+            />
+          )}
+          {host?.followerKeys &&
+            (sourceRow.data.length === 1 || renderMode !== TrackRender.Spline) && (
+              <FollowerKeys
+                keys={host.followerKeys}
+                xTransform={xTransform}
+                trackRender={renderMode}
+                height={height - 1}
+                verticalBounds={effectiveVerticalBounds}
+                verticalAxisRange={axisRange}
+                color={rowMuted ? DEFAULT_COLOR : color}
+                theme={theme}
+              />
+            )}
+          {host?.unused && (
+            <FadedSpans
+              unused={host.unused}
+              follow={host.follow}
+              segments={computedData.render?.segments ?? []}
+              renderSampleCache={renderSampleCache}
+              xTransform={xTransform}
+              trackRender={renderMode}
+              height={height - 1}
+              verticalBounds={effectiveVerticalBounds}
+              verticalAxisRange={axisRange}
+              layer={transitionLayer}
+              color={resolvedSegmentColor}
+              theme={theme}
+            />
+          )}
+          {renderMode === TrackRender.Spline && sourceRow.data.length === 1 && (
+            <MetaCurveLine
+              trackId={sourceRow.data[0].trackId}
+              xTransform={xTransform}
+              height={height - 1}
+              verticalBounds={effectiveVerticalBounds}
+              verticalAxisRange={axisRange}
+              color={resolvedSegmentColor}
+              layer={transitionLayer}
+            />
+          )}
           {rowHandlesEligible && handlesDelayReady && renderHandles.length > 0 && (
             <BezierHandles
               handles={renderHandles}
@@ -577,7 +749,7 @@ export const DataRenderer = memo(function DataRenderer({
               rowId={sourceRow.id}
               color={resolvedSegmentColor}
               layer={transitionLayer}
-              isHighlighted={isRowHovered}
+              isHighlighted={emphasis}
               appearance={handlesAppearance}
               theme={theme}
               xTransform={xTransform}
@@ -597,7 +769,7 @@ export const DataRenderer = memo(function DataRenderer({
                 layer={transitionLayer}
                 xTransform={xTransform}
                 sourceRowId={sourceRowId}
-                selectedTrackIds={violationSelectedTrackIds}
+                selection={violationSelectionShown}
               />
             )}
         </>
@@ -609,7 +781,7 @@ export const DataRenderer = memo(function DataRenderer({
           color={hasForegroundData ? color : DEFAULT_COLOR}
           height={height - 1}
           z={Z.Background}
-          onHoverChange={(hovered) => setEmphasis(hovered ? sourceRowId : null)}
+          onHoverChange={handleRowHoverChange}
           onTrackClick={({ ctrl, shift }) => {
             if (ctrl) {
               toggleTrackInSelection(sourceRowId, trackIds);

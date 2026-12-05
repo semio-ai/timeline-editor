@@ -1,5 +1,6 @@
 import { namespaceEntity } from "@semio/data";
 import { isEqual } from "lodash";
+import { computedSourceRows } from "../computed-rows";
 import type {
   AnimationApi,
   AnimationData,
@@ -28,6 +29,7 @@ export function updateInstancedTrackSources(
   return api.subscribe(
     (state: AnimationData) => ({
       globalSourceTree: state.globalSourceTree,
+      computedRows: state.computedRows,
       // Per-entity active instances (the rig-driving instance for each
       // entity). Drives foreground/background coloring so the canvas
       // matches what's actually playing back, not editor selection focus
@@ -45,6 +47,7 @@ export function updateInstancedTrackSources(
     }),
     ({
       globalSourceTree,
+      computedRows,
       entityStates,
       activeEntityId,
       selectionInstanceId,
@@ -90,6 +93,8 @@ export function updateInstancedTrackSources(
         instancedTrackSources,
         globalLeafData,
       );
+
+      Object.assign(instancedTrackSources, computedSourceRows(computedRows));
 
       const current = get().instancedTrackSources ?? {};
 
@@ -149,6 +154,7 @@ export function updateInstancedTrackSources(
         // — keep the common case (stable references) cheap by
         // short-circuiting before any allocation.
         if (
+          current.computedRows === previous.computedRows &&
           current.globalSourceTree === previous.globalSourceTree &&
           current.entityStates === previous.entityStates &&
           current.activeEntityId === previous.activeEntityId &&
@@ -183,6 +189,7 @@ export function updateInstancedTrackSources(
             selectionSignature(current.selectedKeypoints),
             selectionSignature(previous.selectedKeypoints),
           ) &&
+          current.computedRows === previous.computedRows &&
           current.globalSourceTree === previous.globalSourceTree &&
           current.activeEntityId === previous.activeEntityId &&
           current.selectionInstanceId === previous.selectionInstanceId &&
@@ -264,6 +271,7 @@ function flattenSources(
           isLastChild,
           isGroup: true,
           sourceType: group.type,
+          ...(group.hostOwned ? { hostOwned: true } : {}),
           parentId,
         };
 

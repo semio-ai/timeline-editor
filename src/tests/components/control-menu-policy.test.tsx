@@ -8,7 +8,7 @@ import type { SourceRow } from "../../types";
 const { setTracksMuted } = vi.hoisted(() => ({ setTracksMuted: vi.fn() }));
 vi.mock("../../hooks/use-animation-store", () => ({
   useAnimationStore: (selector: (state: unknown) => unknown) => selector({
-    selectionState: { keypoints: new Set() }, clipboard: null, setTracksMuted,
+    selectionState: { keypoints: new Set() }, clipboard: null, tracks: {}, setTracksMuted,
   }),
 }));
 vi.mock("../../hooks/use-player", async () => {

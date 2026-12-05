@@ -19,6 +19,7 @@ import {
 import { WithTooltipAndAnimationContextProps } from "../utils/context-providers";
 import {
   MIN_SHEET_HEIGHT,
+  SLOT_COUNT,
   SLOT_SIZE,
   SLOT_GAP,
   SIDEBAR_WIDTH,
@@ -61,6 +62,8 @@ const MAIN_RESIZE_DELTA_THRESHOLD_PX = 2;
 export interface AnimationSheetProps extends WithTooltipAndAnimationContextProps {
   onToggleExpand?: (expanded: boolean) => void;
   height?: number;
+  /** What the host adds at the end of the toolbar's right-hand row, such as its developer tools. */
+  toolbarItems?: ReactNode;
   fonts?: {
     mono?: string; // Path to monospace font, falls back to system default
     ui?: string; // Path to UI font, falls back to system default
@@ -70,6 +73,8 @@ export interface AnimationSheetProps extends WithTooltipAndAnimationContextProps
 export interface AnimationSheetCoreProps {
   onToggleExpand?: (expanded: boolean) => void;
   height?: number;
+  /** What the host adds at the end of the toolbar's right-hand row, such as its developer tools. */
+  toolbarItems?: ReactNode;
   fonts?: {
     mono?: string; // Path to monospace font, falls back to system default
     ui?: string; // Path to UI font, falls back to system default
@@ -219,6 +224,7 @@ function InnerSheet({
   onToggleExpand,
   height = MIN_SHEET_HEIGHT,
   fonts = {},
+  toolbarItems,
 }: AnimationSheetProps): ReactNode {
   const { resolvedTheme } = useTheme();
   const animationStore = useContext(AnimationContext);
@@ -513,7 +519,7 @@ function InnerSheet({
     [removeView, viewIds],
   );
 
-  const { sourceRowLookup, sourceRows, tracks, animatables } = useAnimationStore(
+  const { sourceRowLookup, sourceRows, tracks, animatables, controlOverrides } = useAnimationStore(
     useShallow((state) => ({
       sourceRowLookup: normalizeVisibleSourceRowIds(
         state.sourceRowIdsByView[resolvedViewId] ?? state.sourceRowIds,
@@ -521,6 +527,7 @@ function InnerSheet({
       sourceRows: state.instancedTrackSources,
       tracks: state.tracks,
       animatables: state.animatables,
+      controlOverrides: state.controlOverrides,
     })),
   );
 
@@ -531,9 +538,10 @@ function InnerSheet({
           sourceRows,
           tracks,
           animatables,
+          controlOverrides,
         }),
       ),
-    [animatables, sourceRowLookup, sourceRows, trackFilter, tracks],
+    [animatables, controlOverrides, sourceRowLookup, sourceRows, trackFilter, tracks],
   );
 
   const expanded = height > MIN_SHEET_HEIGHT;
@@ -608,9 +616,10 @@ function InnerSheet({
                       onRemoveView={handleRemoveView}
                       onToggleExpand={onToggleExpand}
                       expanded={expanded}
+                      hostItems={toolbarItems}
                     />
 
-                    {/* Track Filter - Row 2: uses the shared 7-column grid.
+                    {/* Track Filter - Row 2: uses the shared left-column grid.
                     Width and right padding mirror the track-list rows
                     (SIDEBAR_WIDTH + ControlRow's `pr-0.5`) so the four
                     toggle buttons align horizontally with the track list's
@@ -619,7 +628,7 @@ function InnerSheet({
                       className="h-9 items-center py-0.5 pl-1 pr-0.5"
                       style={{
                         display: "grid",
-                        gridTemplateColumns: `1fr 1fr auto repeat(4, ${String(SLOT_SIZE)}px) ${String(SCROLLBAR_GUTTER)}px`,
+                        gridTemplateColumns: `1fr 1fr auto repeat(${String(SLOT_COUNT)}, ${String(SLOT_SIZE)}px) ${String(SCROLLBAR_GUTTER)}px`,
                         gap: `${String(SLOT_GAP)}px`,
                         width: SIDEBAR_WIDTH,
                       }}
@@ -672,7 +681,7 @@ function InnerSheet({
                       className="pl-1 pr-0.5"
                       style={{
                         display: "grid",
-                        gridTemplateColumns: `1fr repeat(3, ${String(SLOT_SIZE)}px) ${String(SCROLLBAR_GUTTER)}px`,
+                        gridTemplateColumns: `1fr repeat(${String(SLOT_COUNT - 1)}, ${String(SLOT_SIZE)}px) ${String(SCROLLBAR_GUTTER)}px`,
                         gap: `${String(SLOT_GAP)}px`,
                         alignItems: "center",
                         width: SIDEBAR_WIDTH,
@@ -727,7 +736,7 @@ function InnerSheet({
                       className="pl-1 pr-0.5"
                       style={{
                         display: "grid",
-                        gridTemplateColumns: `1fr repeat(3, ${String(SLOT_SIZE)}px) ${String(SCROLLBAR_GUTTER)}px`,
+                        gridTemplateColumns: `1fr repeat(${String(SLOT_COUNT - 1)}, ${String(SLOT_SIZE)}px) ${String(SCROLLBAR_GUTTER)}px`,
                         gap: `${String(SLOT_GAP)}px`,
                         alignItems: "center",
                         width: SIDEBAR_WIDTH,
@@ -768,7 +777,7 @@ function InnerSheet({
                       className="pl-1 pr-0.5"
                       style={{
                         display: "grid",
-                        gridTemplateColumns: `1fr repeat(3, ${String(SLOT_SIZE)}px) ${String(SCROLLBAR_GUTTER)}px`,
+                        gridTemplateColumns: `1fr repeat(${String(SLOT_COUNT - 1)}, ${String(SLOT_SIZE)}px) ${String(SCROLLBAR_GUTTER)}px`,
                         gap: `${String(SLOT_GAP)}px`,
                         alignItems: "center",
                         width: SIDEBAR_WIDTH,

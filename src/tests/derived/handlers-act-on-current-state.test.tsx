@@ -88,6 +88,20 @@ describe("an event handler acts on the state as it is, not on a published snapsh
     }
   });
 
+  it("finds the key at a playhead a hair off it, and gives the key's own stamp", () => {
+    const store = createCorpusStore();
+    const { row } = leafWithKey(store);
+    store.getState().playerStore.getState().resetPlayer(-1e9);
+    store.getState().skipToNextKeyframe(row);
+    const at = store.getState().playerStore.getState().player.stamp;
+    // A playhead snapped to the key's frame can sit a few ulps off its stamp.
+    store.getState().playerStore.getState().resetPlayer(at + 0.05);
+    const { result } = renderHook(() => useKeyControlState(row), { wrapper: wrapperFor(store) });
+    const now = result.current.keyStateNow();
+    expect(now.keyState).toBe("full");
+    expect(now.keyedStamp).toBeCloseTo(at, 9);
+  });
+
   it("finds no key at the playhead once the key there has moved", () => {
     vi.useFakeTimers();
     try {

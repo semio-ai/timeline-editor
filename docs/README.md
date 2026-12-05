@@ -31,8 +31,115 @@ This README is the source of truth for package architecture and current behavior
 
 - `AnimationSheet` composes controls + canvas and is the primary consumer-facing editor surface.
 - `canvas-sheet/` owns marker/segment/handle rendering and gesture-driven interactions.
-- All three canvases subscribe to `useCanvasFrameloop()` from `@semio/utils` outside their R3F roots. The default is `always`; a host choosing `demand` owns scheduling global invalidations for continuous behavior. See the [shared API](https://github.com/semio-ai/semio-utils/blob/main/README.md#canvas-render-loop).
+- The three canvases draw on demand by default (`frameloop="demand"`), so an idle sheet draws nothing and requests no animation frames. The timeline keeps its own setting, apart from `@semio/utils`' shared one, so a host's other canvases are unaffected: `setTimelineFrameloop(CanvasFrameloop.Always)` draws every frame, and `setTimelineFrameloop(undefined)` follows the shared setting. See [Drawing on demand](#drawing-on-demand).
+- [`bench/`](../bench/) is a benchmark page that measures the timeline from inside the browser, so it runs in Chrome and Safari on real GPUs; `scripts/build-bench.sh` builds it around this checkout and a base ref for comparison. See its [README](../bench/README.md).
 - Storybook stories live in [`stories/`](../stories/). Run `npm run storybook` from the package root for port 6008, or `npm run build-storybook` for a static site. In Studio, `npx turbo run storybook --filter=@semio/timeline-editor` from Studio's root builds workspace dependencies first.
+
+### Drawing on demand
+
+R3F draws a demand canvas when a three.js object's React props change, and at
+no other time. Anything that changes what a canvas shows outside React asks for
+the frame itself, through `canvas-sheet/shared/redraw.ts`:
+
+- `<RedrawOnChange />`, inside each canvas, redraws it on any change to the
+  animation store or its player (playback, scrubbing, selection, drag previews
+  and the host's writes, however they arrive) and registers the canvas so that
+  the viewport's shared motion values (pan, zoom, vertical scroll, the spline
+  camera, edge scroll) redraw all three. It also redraws its canvas when the
+  browser restores a lost WebGL context: the loss discards the last frame, and
+  without a change to prompt one the canvas would stay blank.
+- `useCanvasMotionValueEvent` replaces motion's `useMotionValueEvent` inside the
+  canvases and redraws after each change, so springs, tweens and the view-switch
+  morph draw until they settle. ESLint bars motion's own hook in `canvas-sheet/`
+  and `use-diagonal-material`. A raw `.on("change")` there calls `invalidate()`.
+- A `useFrame` that animates by itself (the batched row's backdrop spring) calls
+  `invalidate()` while it moves. A `useFrame` that only follows the camera needs
+  nothing: it runs in every frame something else asked for.
+- `requestTimelineRedraw()` is for a host changing what the timeline draws by a
+  path the timeline cannot observe. It asks only the timeline's canvases; R3F's
+  global `invalidate()` would also draw the host's other canvases.
+
+A motion value notifies only when its value changes, so a `useFrame` that
+rewrites the same number every frame does not keep a canvas drawing. One that
+writes a new object or array every frame would; keep such writes out of
+values a canvas subscribes to. `src/tests/canvas-redraw.test.tsx` covers the
+redraw sources.
+
+Paused key controls subscribe to the current frame, follower state and adjacent
+navigation times, rather than the raw playhead stamp. Scrubbing between keys
+does not render a strip whose outputs stay the same; reaching or leaving a key,
+follower key or follower span updates the affected strips. During playback the
+disabled strips retain their running-clock gate. Event handlers read live time
+and current derived data when invoked, and value readouts independently subscribe
+to actual value changes through `useTrackValue`.
+
+`src/tests/playhead-render-cost.test.tsx` measures component renders across the
+shared 31-row fixture. Twenty paused moves between unchanged key states produce
+zero key-control renders (620 before the output subscription), while changing
+readouts continue updating. This is React render-count evidence, not a browser
+frame-time or GPU benchmark.
+
+Timeline curves, key/handle lines and `MotionCubicBezierLine` use the internal
+`TimelineLine` primitive: connected, single-colour lines with the existing style,
+pointer and ref contracts. Its line and material live until unmount; each edit
+replaces and disposes only geometry, recomputes line distances and invalidates a
+demand canvas. Material cleanup is independent of geometry cleanup, avoiding the
+installed Drei `Line` cleanup path that disposes its material on every geometry
+replacement. `src/tests/timeline-line-lifetime.test.tsx` verifies 20 geometry edits
+dispose 20 old geometries and zero materials, and unmount disposes the final
+geometry and the material once. Shader link counts and GPU frame times have not
+been measured.
+
+## Rows with many keys
+
+A key drawn as a key of its own is a `DataPoint`: a component with pointer
+handling, drag gestures, a context menu and, in the Preview and Transition views,
+a stamp line. Each segment to its neighbour is a `TransitionSegment`: a curve
+line, a wider hit line and, in those views, a fill. A row keyed at every frame of
+a recorded clip (motion data, a tracked take) has hundreds of each, and mounting
+them all stalls the page for seconds.
+
+A row of at most `ROW_KEYS_DRAWN_ONE_BY_ONE` (64) keys draws every key and
+segment as a component of its own. A longer row is drawn by
+`canvas-sheet/batched-row.tsx`, and looks exactly as it would drawn one by one:
+
+- **The look is drawn as batches.** The hexagons are one instanced mesh, the
+  stamp lines one line set per colour, the curve one line per run of segments
+  that meet end to start, and the area under it one mesh. Every rule that decides
+  a key's or segment's look at rest is in `functions/batched-row-data.ts`, written
+  from `DataPoint`'s and `TransitionSegment`'s, and `canvas-sheet/utils/key-look.ts`
+  holds the colours both draw from. Change a rule in one place and change it in
+  the other. The view-switch morph and the selected backdrop's spring are
+  replayed on the batch.
+- **Interaction is the real components.** An invisible plane across the row
+  follows the pointer along it. The keys within
+  `PROMOTE_RADIUS_PX` (12 px) of it, at most `PROMOTE_CAP` (24), are mounted as
+  `DataPoint`s and leave the batch's mesh, since hover recolours them. The
+  segments within that distance are mounted as `TransitionSegment`s drawing only
+  their hit line (`hitOnly`), since the batch's curve already matches them,
+  emphasis included. Hover, drag, menus, clicks and notes therefore behave as
+  they do on a short row, because they are the same code.
+- **Promotion holds while a button is down and through a drag**, and the
+  dragged key (the drag state's `anchorFrameId`) stays mounted wherever it
+  moves, by id, so the component holding the gesture and its pointer capture is
+  never unmounted. The promoted keys share one instanced mesh whose key does not
+  change with their count (`stableInstances`), so keys coming and going near the
+  pointer never remount the one under it.
+- **A press that reaches a key before its component does is replayed.** A tap
+  on a touch screen or with a pen has no pointer move before it, and a pointer
+  that jumps and presses at once mounts the key in the same frame; a newly
+  mounted key takes the pointer only from the next frame. The row's plane sits
+  behind the row's data, so it gets only the presses no key took; one that lands
+  on a key's hexagon is held, with the events after it, and dispatched again
+  once the key has been drawn.
+
+A row's keys are drawn this way at every zoom, so nothing appears or disappears
+as the view zooms. Spline handles are drawn as on any row.
+
+Each key's own lookups go through `functions/row-key-index.ts`, one index per
+row list shared by all its keys: a lookup that scanned the row cost the row the
+square of its key count on every store change. `useAltKeyPressed` serves every
+component from one pair of window listeners for the same reason.
 
 ## Wheel and pinch input
 
@@ -173,6 +280,147 @@ deltas keep their units. The component and drag-start inference judge pairing in
 screen units; `handlePointerDelta` and `handlesWithinSnapTolerance` provide the pure
 math exercised by action-level round-trip tests.
 
+## Computed value rows
+
+The optional `AnimationData.computedRows` list declares numeric rows supplied by
+the host. The editor creates `SourceRow.kind = "computed"` rows with empty `data`:
+they have no animation, track, authored key, selectable key, or edit gesture.
+`ComputedValueRow` and `computedRowId` are exported from the package root.
+
+```ts
+import { computedRowId, setHostCurves } from "@semio/timeline-editor";
+
+store.setState({
+  computedRows: [{ id: "head/sent", name: "Head sent", color: "#3e8ed0" }],
+});
+setHostCurves(
+  new Map([
+    [
+      computedRowId("head/sent"),
+      {
+        trace: [
+          [0, 0.1],
+          [500, 0.4],
+          [1000, 0.2],
+        ],
+      },
+    ],
+  ]),
+);
+```
+
+Ids in `computedRows` must be unique and stable. `computedRowId(id)` adds the
+reserved `computed:` prefix; use its result for the `HostCurve` map and for a
+view's `hiddenSourceTrackIds`. Keep ordinary source ids out of that reserved
+namespace. `hostCurveFor(rowId)` reads the current host curve outside a render;
+it returns `undefined` for a missing row. `setHostCurves` replaces the complete
+global host-curve map, including
+curves on authored rows; combine all entries in one call and replace the map and
+changed curve objects when data changes. Clear the map when its host unmounts.
+The editor does not infer leading levels, run a solver, or write computed samples.
+
+A computed trace's stamps are **timeline/world milliseconds**, already transformed
+by the host from any animation instance time. Values are numeric host units.
+Samples connect linearly in their supplied order: the host chooses sampling rate
+and ordering. Non-finite stamps or values break the line; fewer than two contiguous
+finite samples draw no line. Each computed row scales to its own finite sample
+range; an empty range is safe and a constant trace is centered. As with existing
+host traces, key/transition views normalize the curve's shape, while preview and
+spline views draw values. Computed traces do not join the authored tracks' uniform
+value axis or minimap, and they do not extend playback duration or fit-to-content;
+the host supplies an appropriate timeline viewport and transport duration.
+
+Rows append after the authored hierarchy, independently of group collapse.
+`visible: false` hides a row in every view, each view can hide it by its row id,
+and text filtering matches its id/name. Replace `computedRows` with `[]` to remove
+all computed rows; their samples can then be removed from the host-curve map.
+The sidebar shows the host label and "Read Only", with no rename, key, or property
+controls. Only `HostCurve.trace` is drawn on this row kind; `followerKeys`, notes
+and unused/follow spans remain decorations of authored rows.
+
+Computed definitions and samples never enter animation saves, effective-motion
+export, key selection, playback evaluation or undo history. Any persistence of
+these host-owned values is a separate host decision.
+
+## Meta curves
+
+`metaCurves` holds values the host derived from tracks, by track id
+(`MetaCurve`: `timesMs` and `values` in the track's clip-local time). The host
+writes it with `setState`; the editor only reads it. A single-track row in
+spline mode draws its track's entry as a line on the row's value axis, through
+the row's instance transform (`MetaCurveLine`).
+
+A host that derives on edits follows `tracks`: a keyframe or handle drag holds
+its preview in `dragState` and writes `tracks` once, when it is committed, so a
+drag changes `tracks` on release only and a cancelled drag not at all.
+
+## Host violations
+
+`hostViolations` holds violations a host computed, by track key
+(`namespace/instance/track`, `buildTrackKey`). A key present there, even with
+an empty list, is a track the host checks: the editor runs none of its own
+checks on it and shows the host's violations, in the stored tracks and in a
+drag's preview alike. The host keeps the field in step with both: with the
+tracks when an edit is committed, and with the drag's preview tracks while a
+drag is in progress. Every other track keeps the editor's own checks (bounds,
+velocity, rate).
+
+The kinds only a host reports are `Acceleration`, `Jerk`, `Torque` and
+`Reach`; `Reach` is about a rig target, not a track's values, so it is in
+`VIOLATION_TYPES` (the Types menu's list) but not `TRACK_VIOLATION_TYPES`. A host
+violation can carry its `detail`: the worst value in its range, when it
+occurs, and the limit it broke.
+
+`hostEntityViolations` holds violations of an entity as a whole, by namespace
+id, where no track applies: a robot's joint that no track moves breaking its
+torque limit while the robot's other joints move. Such a violation names no
+track or instance, names what broke in `subject`, and its stamps are the
+timeline's own rather than an instance's. A namespace present there is an
+entity the host checks as a whole, and it always has its entity's row, even as
+the only entity, so its own violations have somewhere to sit and its rows keep
+their place as violations come and go. They show on the entity's row and the
+timeline's row, in the popover under their subject's name, and in
+`violationEntries` under the entity's row.
+
+An entity's violation about some of its controls names the host control group
+that holds them in `group`, with the instance whose rows show it: a rig whose
+solved pose falls short of its target (`Reach`) names the target's group. It
+then also sits on that group's row and every row above it (`groupHolders`, by
+`parentId`), as a track's violation sits on every row holding its track, so a
+marker on a parent row always leads to a child showing the same violation. A
+group draws a row only where the instance's animation keys one of its
+controls; for one that draws none, the closest group enclosing it in
+`controlGroups` that draws one takes its place, since it holds every control
+the group does. With none, the violation stays on the entity's row and the
+timeline's.
+
+Selected Tracks shows an entity's own violations only
+while the entity's row is the selection's anchor (`violationSelection`): an
+animation's tracks keep their ids on every entity it plays on, so the anchor,
+not the selected tracks, tells which entity is selected.
+
+A row draws its bands in its own time: its one instance's, or the timeline's
+when it holds several instances or is an entity's row. Each violation is
+placed through the timeline (`violationWorldRange`) into the row's time, so a
+band on a row over several instances sits where its instance plays it.
+
+## Violation ids
+
+A violation keeps its id while it moves, so a reader holding one — the
+inspector's selection — keeps holding it while a key is dragged. When a track
+is checked again, each violation takes the id of the previous one of the same
+instance, track and kind whose range it overlaps (`withStableIds`), and is the
+very same object when nothing about it changed; a drag's preview keeps the ids
+of the stored track's violations it continues. The derived orchestrator keeps
+its coalesced write, async provider subscription and unchanged-row reuse paths.
+Its default `FeedbackProvider` caches checks by track identity, duration,
+timescale, animatable and evaluator; direct snapshot builds may share a
+`ViolationCache`. A selection or view change checks no unchanged track again.
+Host violation arrays override provider checks, including empty arrays, while
+entity feedback changes invalidate reused rows. Violations keep their original
+instance-local stamps for the inspector; only the band's intervals are placed
+into row time. A host gives its own violations stable ids with `withStableIds`.
+
 ## Testing Notes
 
 - Prefer action-level and function-level coverage for gesture-heavy behavior.
@@ -273,3 +521,24 @@ store or a save payload, including when it replaces already-loaded content.
 The [engine reference](../conformance/README.md) records exact values and world
 velocities for the fixture animations and dedicated semantic cases. Regenerate it
 with `npm run conformance:generate --workspace=@semio/timeline-editor` from the root.
+
+## Host physics rate declarations
+
+Composite migration and normalization preserve optional numeric `acceleration`
+and `jerk` limits alongside `min`, `max` and `velocity`. The physics host already
+supplies these fields, while the standalone lockfile installs `@semio/data 0.1.0`,
+whose declarations only name the earlier limits. Local typed intersections keep
+this additive pass-through precise until the producer publishes the declarations;
+they do not change the package dependency or impose new limits on legacy values.
+
+## Host key actions and insertion slopes
+
+The editable key marker context menu can invoke `setFollowerKeyHandler` with
+its row, entries and marker world stamp, sharing the follower-circle contract.
+The host decides the lead; the editor does not infer a level policy.
+`setNewHandleSlopeProvider` supplies value units per clip-local second for each
+side of a numeric key inserted through `insertKeypointAtWorldStamp`. Finite
+slopes become explicit handle value deltas using local millisecond offsets;
+missing providers, declined or non-finite slopes, and sides without a numeric
+neighbor preserve the insertion's existing transition. See the package README
+for the public contract and preview behavior.

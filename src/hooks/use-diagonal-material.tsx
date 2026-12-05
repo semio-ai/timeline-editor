@@ -1,9 +1,10 @@
 import { useMemo, useEffect } from "react";
 import { MotionValue } from "motion";
-import { useMotionValueEvent, useSpring } from "motion/react";
+import { useSpring } from "motion/react";
 import { ShaderMaterial, Color, Vector2, Vector4 } from "three";
 import { useThree, useFrame } from "@react-three/fiber";
 import { Theme } from "@semio/ui";
+import { useCanvasMotionValueEvent } from "../components/canvas-sheet/shared/redraw";
 import { ThemeMode, getBackgroundElementProps, getThemeAwareOpacity } from "../functions";
 
 const vertexShader = `
@@ -124,7 +125,7 @@ export function useDiagonalMaterial({
     damping: 30,
   });
 
-  useMotionValueEvent(opacitySpring, "change", (o) => {
+  useCanvasMotionValueEvent(opacitySpring, "change", (o) => {
     if (material.uniforms) {
       material.uniforms.opacity.value = o;
     }
@@ -134,7 +135,7 @@ export function useDiagonalMaterial({
   // Use a stable fallback MotionValue so we don't construct one per render, and
   // keep hooks order stable without subscribing to changing instances.
   const defaultGlobalOpacityMV = useMemo(() => new MotionValue(1), []);
-  useMotionValueEvent(globalOpacityMV ?? defaultGlobalOpacityMV, "change", (g) => {
+  useCanvasMotionValueEvent(globalOpacityMV ?? defaultGlobalOpacityMV, "change", (g) => {
     if (material.uniforms) {
       material.uniforms.globalOpacity.value = g;
     }

@@ -1,11 +1,12 @@
 import { useCallback } from "react";
 import { useShallow } from "zustand/react/shallow";
 import { useThree, ThreeEvent } from "@react-three/fiber";
-import { closestFrame, isOrthographicCamera } from "@semio/utils";
+import { isOrthographicCamera } from "@semio/utils";
 import { AnimationActions, AnimationData } from "../store-types";
 import { useAltKeyPressed } from "./use-alt-key-pressed";
 import { useAnimationStore } from "./use-animation-store";
 import { usePlayer } from "./use-player";
+import { usePlayheadSnap } from "./use-playhead-snap";
 
 interface UsePlaybackGesturesOptions {
   disabled?: boolean;
@@ -48,7 +49,7 @@ interface UsePlaybackGesturesReturn {
  * Features:
  * - Double-click to seek: Sets playhead to clicked position
  * - Hover preview: Shows preview position while hovering
- * - Alt key support: Precise positioning vs frame snapping
+ * - Snapping: to a key within a few pixels, else to the nearest frame; Alt places exactly
  * - World coordinates: Works across all canvas areas
  * - Automatic frame calculation: Uses current framerate and duration
  * - Cross-event compatibility: Handles both ThreeEvent (R3F) and React events
@@ -59,6 +60,7 @@ export const usePlaybackGestures = ({
 }: UsePlaybackGesturesOptions = {}): UsePlaybackGesturesReturn => {
   const altPressed = useAltKeyPressed();
   const { size, camera } = useThree();
+  const snap = usePlayheadSnap();
 
   // Player store actions and state
   const { resetPlayer, playing } = usePlayer(
@@ -69,10 +71,9 @@ export const usePlaybackGestures = ({
   );
 
   // Animation store state
-  const { updateHoverpointPreview, framerate } = useAnimationStore(
+  const { updateHoverpointPreview } = useAnimationStore(
     useShallow((state: AnimationData & AnimationActions) => ({
       updateHoverpointPreview: state.updateHoverpointPreview,
-      framerate: state.framerate as number,
     })),
   );
 
@@ -108,18 +109,9 @@ export const usePlaybackGestures = ({
     (event: PlaybackEvent) => {
       if (disabled || playing) return; // Ignore double clicks while playing
 
-      const timelinePosition = getTimelinePosition(event);
-
-      if (altPressed) {
-        // Alt key: set precise position
-        resetPlayer(timelinePosition);
-      } else {
-        // No alt key: snap to closest frame
-        const closest = closestFrame(timelinePosition, framerate);
-        resetPlayer(closest);
-      }
+      resetPlayer(snap(getTimelinePosition(event), altPressed));
     },
-    [disabled, playing, getTimelinePosition, altPressed, resetPlayer, framerate],
+    [disabled, playing, getTimelinePosition, altPressed, resetPlayer, snap],
   );
 
   // Pointer move handler
@@ -127,18 +119,10 @@ export const usePlaybackGestures = ({
     (event: PlaybackEvent) => {
       if (disabled) return;
 
-      const timelinePosition = getTimelinePosition(event);
-
-      if (altPressed) {
-        // Alt key: show precise position
-        updateHoverpointPreview(timelinePosition);
-      } else {
-        // No alt key: snap to closest frame
-        const closest = closestFrame(timelinePosition, framerate);
-        updateHoverpointPreview(closest);
-      }
+      // The preview shows where a double-click here would put the playhead.
+      updateHoverpointPreview(snap(getTimelinePosition(event), altPressed));
     },
-    [disabled, getTimelinePosition, altPressed, updateHoverpointPreview, framerate],
+    [disabled, getTimelinePosition, altPressed, updateHoverpointPreview, snap],
   );
 
   // Pointer enter handler

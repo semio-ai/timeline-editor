@@ -1,8 +1,8 @@
 import { useReducer } from "react";
-import { Line } from "@react-three/drei";
 import { useMotionValueEvent, MotionValue } from "motion/react";
 import * as THREE from "three";
 import { ThreeEvent } from "@react-three/fiber";
+import { TimelineLine as Line } from "../_internal/timeline-line";
 
 export interface MotionCubicBezierLineProps {
   // Motion values for the four control points
@@ -45,7 +45,7 @@ export interface MotionCubicBezierLineProps {
 }
 
 /**
- * A high-performance cubic Bezier line component that wraps drei's Line.
+ * A cubic Bezier line with a persistent material across geometry changes.
  * Uses MotionValues to update the line points when control points change,
  * maintaining high performance during animations.
  *
