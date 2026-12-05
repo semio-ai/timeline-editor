@@ -93,10 +93,7 @@ export function ControlRow({
           {/* Slots B-D: control strip (3 buttons rendered as fragment) */}
           {controls}
           {/* Slot E: status */}
-          <div
-            className="flex items-center justify-center gap-0.5 overflow-visible"
-            data-testid="row-status"
-          >
+          <div className="flex items-center justify-center" data-testid="row-status">
             {status}
           </div>
         </div>

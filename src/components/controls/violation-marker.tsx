@@ -1,5 +1,5 @@
 import { memo, useContext, useMemo } from "react";
-import { Icon, Popover, StaticIcon, Size, Tooltip } from "@semio/ui";
+import { Button, Icon, Popover, Size, Tooltip } from "@semio/ui";
 import { useShallow } from "zustand/shallow";
 import { AnimationContext } from "../../context";
 import { useAnimationStore } from "../../hooks";
@@ -100,11 +100,13 @@ export const ViolationMarker = memo(function ViolationMarker({
   return (
     <Popover
       trigger={
-        <button
-          type="button"
+        <Button
           data-testid="violation-marker"
-          aria-label={summary}
-          className="grid cursor-pointer place-items-center"
+          altText={summary}
+          size={Size.Xs}
+          visuals="inverted"
+          color={color}
+          className="flex items-center justify-center"
           // The row selects on press; opening the list leaves the selection
           // alone. Taking no focus on press keeps the row's roving focus from
           // moving onto the row, which would close the popover as it opens.
@@ -113,17 +115,18 @@ export const ViolationMarker = memo(function ViolationMarker({
             event.preventDefault();
           }}
           onClick={(event) => event.stopPropagation()}
-        >
-          {/* The tooltip's trigger is a plain element, which takes the ref and
-              handlers it attaches; `StaticIcon` passes neither on. */}
-          <Tooltip content={summary} invert>
-            <span className="grid place-items-center">
-              <StaticIcon size={Size.Sm} color={color}>
+          // The tooltip sits inside the button because the popover's trigger
+          // must be the button itself: `Tooltip` passes on no ref or handlers.
+          // Its trigger fills the button's glyph box, so hovering anywhere on
+          // the button shows it, and the glyph inside takes the button's size.
+          leftIcon={
+            <Tooltip content={summary} invert>
+              <span className="grid size-full place-items-center">
                 <Icon name={glyph} />
-              </StaticIcon>
-            </span>
-          </Tooltip>
-        </button>
+              </span>
+            </Tooltip>
+          }
+        />
       }
     >
       {store && (
