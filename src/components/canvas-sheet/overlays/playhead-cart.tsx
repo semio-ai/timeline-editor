@@ -9,11 +9,11 @@ import {
   useMotionValue,
   easeOut,
   useSpring,
-  useMotionValueEvent,
   useTransform,
   type MotionValue,
 } from "motion/react";
 import { useCursor } from "@react-three/drei";
+import { useCanvasMotionValueEvent } from "../shared/redraw";
 import { TrackText } from "../shared";
 import { DynamicRoundedRect } from "../shared/rounded-rectangle-geometry";
 import { useTriangleCaretGeometry } from "../shared/triangle-caret";
@@ -244,7 +244,7 @@ export const PlayheadCart = memo(function PlayheadCart({
   }, [cartBrightness, theme, previewCurrent]);
   const cartColor = useTransform(cartBrightness, [0, 1], ["#000000", "#ffffff"]);
 
-  useMotionValueEvent(cartColor, "change", (value) => {
+  useCanvasMotionValueEvent(cartColor, "change", (value) => {
     setMaterialColor(cartLineRef.current, value);
     setMaterialColor(cartCaretRef.current, value);
   });
@@ -272,13 +272,13 @@ export const PlayheadCart = memo(function PlayheadCart({
     ease: easeOut,
   });
 
-  useMotionValueEvent(cartOpacity, "change", (o) => {
+  useCanvasMotionValueEvent(cartOpacity, "change", (o) => {
     setMaterialOpacity(cartLineRef.current, o);
     setMaterialOpacity(cartCaretRef.current, o);
   });
 
   // Resize cart drag mesh as the cart's width spring changes.
-  useMotionValueEvent(cartWidthSpring, "change", (w: number) => {
+  useCanvasMotionValueEvent(cartWidthSpring, "change", (w: number) => {
     if (cartDragMeshRef.current) cartDragMeshRef.current.scale.x = w + HIT_PADDING_PX;
   });
 
@@ -596,11 +596,11 @@ const EdgeCaret = memo(function EdgeCaret({
     [side],
   );
 
-  useMotionValueEvent(widthMotion, "change", (w) => {
+  useCanvasMotionValueEvent(widthMotion, "change", (w) => {
     if (meshRef.current) meshRef.current.position.x = positionFor(w);
   });
-  useMotionValueEvent(opacityMotion, "change", (o) => setMaterialOpacity(meshRef.current, o));
-  useMotionValueEvent(colorMotion, "change", (c) => setMaterialColor(meshRef.current, c));
+  useCanvasMotionValueEvent(opacityMotion, "change", (o) => setMaterialOpacity(meshRef.current, o));
+  useCanvasMotionValueEvent(colorMotion, "change", (c) => setMaterialColor(meshRef.current, c));
 
   return (
     <mesh
@@ -635,7 +635,7 @@ const EdgeClickMesh = memo(function EdgeClickMesh({
 
   useCursor(hovered, "pointer", "auto", gl.domElement);
 
-  useMotionValueEvent(widthMotion, "change", (w) => {
+  useCanvasMotionValueEvent(widthMotion, "change", (w) => {
     if (meshRef.current) meshRef.current.scale.x = w + HIT_PADDING_PX;
   });
 

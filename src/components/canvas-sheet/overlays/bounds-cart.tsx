@@ -3,11 +3,12 @@ import { memo, useCallback, useEffect, useRef, useState } from "react";
 import * as THREE from "three";
 import { useShallow } from "zustand/react/shallow";
 import { closestFrame } from "@semio/utils";
-import { useMotionValue, useSpring, useTransform, useMotionValueEvent } from "motion/react";
+import { useMotionValue, useSpring, useTransform } from "motion/react";
 import { useCursor } from "@react-three/drei";
 import { useFrame, useThree } from "@react-three/fiber";
 import { isOrthographicCamera } from "@semio/utils";
 import { shallow } from "zustand/shallow";
+import { useCanvasMotionValueEvent } from "../shared/redraw";
 import { PlayerData } from "../../../player/player-store";
 import { DynamicRoundedRect } from "../shared/rounded-rectangle-geometry";
 import { useTriangleCaretGeometry } from "../shared/triangle-caret";
@@ -159,7 +160,7 @@ export const BoundsCart = memo(function BoundsCart({
   const overlayColor = theme === Theme.Light ? "#ffffff" : "#000000";
   const overlayOpacity = 0.3;
 
-  useMotionValueEvent(cartColor, "change", (color) => {
+  useCanvasMotionValueEvent(cartColor, "change", (color) => {
     if (leftArrowVertRef.current) {
       (leftArrowVertRef.current.material as THREE.MeshBasicMaterial).color.set(color);
     }

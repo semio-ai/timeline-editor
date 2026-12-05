@@ -23,6 +23,7 @@ export default [
       "**/tailwind.config.js",
       "**/postcss.config.js",
       "storybook-static/",
+      "bench-dist/",
       // `build/` holds the tsbuildinfo and is excluded from the tsconfigs, so
       // anything appearing there is outside the program eslint would need.
       "build/",
@@ -264,6 +265,27 @@ export default [
     rules: {
       "react-hooks/rules-of-hooks": "off",
       "react/function-component-definition": "off",
+    },
+  },
+
+  // The timeline's canvases draw on demand: a motion value written into a
+  // three.js object must also ask its canvas for a frame, which
+  // `useCanvasMotionValueEvent` does and motion's own hook does not.
+  {
+    files: ["src/components/canvas-sheet/**/*.{ts,tsx}", "src/hooks/use-diagonal-material.tsx"],
+    ignores: ["src/components/canvas-sheet/shared/redraw.ts"],
+    rules: {
+      "no-restricted-imports": [
+        "error",
+        {
+          paths: ["motion/react", "motion", "framer-motion"].map((name) => ({
+            name,
+            importNames: ["useMotionValueEvent"],
+            message:
+              "Use useCanvasMotionValueEvent (canvas-sheet/shared/redraw) so the canvas draws the change.",
+          })),
+        },
+      ],
     },
   },
 

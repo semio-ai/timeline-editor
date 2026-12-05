@@ -1,7 +1,7 @@
 import { memo, useMemo, useState, useEffect, useLayoutEffect, useRef, useCallback } from "react";
 import { useThree, type ThreeEvent } from "@react-three/fiber";
 import { useCursor } from "@react-three/drei";
-import { useMotionValue, useMotionValueEvent } from "motion/react";
+import { useMotionValue } from "motion/react";
 import * as THREE from "three";
 import { Theme } from "@semio/ui";
 import type { MotionValue } from "motion";
@@ -18,40 +18,17 @@ import {
 import { computeOklabMix, materializeSegmentSample } from "../../functions";
 import { useAnimationStore } from "../../hooks";
 import { DEFAULT_COLOR, ROW_DEPTH_EPSILON } from "../../constants";
+import { useCanvasMotionValueEvent } from "./shared/redraw";
 import { computeRenderScale } from "./utils/render-scale";
 import { getLayerZ } from "./utils/layers";
-
-const resolveSample = (segment: RenderSegment, render: TrackRender) => {
-  if (render === TrackRender.Preview) {
-    return segment.samples[TrackRender.Preview] ?? segment.samples[TrackRender.Spline];
-  }
-  if (render === TrackRender.Spline) {
-    return segment.samples[TrackRender.Spline] ?? segment.samples[TrackRender.Preview];
-  }
-  return segment.samples[render];
-};
+import { mapSampleToRowPoints, resolveSample } from "./utils/segment-points";
+import { bufferSegmentColor } from "./utils/key-look";
 
 interface LineRef {
   geometry: {
     setPositions: (positions: Float32Array) => void;
   };
 }
-
-const mapSampleToRowPoints = (
-  sample: { points: Float32Array; stride: 2 | 3 },
-  renderScaleY: (value: number) => number,
-): Float32Array => {
-  const raw = sample.points;
-  const stride = sample.stride;
-  const count = Math.floor(raw.length / stride);
-  const mapped = new Float32Array(count * 2);
-  for (let i = 0; i < count; i += 1) {
-    const offset = i * stride;
-    mapped[i * 2] = raw[offset];
-    mapped[i * 2 + 1] = renderScaleY(raw[offset + 1]);
-  }
-  return mapped;
-};
 
 export interface TransitionSegmentProps {
   segment: RenderSegment;
@@ -69,6 +46,11 @@ export interface TransitionSegmentProps {
   emphasized?: boolean;
   renderMorphProgress?: MotionValue<number>;
   renderSampleCache?: RenderSampleCache;
+  /**
+   * Draw only the line that takes the pointer: the segment's look is drawn
+   * by its row's batch (`BatchedRow`), which matches it in every state.
+   */
+  hitOnly?: boolean;
 }
 
 /**
@@ -90,6 +72,7 @@ export const TransitionSegment = memo(function TransitionSegment({
   verticalAxisRange,
   renderMorphProgress,
   renderSampleCache,
+  hitOnly = false,
 }: TransitionSegmentProps) {
   const isEmpty = Boolean(segment.buffer);
 
@@ -123,7 +106,7 @@ export const TransitionSegment = memo(function TransitionSegment({
 
   const bufferColor = useMemo(() => {
     if (!isEmpty) return color;
-    return computeOklabMix(color, theme === Theme.Dark ? "#202020" : "#EFEFEF", 0.4);
+    return bufferSegmentColor(color, theme ?? Theme.Light);
   }, [isEmpty, color, theme]);
 
   const z = getLayerZ(layer);
@@ -280,8 +263,7 @@ export const TransitionSegment = memo(function TransitionSegment({
         positions[bottomOffset + 2] = fillDepth;
       }
       const positionAttribute = fillGeometryRef.current.getAttribute("position") as
-        | THREE.BufferAttribute
-        | undefined;
+        THREE.BufferAttribute | undefined;
       if (positionAttribute) {
         positionAttribute.copyArray(positions);
         positionAttribute.needsUpdate = true;
@@ -302,7 +284,7 @@ export const TransitionSegment = memo(function TransitionSegment({
     updateFillGeometry(currentPoints2D);
   }, [currentPoints2D, updateLineGeometry, updateFillGeometry]);
 
-  useMotionValueEvent(morphProgress, "change", (value) => {
+  useCanvasMotionValueEvent(morphProgress, "change", (value) => {
     if (!morphingRef.current) return;
     const state = morphStateRef.current;
     if (!state || state.from.length !== state.to.length) return;
@@ -462,7 +444,8 @@ export const TransitionSegment = memo(function TransitionSegment({
 
   return (
     <group>
-      {(trackRender === TrackRender.Preview || trackRender === TrackRender.Transition) &&
+      {!hitOnly &&
+        (trackRender === TrackRender.Preview || trackRender === TrackRender.Transition) &&
         !isEmpty &&
         fillGeometry && (
           <mesh key={fillGeometryKey}>
@@ -480,17 +463,19 @@ export const TransitionSegment = memo(function TransitionSegment({
         onPointerOut={isInteractive ? handlePointerOut : undefined}
         onClick={isInteractive ? handleLineClick : undefined}
       >
-        <Line
-          ref={lineRef as any}
-          points={linePointsWithDepth}
-          color={lineDisplayColor}
-          lineWidth={lineWidth + (emphasize ? 0.5 : 0)}
-          opacity={isEmpty && trackRender === TrackRender.Transition ? 0 : 1}
-          transparent
-          dashed={false}
-          depthWrite={false}
-          depthTest
-        />
+        {!hitOnly && (
+          <Line
+            ref={lineRef as any}
+            points={linePointsWithDepth}
+            color={lineDisplayColor}
+            lineWidth={lineWidth + (emphasize ? 0.5 : 0)}
+            opacity={isEmpty && trackRender === TrackRender.Transition ? 0 : 1}
+            transparent
+            dashed={false}
+            depthWrite={false}
+            depthTest
+          />
+        )}
         <Line
           ref={hitLineRef as any}
           points={linePointsWithDepth}

@@ -2,7 +2,7 @@ import { memo, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useCursor } from "@react-three/drei";
 import { useThree } from "@react-three/fiber";
 import { Camera, Group, Mesh, Vector3 } from "three";
-import { useMotionValueEvent, useSpring } from "motion/react";
+import { useSpring } from "motion/react";
 import { Theme } from "@semio/ui";
 import type { RawVector2 } from "@semio/data";
 import { isOrthographicCamera } from "@semio/utils";
@@ -33,6 +33,7 @@ import { useDragGestures } from "../../hooks/use-drag-gestures";
 import { useAnimationStore, useInvariantScaleX, useInvariantScaleY } from "../../hooks";
 import { ROW_DEPTH_EPSILON } from "../../constants";
 import { usePlayer } from "../../hooks/use-player";
+import { useCanvasMotionValueEvent } from "./shared/redraw";
 import { computeRenderScale } from "./utils/render-scale";
 import { getLayerZ } from "./utils/layers";
 
@@ -540,7 +541,7 @@ const HandleDot = memo(function HandleDot({
   } | null>(null);
   const dragSpring = useSpring(0, { stiffness: 280, damping: 24, mass: 1 });
   const [dragWeight, setDragWeight] = useState(0);
-  useMotionValueEvent(dragSpring, "change", setDragWeight);
+  useCanvasMotionValueEvent(dragSpring, "change", setDragWeight);
   useCursor(Boolean(interaction) && (hovered || dragging), "pointer", "auto", gl.domElement);
 
   const handleDragHandlers = useDragGestures({
@@ -704,13 +705,13 @@ const HandleDot = memo(function HandleDot({
 
   const markerScale = radiusPx * hoverScale * dragScale * typeScaling;
 
-  useMotionValueEvent(invariantScale, "change", (iscale) => {
+  useCanvasMotionValueEvent(invariantScale, "change", (iscale) => {
     if (scaleRef.current) {
       scaleRef.current.scale.x = Math.max(iscale * markerScale);
     }
   });
 
-  useMotionValueEvent(invariantScaleYVal, "change", (iscaleY) => {
+  useCanvasMotionValueEvent(invariantScaleYVal, "change", (iscaleY) => {
     if (scaleRef.current) {
       scaleRef.current.scale.y = Math.max(iscaleY * markerScale);
     }

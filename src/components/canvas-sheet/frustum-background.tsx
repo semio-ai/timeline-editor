@@ -1,5 +1,5 @@
 import { memo, useEffect, useRef } from "react";
-import { MotionValue, useMotionValueEvent, useSpring } from "motion/react";
+import { MotionValue, useSpring } from "motion/react";
 import { useShallow } from "zustand/shallow";
 import { useFrame } from "@react-three/fiber";
 import * as THREE from "three";
@@ -7,6 +7,7 @@ import { Theme } from "@semio/ui";
 import { isOrthographicCamera } from "@semio/utils";
 import { useAnimationStore } from "../../hooks";
 import { getBackgroundElementProps, getEmphasisOpacity, ThemeMode } from "../../functions";
+import { useCanvasMotionValueEvent } from "./shared/redraw";
 
 interface FrustumBackgroundProps {
   color?: string;
@@ -83,13 +84,13 @@ export const FrustumBackground = memo(function FrustumBackground({
     opacityMotion.set(targetOpacity);
   }, [emphasis, opacityMotion, targetOpacity, theme]);
 
-  useMotionValueEvent(opacityMotion, "change", (newValue) => {
+  useCanvasMotionValueEvent(opacityMotion, "change", (newValue) => {
     if (bgRef.current?.material as THREE.MeshBasicMaterial) {
       (bgRef.current?.material as THREE.MeshBasicMaterial).opacity = newValue;
     }
   });
 
-  useMotionValueEvent(y, "change", (yVal) => {
+  useCanvasMotionValueEvent(y, "change", (yVal) => {
     if (bgRef.current) {
       bgRef.current.position.y = yVal;
     }

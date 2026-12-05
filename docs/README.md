@@ -31,8 +31,39 @@ This README is the source of truth for package architecture and current behavior
 
 - `AnimationSheet` composes controls + canvas and is the primary consumer-facing editor surface.
 - `canvas-sheet/` owns marker/segment/handle rendering and gesture-driven interactions.
-- All three canvases subscribe to `useCanvasFrameloop()` from `@semio/utils` outside their R3F roots. The default is `always`; a host choosing `demand` owns scheduling global invalidations for continuous behavior. See the [shared API](https://github.com/semio-ai/semio-utils/blob/main/README.md#canvas-render-loop).
+- The three canvases draw on demand by default (`frameloop="demand"`), so an idle sheet draws nothing and requests no animation frames. The timeline keeps its own setting, apart from `@semio/utils`' shared one, so a host's other canvases are unaffected: `setTimelineFrameloop(CanvasFrameloop.Always)` draws every frame, and `setTimelineFrameloop(undefined)` follows the shared setting. See [Drawing on demand](#drawing-on-demand).
+- [`bench/`](../bench/) is a benchmark page that measures the timeline from inside the browser, so it runs in Chrome and Safari on real GPUs; `scripts/build-bench.sh` builds it around this checkout and a base ref for comparison. See its [README](../bench/README.md).
 - Storybook stories live in [`stories/`](../stories/). Run `npm run storybook` from the package root for port 6008, or `npm run build-storybook` for a static site. In Studio, `npx turbo run storybook --filter=@semio/timeline-editor` from Studio's root builds workspace dependencies first.
+
+### Drawing on demand
+
+R3F draws a demand canvas when a three.js object's React props change, and at
+no other time. Anything that changes what a canvas shows outside React asks for
+the frame itself, through `canvas-sheet/shared/redraw.ts`:
+
+- `<RedrawOnChange />`, inside each canvas, redraws it on any change to the
+  animation store or its player (playback, scrubbing, selection, drag previews
+  and the host's writes, however they arrive) and registers the canvas so that
+  the viewport's shared motion values (pan, zoom, vertical scroll, the spline
+  camera, edge scroll) redraw all three. It also redraws its canvas when the
+  browser restores a lost WebGL context: the loss discards the last frame, and
+  without a change to prompt one the canvas would stay blank.
+- `useCanvasMotionValueEvent` replaces motion's `useMotionValueEvent` inside the
+  canvases and redraws after each change, so springs, tweens and the view-switch
+  morph draw until they settle. ESLint bars motion's own hook in `canvas-sheet/`
+  and `use-diagonal-material`. A raw `.on("change")` there calls `invalidate()`.
+- A `useFrame` that animates by itself (the batched row's backdrop spring) calls
+  `invalidate()` while it moves. A `useFrame` that only follows the camera needs
+  nothing: it runs in every frame something else asked for.
+- `requestTimelineRedraw()` is for a host changing what the timeline draws by a
+  path the timeline cannot observe. It asks only the timeline's canvases; R3F's
+  global `invalidate()` would also draw the host's other canvases.
+
+A motion value notifies only when its value changes, so a `useFrame` that
+rewrites the same number every frame does not keep a canvas drawing. One that
+writes a new object or array every frame would; keep such writes out of
+values a canvas subscribes to. `src/tests/canvas-redraw.test.tsx` covers the
+redraw sources.
 
 Paused key controls subscribe to the current frame, follower state and adjacent
 navigation times, rather than the raw playhead stamp. Scrubbing between keys
@@ -58,6 +89,57 @@ replacement. `src/tests/timeline-line-lifetime.test.tsx` verifies 20 geometry ed
 dispose 20 old geometries and zero materials, and unmount disposes the final
 geometry and the material once. Shader link counts and GPU frame times have not
 been measured.
+
+## Rows with many keys
+
+A key drawn as a key of its own is a `DataPoint`: a component with pointer
+handling, drag gestures, a context menu and, in the Preview and Transition views,
+a stamp line. Each segment to its neighbour is a `TransitionSegment`: a curve
+line, a wider hit line and, in those views, a fill. A row keyed at every frame of
+a recorded clip (motion data, a tracked take) has hundreds of each, and mounting
+them all stalls the page for seconds.
+
+A row of at most `ROW_KEYS_DRAWN_ONE_BY_ONE` (64) keys draws every key and
+segment as a component of its own. A longer row is drawn by
+`canvas-sheet/batched-row.tsx`, and looks exactly as it would drawn one by one:
+
+- **The look is drawn as batches.** The hexagons are one instanced mesh, the
+  stamp lines one line set per colour, the curve one line per run of segments
+  that meet end to start, and the area under it one mesh. Every rule that decides
+  a key's or segment's look at rest is in `functions/batched-row-data.ts`, written
+  from `DataPoint`'s and `TransitionSegment`'s, and `canvas-sheet/utils/key-look.ts`
+  holds the colours both draw from. Change a rule in one place and change it in
+  the other. The view-switch morph and the selected backdrop's spring are
+  replayed on the batch.
+- **Interaction is the real components.** An invisible plane across the row
+  follows the pointer along it. The keys within
+  `PROMOTE_RADIUS_PX` (12 px) of it, at most `PROMOTE_CAP` (24), are mounted as
+  `DataPoint`s and leave the batch's mesh, since hover recolours them. The
+  segments within that distance are mounted as `TransitionSegment`s drawing only
+  their hit line (`hitOnly`), since the batch's curve already matches them,
+  emphasis included. Hover, drag, menus, clicks and notes therefore behave as
+  they do on a short row, because they are the same code.
+- **Promotion holds while a button is down and through a drag**, and the
+  dragged key (the drag state's `anchorFrameId`) stays mounted wherever it
+  moves, by id, so the component holding the gesture and its pointer capture is
+  never unmounted. The promoted keys share one instanced mesh whose key does not
+  change with their count (`stableInstances`), so keys coming and going near the
+  pointer never remount the one under it.
+- **A press that reaches a key before its component does is replayed.** A tap
+  on a touch screen or with a pen has no pointer move before it, and a pointer
+  that jumps and presses at once mounts the key in the same frame; a newly
+  mounted key takes the pointer only from the next frame. The row's plane sits
+  behind the row's data, so it gets only the presses no key took; one that lands
+  on a key's hexagon is held, with the events after it, and dispatched again
+  once the key has been drawn.
+
+A row's keys are drawn this way at every zoom, so nothing appears or disappears
+as the view zooms. Spline handles are drawn as on any row.
+
+Each key's own lookups go through `functions/row-key-index.ts`, one index per
+row list shared by all its keys: a lookup that scanned the row cost the row the
+square of its key count on every store change. `useAltKeyPressed` serves every
+component from one pair of window listeners for the same reason.
 
 ## Wheel and pinch input
 

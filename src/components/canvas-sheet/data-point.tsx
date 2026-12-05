@@ -15,10 +15,10 @@ import * as THREE from "three";
 import { RawValue } from "@semio/data";
 import { closestFrame } from "@semio/utils";
 import { Theme, useCanvasContextMenu, useTooltipAnchor, useTooltipTrigger } from "@semio/ui";
-import { useMotionValue, useMotionValueEvent, useSpring, useTransform } from "motion/react";
+import { useMotionValue, useSpring, useTransform } from "motion/react";
 import type { MotionValue } from "motion";
 import { TimelineLine as Line } from "../_internal/timeline-line";
-import { RenderMarker, TrackRender, LayerBand, VerticalAxisRange } from "../../types";
+import { TrackRender, LayerBand, VerticalAxisRange } from "../../types";
 import {
   useAnimationStore,
   useColors,
@@ -27,7 +27,8 @@ import {
   useAltKeyPressed,
   useDragGestures,
 } from "../../hooks";
-import { computeOklabMix, createLinearScale } from "../../functions";
+import { createLinearScale } from "../../functions";
+import { markerKey, renderMarkersByKey, selectionFramesById } from "../../functions/row-key-index";
 import {
   ROW_DEPTH_EPSILON,
   LAYER_BAND_OFFSETS,
@@ -37,10 +38,17 @@ import {
 import { AnimationContext } from "../../context";
 import { usePlayer } from "../../hooks/use-player";
 import { inSpans, noteAt, useHostCurve } from "../../host-curves";
+import { useCanvasMotionValueEvent } from "./shared/redraw";
 import { buildKeyMenuItems } from "./context-menus";
 import { fadeColor } from "./host-curve";
+import {
+  KEY_BACKDROP_SCALE,
+  KEY_SELECTED_BACKDROP_SCALE,
+  keyBackdropColor,
+  keyHoverColor,
+  keySelectionColor,
+} from "./utils/key-look";
 
-const BG_MULTIPLIER = 1.2;
 type PointerGestureEvent = ThreeEvent<MouseEvent>;
 
 export interface DataPointProps {
@@ -73,18 +81,19 @@ export const DataPoint = memo(function DataPoint({
   colorOverride: colorOverrideProp,
   unused,
 }: DataPointProps) {
-  // Get fresh data from store
+  // Get fresh data from store, through the row's shared indexes: every key of
+  // the row runs this selector on every store change.
   const data = useAnimationStore(
     useShallow((state) => {
       const computed = state.derivedSnapshot?.rows?.[sourceRowId]?.computed;
       return {
-        selectionFrame: computed?.selection?.find((f) => f.id === markerId),
-        markers: computed?.render?.markers ?? [],
+        selectionFrame: selectionFramesById(computed?.selection).get(markerId),
+        markerLookup: renderMarkersByKey(computed?.render?.markers),
       };
     }),
   );
   const effectiveSelectionFrame = data?.selectionFrame;
-  const effectiveMarkers = useMemo(() => data?.markers ?? [], [data?.markers]);
+  const markerLookup = data.markerLookup;
   const selectionPoints = useMemo(
     () =>
       (effectiveSelectionFrame?.points ?? []).filter(
@@ -95,19 +104,11 @@ export const DataPoint = memo(function DataPoint({
       ),
     [effectiveSelectionFrame],
   );
-  const markerLookup = useMemo(() => {
-    const lookup = new Map<string, RenderMarker>();
-    effectiveMarkers.forEach((marker) => {
-      lookup.set(`${marker.trackKey}#${marker.id}`, marker);
-    });
-    return lookup;
-  }, [effectiveMarkers]);
-
   const points = useMemo(() => {
     if (!effectiveSelectionFrame) return [];
     return effectiveSelectionFrame.points
       .map((point) => {
-        const marker = markerLookup.get(`${point.trackKey}#${point.markerId}`);
+        const marker = markerLookup.get(markerKey(point.trackKey, point.markerId));
         if (!marker) return null;
         const valueType =
           marker.valueType ?? (typeof marker.value as "number" | "string" | "boolean");
@@ -139,7 +140,6 @@ export const DataPoint = memo(function DataPoint({
   const sourceCount = points.length;
   const instanceRefFg = useRef<PositionMesh>(null);
   const instanceRefBg = useRef<PositionMesh>(null);
-  const lineRef = useRef<THREE.Line>(null);
   const groupRef = useRef<THREE.Group>(null);
 
   const clickMarker = useAnimationStore(useShallow((state) => state.clickMarker));
@@ -273,7 +273,7 @@ export const DataPoint = memo(function DataPoint({
     prevRenderRef.current = trackRender;
   }, [initialValue, trackRender, yPosition]);
 
-  useMotionValueEvent(morphProgress, "change", (progress) => {
+  useCanvasMotionValueEvent(morphProgress, "change", (progress) => {
     const from = fromRef.current;
     const to = toRef.current;
     yPosition.set(from + (to - from) * progress);
@@ -359,15 +359,9 @@ export const DataPoint = memo(function DataPoint({
     lockedLineColor,
   ]);
 
-  const baseBackdropColor = useMemo(() => {
-    return computeOklabMix(baseColor, theme === Theme.Dark ? "#202020" : "#EFEFEF", 0.7);
-  }, [baseColor, theme]);
-  const hoverColor = useMemo(() => {
-    return computeOklabMix(baseColor, theme === Theme.Dark ? "#FFFFFF" : "#000000", 0.4);
-  }, [baseColor, theme]);
-  const selectionColor = useMemo(() => {
-    return computeOklabMix(baseColor, theme === Theme.Dark ? "#FFFFFF" : "#000000", 0.8);
-  }, [baseColor, theme]);
+  const baseBackdropColor = useMemo(() => keyBackdropColor(baseColor, theme), [baseColor, theme]);
+  const hoverColor = useMemo(() => keyHoverColor(baseColor, theme), [baseColor, theme]);
+  const selectionColor = useMemo(() => keySelectionColor(baseColor, theme), [baseColor, theme]);
 
   const showsLine = RENDERS_WITH_LINES.includes(trackRender) || shouldShowLineForKey;
   // Show hexagon only for unlocked foreground points
@@ -420,21 +414,21 @@ export const DataPoint = memo(function DataPoint({
       ),
   });
 
-  const bgScale = useSpring(isSelected ? BG_MULTIPLIER * 1.1 : BG_MULTIPLIER, {
+  const bgScale = useSpring(isSelected ? KEY_SELECTED_BACKDROP_SCALE : KEY_BACKDROP_SCALE, {
     stiffness: 300,
     damping: 20,
     mass: 0.5,
   });
 
   useEffect(() => {
-    bgScale.set(isSelected ? BG_MULTIPLIER * 1.1 : BG_MULTIPLIER);
+    bgScale.set(isSelected ? KEY_SELECTED_BACKDROP_SCALE : KEY_BACKDROP_SCALE);
   }, [isSelected, bgScale]);
 
   const scaleX = useInvariantScaleX();
   const scaleY = useInvariantScaleY();
 
   // Update the fill color when it changes
-  useMotionValueEvent(fillColor, "change", (c) => {
+  useCanvasMotionValueEvent(fillColor, "change", (c) => {
     if (instanceRefFg.current) {
       if ("color" in instanceRefFg.current) {
         instanceRefFg.current.color.set(c);
@@ -443,7 +437,7 @@ export const DataPoint = memo(function DataPoint({
   });
 
   // Update the backdrop color when it changes
-  useMotionValueEvent(backdropColor, "change", (c) => {
+  useCanvasMotionValueEvent(backdropColor, "change", (c) => {
     if (instanceRefBg.current) {
       if ("color" in instanceRefBg.current) {
         instanceRefBg.current.color.set(c);
@@ -452,7 +446,7 @@ export const DataPoint = memo(function DataPoint({
   });
 
   // Set the y position of the instances based on the yPosition spring
-  useMotionValueEvent(yPosition, "change", (y) => {
+  useCanvasMotionValueEvent(yPosition, "change", (y) => {
     if (instanceRefFg.current && instanceRefBg.current) {
       instanceRefFg.current.position.y = y;
       instanceRefBg.current.position.y = y;
@@ -460,21 +454,21 @@ export const DataPoint = memo(function DataPoint({
   });
 
   // Update the scale to be invariant to zoom level (both X and Y axes)
-  useMotionValueEvent(scaleX, "change", (s) => {
+  useCanvasMotionValueEvent(scaleX, "change", (s) => {
     if (instanceRefFg.current && instanceRefBg.current) {
       instanceRefFg.current.scale.x = s;
       instanceRefBg.current.scale.x = s * bgScale.get();
     }
   });
 
-  useMotionValueEvent(scaleY, "change", (sy) => {
+  useCanvasMotionValueEvent(scaleY, "change", (sy) => {
     if (instanceRefFg.current && instanceRefBg.current) {
       instanceRefFg.current.scale.z = sy;
       instanceRefBg.current.scale.z = bgScale.get() * sy;
     }
   });
 
-  useMotionValueEvent(bgScale, "change", (s) => {
+  useCanvasMotionValueEvent(bgScale, "change", (s) => {
     if (instanceRefBg.current) {
       instanceRefBg.current.scale.x = scaleX.get() * s;
       instanceRefBg.current.scale.z = s * scaleY.get();
@@ -667,6 +661,19 @@ export const DataPoint = memo(function DataPoint({
     [releaseEmphasis, sourceRowId],
   );
 
+  // A key that stays mounted while its hexagon stops drawing (its frame drops
+  // out of a drag's preview, say) loses the instance the pointer was over, so
+  // it never hears the pointer leave. It lets go of the hover itself, as it
+  // would by unmounting, or the hover shows again when the hexagon returns.
+  useEffect(() => {
+    if (shouldShowHexagon || !isHovered) return;
+    setIsHovered(false);
+    if (emphasizingRef.current) {
+      emphasizingRef.current = false;
+      releaseEmphasis(sourceRowId);
+    }
+  }, [shouldShowHexagon, isHovered, releaseEmphasis, sourceRowId]);
+
   const handleClick = useCallback((event: PointerGestureEvent) => {
     // Stop click bubbling to line/row handlers; selection is handled on pointer up.
     event.stopPropagation();
@@ -750,19 +757,20 @@ export const DataPoint = memo(function DataPoint({
           showing={isHovered && !playing}
         />
       )}
-      {/* Render a vertical line at the stamp */}
-      <Line
-        ref={lineRef as any}
-        points={[
-          [renderStamp, height / -2 + 1, lineDepth],
-          [renderStamp, height / 2 - 1, lineDepth],
-        ]}
-        color={lineColor}
-        lineWidth={2.5}
-        visible={showsLine}
-        raycast={() => null}
-        // Lines are non-interactive when showing unselectable points
-      />
+      {/* A vertical line at the stamp, created only where the view shows it:
+          each is a line and material of its own, and a row can hold hundreds. */}
+      {showsLine && (
+        <Line
+          points={[
+            [renderStamp, height / -2 + 1, lineDepth],
+            [renderStamp, height / 2 - 1, lineDepth],
+          ]}
+          color={lineColor}
+          lineWidth={2.5}
+          raycast={() => null}
+          // Lines are non-interactive when showing unselectable points
+        />
+      )}
     </group>
   );
 });
