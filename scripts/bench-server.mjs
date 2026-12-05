@@ -29,13 +29,33 @@ const safe = (value) =>
     .replace(/[^A-Za-z0-9_-]/g, "-")
     .slice(0, 64);
 const inside = (path, dir) => path === dir || path.startsWith(dir + sep);
+// A run's results are tens of kilobytes; anything far larger is not one, and
+// buffering it unbounded would let one client exhaust the server's memory.
+const MAX_BODY_BYTES = 1024 * 1024;
 
 createServer((req, res) => {
-  const url = new URL(req.url ?? "/", "http://localhost");
+  let url;
+  try {
+    url = new URL(req.url ?? "/", "http://localhost");
+  } catch {
+    res.writeHead(400).end();
+    return;
+  }
   if (req.method === "POST" && url.pathname === "/results") {
     let body = "";
-    req.on("data", (chunk) => (body += chunk));
+    let tooLarge = false;
+    req.on("data", (chunk) => {
+      if (tooLarge) return;
+      body += chunk;
+      if (body.length > MAX_BODY_BYTES) {
+        tooLarge = true;
+        body = "";
+        res.writeHead(413, { connection: "close" }).end();
+        req.destroy();
+      }
+    });
     req.on("end", () => {
+      if (tooLarge) return;
       try {
         const run = JSON.parse(body);
         const env = run.environment;
