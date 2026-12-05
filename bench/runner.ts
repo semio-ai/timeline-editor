@@ -9,6 +9,8 @@
  * (`elementFromPoint`), so the timeline's own hit testing and handlers run.
  */
 
+import { calculatePaddedFrustum } from "../src/viewport-utils";
+
 /** One scenario's measurements. */
 export interface StepResult {
   name: string;
@@ -292,8 +294,15 @@ function firstRowY(): number {
 
 const FIRST_ROW = "default/main/track-joint-0";
 
+/**
+ * Where a stamp is drawn on the canvas. The camera pads the data viewport on
+ * both sides (`calculatePaddedFrustum`), so mapping the viewport straight
+ * onto the canvas's width lands off a key, by more the further it is from
+ * the middle.
+ */
 function stampToX(stamp: number, canvas: DOMRect, viewport: [number, number]): number {
-  return canvas.left + ((stamp - viewport[0]) / (viewport[1] - viewport[0])) * canvas.width;
+  const { left, right } = calculatePaddedFrustum(viewport, canvas.width);
+  return canvas.left + ((stamp - left) / (right - left)) * canvas.width;
 }
 
 // --- The run --------------------------------------------------------------

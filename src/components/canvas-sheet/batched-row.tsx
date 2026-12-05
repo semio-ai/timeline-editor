@@ -288,11 +288,15 @@ export const BatchedRow = memo(function BatchedRow({
     },
     [keyOrder, scaleX, segmentSpans, segments],
   );
+  // Whether the promoted set last changed for a pointer hovering over the row,
+  // rather than for a press: only a hovering pointer can rest on a key.
+  const hovering = useRef(false);
   const handlePointerMove = useCallback(
     (event: ThreeEvent<PointerEvent>) => {
       // Held while a button is down and through a drag, so the key under a
       // press, and the one being dragged, stay mounted until it ends.
       if (dragging || event.buttons !== 0) return;
+      hovering.current = event.nativeEvent.pointerType !== "touch";
       promoteNear(event.point.x);
     },
     [dragging, promoteNear],
@@ -304,6 +308,23 @@ export const BatchedRow = memo(function BatchedRow({
   const invalidate = useThree((state) => state.invalidate);
   const replay = useRef<(() => void) | null>(null);
   useEffect(() => () => replay.current?.(), []);
+
+  // A move that lands straight on a batched key is hit-tested before that key
+  // is mounted, and a pointer resting there sends no further move, so the key
+  // would show no hover until the pointer moved again. Once the newly mounted
+  // keys have drawn, the last pointer event is hit-tested again. A press's
+  // replay already hands the press to them, and a touch has no hover to show,
+  // so those are left alone.
+  const updatePointer = useThree((state) => state.events.update);
+  useEffect(() => {
+    if (promoted.keys.size === 0 && promoted.segments.size === 0) return;
+    let frame = requestAnimationFrame(() => {
+      frame = requestAnimationFrame(() => {
+        if (hovering.current && !replay.current) updatePointer?.();
+      });
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [promoted, updatePointer]);
 
   // A press the real keys and segments did not take reaches the probe. When
   // it lands on a key's hexagon or on the curve, what it landed on was still
@@ -352,6 +373,7 @@ export const BatchedRow = memo(function BatchedRow({
       }
       if (keyId === undefined && segmentId === undefined) return;
       event.stopPropagation();
+      hovering.current = false;
       promoteNear(local.x, { keyId, segmentId });
       replay.current = replayPress(connected, event.nativeEvent, invalidate, () => {
         replay.current = null;
