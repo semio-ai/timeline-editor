@@ -14,6 +14,7 @@ import type { Keypoint, TransitionPairing } from "../data/keypoint";
 import type { Track } from "../data/track";
 import type { DiffOp, SelectionCleanup, TrackDiffOp } from "./diff";
 import type { WorldCP } from "./segment-geometry";
+import type { SelectionState } from "./selection-state";
 
 /** Axis constraint for drags. */
 export type DragAxis = "horizontal" | "vertical" | "both";
@@ -110,6 +111,8 @@ export interface DragState {
   valueTargets?: Record<string, ValueDragTarget>;
   /** The id the host gave a value drag, so it can tell its drag from one that replaced it. */
   valueDragId?: string;
+  /** The selection a value drag gives back when it ends ({@link ValueDragsStartInput.restoreSelection}). */
+  valueSelectionBefore?: SelectionState;
   /**
    * Canonical track snapshots at drag start. Preview overlays deltas onto these without mutating
    * the live tracks.
@@ -215,6 +218,12 @@ export interface ValueDragTrackInput {
   rowId: string;
   /** Optional override for the track's value scale, as on {@link ValueDragStartInput}. */
   valueScale?: ValueScale;
+  /**
+   * The transitions of the key the drag inserts when the track holds no key
+   * yet, for a host whose first key on a track has transitions of its own.
+   * Without them the key takes the new-key transition preferences.
+   */
+  firstKeyTransitions?: Keypoint<RawValue>["transitions"];
 }
 
 /**
@@ -240,6 +249,12 @@ export interface ValueDragsStartInput {
   tracks: ValueDragTrackInput[];
   /** An id for the drag, kept on its `dragState` as `valueDragId`. */
   dragId?: string;
+  /**
+   * Whether the drag gives the selection back as it found it when it ends,
+   * for a gesture made outside the timeline. The drag selects the keys it
+   * sets while it runs either way: its preview is the selection's.
+   */
+  restoreSelection?: boolean;
 }
 
 /** Payload for updating a value drag over several tracks. */

@@ -96,6 +96,7 @@ const buildSeedInsertDiffs = (
   worldStamp: number,
   instanceId: string,
   localStamp: number | undefined,
+  firstKeyTransitions: SimpleKeypoint["transitions"],
 ): SeedInsertionResult | undefined => {
   const seededTrack: SimpleTrack = {
     ...track,
@@ -136,6 +137,8 @@ const buildSeedInsertDiffs = (
   // A host keying at a local stamp it holds exactly gets the key there, not at
   // that stamp's round trip through world time.
   if (localStamp !== undefined) inserted.stamp = localStamp;
+  if (track.points.length === 0 && firstKeyTransitions)
+    inserted.transitions = cloneTransitionInfo(firstKeyTransitions);
 
   const diffs: TrackDiffOp[] = [];
   const baseById = new Map(track.points.map((point) => [point.id, point]));
@@ -338,6 +341,7 @@ const resolveValueTrack = (
       input.worldStamp,
       input.instanceId,
       input.localStamp,
+      entry.firstKeyTransitions as SimpleKeypoint["transitions"],
     );
     if (!seedInsertion) return undefined;
     keypoint = seedInsertion.inserted;
@@ -425,6 +429,7 @@ export function startValueDrags(state: AnimationData, input: ValueDragsStartInpu
     valueTargets: {},
     trackSnapshots: {},
     ...(input.dragId !== undefined ? { valueDragId: input.dragId } : {}),
+    ...(input.restoreSelection ? { valueSelectionBefore: state.selectionState } : {}),
   };
 }
 
@@ -441,12 +446,35 @@ export function startValueDrag(state: AnimationData, input: ValueDragStartInput)
 const sameKeys = (left: readonly string[], right: readonly string[]): boolean =>
   left.length === right.length && left.every((key, index) => key === right[index]);
 
+/** The selection a value drag's preview reads: the key of each track it sets, anchored on its anchor. */
+const valueDragSelection = (dragState: DragState): SelectionState => {
+  const keypoints = new Map<string, Set<string>>();
+  for (const [trackId, target] of Object.entries(dragState.valueTargets ?? {}))
+    keypoints.set(trackId, new Set([target.keypointId]));
+  return {
+    instanceId: dragState.instanceId,
+    keypoints,
+    reference: dragState.anchorFrameId
+      ? { rowId: dragState.anchor.rowId, markerId: dragState.anchorFrameId }
+      : null,
+  };
+};
+
+/** Whether the selection still holds every key a value drag sets, on the drag's instance. */
+const selectionHoldsDrag = (selection: SelectionState, dragState: DragState): boolean =>
+  selection.instanceId === dragState.instanceId &&
+  Object.entries(dragState.valueTargets ?? {}).every(([trackId, target]) =>
+    selection.keypoints.get(trackId)?.has(target.keypointId),
+  );
+
 /**
  * Set the value of each track of the active value drag. The tracks given a
  * value are the drag: their keys are what the derived snapshot previews (from
  * `trackSnapshots`, with the inserted keys in place) and what the selection
  * holds, and the first of them anchors the drag. These are rebuilt only when
- * the set of tracks with a value changes; otherwise only the values move.
+ * the set of tracks with a value changes; otherwise only the values move. A
+ * selection changed while the drag runs (a deselect) is set back to the
+ * drag's keys, since the preview is the selection's.
  */
 export function updateValueDrags(state: AnimationData, input: ValueDragsUpdateInput): void {
   const current = state.dragState;
@@ -469,6 +497,8 @@ export function updateValueDrags(state: AnimationData, input: ValueDragsUpdateIn
   const valuedIds = valued.map(({ trackId }) => trackId);
   if (sameKeys(Object.keys(current.valueTargets ?? {}), valuedIds)) {
     state.dragState = { ...current, modifiers, valueTargets };
+    if (!selectionHoldsDrag(state.selectionState, state.dragState))
+      state.selectionState = valueDragSelection(state.dragState);
     return;
   }
 
@@ -571,16 +601,22 @@ export function commitValueDrag(state: AnimationData): void {
     return;
   }
 
-  const selection = state.selectionState;
+  const restore = state.dragState?.valueSelectionBefore ?? dragState.valueSelectionBefore;
   const targets = dragState.valueTargets ?? {};
   const valued = dragState.valueTracks.filter(({ trackId }) => targets[trackId] !== undefined);
-  if (valued.length === 0 || selection.instanceId !== dragState.instanceId) {
-    state.dragState = undefined;
+  if (valued.length === 0) {
+    endValueDrag(state, restore);
     return;
   }
 
+  // The drag writes every key it was given a value for. A selection changed
+  // since the last update (a deselect) is set back to the drag's keys, and
+  // the snapshot's diffs, projected under the other selection, are not used.
+  const held = selectionHoldsDrag(state.selectionState, dragState);
+  if (!held) state.selectionState = valueDragSelection(dragState);
+  const selection = state.selectionState;
   const pendingByTrack = new Map<string, TrackDiffOp[]>();
-  (dragState.pendingDiffs ?? []).forEach((diff) => {
+  (held ? (dragState.pendingDiffs ?? []) : []).forEach((diff) => {
     if (diff.type === "handle") return;
     const list = pendingByTrack.get(diff.trackId) ?? [];
     list.push(diff);
@@ -592,9 +628,7 @@ export function commitValueDrag(state: AnimationData): void {
 
   for (const entry of valued) {
     const track = state.tracks[entry.trackId];
-    // A key let go of mid-drag (the selection replaced) is shown at its
-    // stored value, so it is not written, nor is the key the drag would insert.
-    if (!track || !selection.keypoints.get(entry.trackId)?.has(entry.keypointId)) continue;
+    if (!track) continue;
     let diffs = pendingByTrack.get(entry.trackId);
     if (!diffs) {
       const constraintBounds = constraintBoundsOf(state, entry.trackId);
@@ -622,12 +656,29 @@ export function commitValueDrag(state: AnimationData): void {
     if (selected.size === 0) selection.keypoints.delete(trackId);
   });
 
+  endValueDrag(state, restore);
+}
+
+/**
+ * Clears the value drag, giving back the selection it found, when it was
+ * asked to, without the keys that no longer exist.
+ */
+function endValueDrag(state: AnimationData, restore: SelectionState | undefined): void {
   state.dragState = undefined;
+  if (!restore) return;
+  const keypoints = new Map<string, Set<string>>();
+  restore.keypoints.forEach((ids, trackId) => {
+    const existing = new Set(state.tracks[trackId]?.points.map((point) => point.id) ?? []);
+    const kept = new Set([...ids].filter((id) => existing.has(id)));
+    if (kept.size > 0) keypoints.set(trackId, kept);
+  });
+  state.selectionState = { ...restore, keypoints };
 }
 
 /**
  * Cancel the active value drag. The stored tracks were never touched, so
- * nothing is written; a selection holding a key the drag inserted is cleared,
+ * nothing is written. The selection the drag found is given back when it was
+ * asked to; otherwise a selection holding a key the drag inserted is cleared,
  * since that key no longer exists.
  */
 export function cancelValueDrag(state: AnimationData): void {
@@ -636,11 +687,14 @@ export function cancelValueDrag(state: AnimationData): void {
     return;
   }
 
-  if (current.insertedKeypoint || current.valueTracks?.some(insertedAndShown(current))) {
+  if (
+    !current.valueSelectionBefore &&
+    (current.insertedKeypoint || current.valueTracks?.some(insertedAndShown(current)))
+  ) {
     state.selectionState = clearSelection(state.selectionState);
   }
 
-  state.dragState = undefined;
+  endValueDrag(state, current.valueSelectionBefore);
 }
 
 const insertedAndShown =

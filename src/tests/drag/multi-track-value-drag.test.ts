@@ -9,6 +9,8 @@ import {
   TRACK_IDS,
 } from "../../test-fixtures/animation-store-factory";
 import { flushMicrotasks } from "../utils/flush-microtasks";
+import { clearSelection } from "../../functions/selection-state-manager";
+import { StandardTransitionType } from "../../types";
 
 const MODS = { alt: false, shift: false, meta: false };
 const rowOf = (trackId: string) =>
@@ -198,7 +200,7 @@ describe("a value drag over several tracks", () => {
     expect(tracks[TRACK_IDS.SCALE].points.find((point) => point.id === key.id)?.value).toBe(4);
   });
 
-  it("cancels back to the tracks and selection it began from", async () => {
+  it("cancels back to the tracks it began from, letting go of the key it inserted", async () => {
     const store = await setup();
     const key = stampOfScaleKey(store);
     const tracks = store.getState().tracks;
@@ -216,6 +218,95 @@ describe("a value drag over several tracks", () => {
     // A selection holding the key the drag inserted is let go, since the key is gone.
     expect(store.getState().selectionState.keypoints.size).toBe(0);
     expect(previewOf(store, TRACK_IDS.OPACITY)).toBeUndefined();
+  });
+
+  it("writes and shows every key it was given a value for after a deselect mid-drag", async () => {
+    const store = await setup();
+    const key = stampOfScaleKey(store);
+    start(store, key.stamp);
+    const values = { [TRACK_IDS.SCALE]: 0.25, [TRACK_IDS.OPACITY]: 0.75 };
+    store.getState().updateValueDrags({ values, modifiers: MODS });
+    store.setState({ selectionState: clearSelection(store.getState().selectionState) });
+    // The next move shows the drag again.
+    store.getState().updateValueDrags({ values, modifiers: MODS });
+    await flushMicrotasks();
+    expect(previewOf(store, TRACK_IDS.SCALE)?.find((point) => point.id === key.id)?.value).toBe(
+      0.25,
+    );
+    // A commit with no move after the deselect writes every key as well.
+    store.setState({ selectionState: clearSelection(store.getState().selectionState) });
+    store.getState().commitValueDrag();
+    const tracks = store.getState().tracks;
+    expect(tracks[TRACK_IDS.SCALE].points.find((point) => point.id === key.id)?.value).toBe(0.25);
+    expect(tracks[TRACK_IDS.OPACITY].points.find((point) => point.stamp === key.stamp)?.value).toBe(
+      0.75,
+    );
+  });
+
+  it.each(["commit", "cancel"] as const)(
+    "gives the selection back as it found it on %s when asked to",
+    async (end) => {
+      const store = await setup();
+      const key = stampOfScaleKey(store);
+      const held = store.getState().tracks[TRACK_IDS.SCALE].points[0];
+      expect(held.id).not.toBe(key.id);
+      store.setState({
+        selectionState: {
+          instanceId: INSTANCE_IDS.ALPHA_SHARED,
+          keypoints: new Map([[TRACK_IDS.SCALE, new Set([held.id])]]),
+          reference: null,
+        },
+      });
+      start(store, key.stamp, { restoreSelection: true });
+      store.getState().updateValueDrags({
+        values: { [TRACK_IDS.SCALE]: 0.25, [TRACK_IDS.OPACITY]: 0.75 },
+        modifiers: MODS,
+      });
+      // The drag's keys are the selection while it runs.
+      expect(store.getState().selectionState.keypoints.get(TRACK_IDS.SCALE)).toEqual(
+        new Set([key.id]),
+      );
+      if (end === "commit") store.getState().commitValueDrag();
+      else store.getState().cancelValueDrag();
+      const selection = store.getState().selectionState;
+      expect(selection.instanceId).toBe(INSTANCE_IDS.ALPHA_SHARED);
+      expect([...selection.keypoints]).toEqual([[TRACK_IDS.SCALE, new Set([held.id])]]);
+    },
+  );
+
+  it("gives the first key of an empty track the transitions the host names", async () => {
+    const store = await setup(false);
+    const key = stampOfScaleKey(store);
+    const opacity = store.getState().tracks[TRACK_IDS.OPACITY];
+    store.setState({
+      tracks: { ...store.getState().tracks, [opacity.id]: { ...opacity, points: [] } },
+    });
+    const linear = { in: StandardTransitionType.Linear, out: StandardTransitionType.Linear };
+    store.getState().startValueDrags({
+      namespaceId: NAMESPACE_IDS.ALPHA,
+      instanceId: INSTANCE_IDS.ALPHA_SHARED,
+      worldStamp: key.stamp,
+      tracks: [
+        { trackId: TRACK_IDS.SCALE, rowId: rowOf(TRACK_IDS.SCALE), firstKeyTransitions: linear },
+        {
+          trackId: TRACK_IDS.OPACITY,
+          rowId: rowOf(TRACK_IDS.OPACITY),
+          firstKeyTransitions: linear,
+        },
+      ],
+    });
+    store.getState().updateValueDrags({
+      values: { [TRACK_IDS.SCALE]: 0.25, [TRACK_IDS.OPACITY]: 0.75 },
+      modifiers: MODS,
+    });
+    store.getState().commitValueDrag();
+    const tracks = store.getState().tracks;
+    expect(tracks[TRACK_IDS.OPACITY].points).toHaveLength(1);
+    expect(tracks[TRACK_IDS.OPACITY].points[0].transitions).toEqual(linear);
+    // A track that holds keys keeps its key's own transitions.
+    expect(
+      tracks[TRACK_IDS.SCALE].points.find((point) => point.id === key.id)?.transitions,
+    ).not.toEqual(linear);
   });
 
   it("refuses the whole drag when one of its tracks is locked", async () => {
