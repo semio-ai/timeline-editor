@@ -54,8 +54,9 @@ for browser in "${browsers[@]}"; do
       # Close the run's tab, so a build that draws every frame stops before the
       # next run. macOS asks once for permission to control the browser.
       case "$browser" in
-        Safari) osascript -e 'tell application "Safari" to close current tab of front window' >/dev/null 2>&1 || true ;;
-        "Google Chrome") osascript -e 'tell application "Google Chrome" to close active tab of front window' >/dev/null 2>&1 || true ;;
+        # By URL, not the front tab: another window can be in front by now.
+        Safari) osascript -e "tell application \"Safari\" to close (every tab of every window whose URL contains \"localhost:$port/\")" >/dev/null 2>&1 || true ;;
+        "Google Chrome") osascript -e "tell application \"Google Chrome\" to close (every tab of every window whose URL contains \"localhost:$port/\")" >/dev/null 2>&1 || true ;;
       esac
       sleep 3
     done
