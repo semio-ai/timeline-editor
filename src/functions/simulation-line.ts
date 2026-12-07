@@ -68,7 +68,7 @@ function subtract(interval: Interval, holes: readonly Interval[]): Interval[] {
 
 /**
  * The simulation line's colours: Semio's info teal for a simulated stretch
- * and its warning yellow for an invalidated one, each at 70% of its chroma so
+ * and its warning yellow for an invalidated one, each at 65% of its chroma so
  * the line reads as a quiet status beside the ruler's ticks. A light sheet
  * takes the 600 shades' lightness and a dark one the 500 shades', so both
  * stand off their ruler. The yellow keeps the 500 shade's hue in both, since
@@ -78,8 +78,8 @@ export const SIMULATION_LINE_COLORS: Record<
   Theme.Light | Theme.Dark,
   Record<SimulationSpan["state"], string>
 > = {
-  // oklch(60% 0.083 184.7) and oklch(68.1% 0.129 86.0)
-  [Theme.Light]: { simulated: "#3c9086", invalidated: "#bc9224" },
-  // oklch(70.4% 0.098 182.5) and oklch(79.5% 0.129 86.0)
-  [Theme.Dark]: { simulated: "#4db4a5", invalidated: "#e1b650" },
+  // oklch(60% 0.077 184.7) and oklch(68.1% 0.120 86.0)
+  [Theme.Light]: { simulated: "#448f86", invalidated: "#b99333" },
+  // oklch(70.4% 0.091 182.5) and oklch(79.5% 0.120 86.0)
+  [Theme.Dark]: { simulated: "#56b2a4", invalidated: "#deb65a" },
 };
