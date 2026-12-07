@@ -11,6 +11,7 @@ import {
   createDenseAnimationStore,
   INSTANCE_IDS,
   setTimelineFrameloop,
+  type SimulationSpan,
   TrackRender,
   useAnimationStore,
 } from "@semio/timeline-editor";
@@ -38,12 +39,15 @@ function AnimationSheetWithStore({
   storeType = "full",
   evaluate = true,
   trackRender,
+  simulationSpans,
   ...props
 }: AnimationSheetProps & {
   storeType?: "full" | "minimal" | "namespaceA" | "namespaceB" | "dense";
   evaluate?: boolean;
   /** How every view of the sheet draws its tracks, when not the store's default. */
   trackRender?: TrackRender;
+  /** The host's simulation spans, for the line along the top ruler. */
+  simulationSpans?: readonly SimulationSpan[];
 }): ReactNode {
   const [ref, bounds] = useMeasure();
   const values = useMemo(() => valuesDataStore(createValuesStore()), []);
@@ -81,6 +85,11 @@ function AnimationSheetWithStore({
   useEffect(() => {
     (window as unknown as { timelineStore?: AnimationStore }).timelineStore = store;
   }, [store]);
+  useEffect(() => {
+    if (simulationSpans === undefined) return;
+    store.setState({ simulationSpans });
+    return () => store.setState({ simulationSpans: undefined });
+  }, [store, simulationSpans]);
   useEffect(() => {
     if (trackRender === undefined) return;
     for (const viewId of Object.keys(store.getState().editorViews)) {
@@ -196,6 +205,19 @@ export const DenseClip: Story = {
 export const DenseClipSplines: Story = {
   render: () => <AnimationSheetWithStore storeType="dense" trackRender={TrackRender.Spline} />,
 };
+
+/**
+ * The simulation line along the top ruler, as a host streaming a simulation
+ * draws it: simulated to 1.2 s, invalidated past it
+ */
+export const SimulationLine: Story = {
+  render: () => <AnimationSheetWithStore storeType="full" simulationSpans={STREAMING_SPANS} />,
+};
+
+const STREAMING_SPANS: readonly SimulationSpan[] = [
+  { start: 0, end: 1200, state: "simulated" },
+  { start: 1200, end: 4000, state: "invalidated" },
+];
 
 /**
  * Nothing evaluates: curves drawn from the authored Béziers, no values or violations
