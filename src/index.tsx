@@ -1,4 +1,6 @@
 export {
+  ControlSlots,
+  type ControlSlotsProps,
   ControlStripModeToggle,
   TrackPropertiesStrip,
   type TrackPropertiesStripProps,

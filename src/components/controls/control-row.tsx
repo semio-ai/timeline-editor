@@ -77,27 +77,44 @@ export function ControlRow({
           </div>
         )
       }
-      actions={
-        <div
-          style={{
-            display: "grid",
-            gridTemplateColumns: `repeat(${String(SLOT_COUNT)}, ${String(SLOT_SIZE)}px)`,
-            gap: `${String(SLOT_GAP)}px`,
-            alignItems: "center",
-            marginLeft: SLOT_GAP,
-            marginRight: SLOT_GAP + SCROLLBAR_GUTTER,
-          }}
-        >
-          {/* Slot A: options (⋮ dropdown) */}
-          <div className="flex items-center justify-center">{options}</div>
-          {/* Slots B-D: control strip (3 buttons rendered as fragment) */}
-          {controls}
-          {/* Slot E: status */}
-          <div className="flex items-center justify-center" data-testid="row-status">
-            {status}
-          </div>
-        </div>
-      }
+      actions={<ControlSlots options={options} controls={controls} status={status} />}
     />
+  );
+}
+
+export interface ControlSlotsProps {
+  /** Slot A: a row's options menu, or a header's strip mode toggle. */
+  options?: ReactNode;
+  /** Slots B-D: the three-button strip, rendered as a fragment. */
+  controls?: ReactNode;
+  /** Slot E: what a row reports about itself; empty in a header. */
+  status?: ReactNode;
+}
+
+/**
+ * Slots A-E of a control row and the scrollbar gutter after them, flush to
+ * the right edge of whatever holds them. A header above a control list lays
+ * its buttons on these too, so each stands over the matching button in every
+ * row: it must end them at the edge the rows' slots end at, so it carries the
+ * same `pr-0.5` every control row is rendered with.
+ */
+export function ControlSlots({ options, controls, status }: ControlSlotsProps) {
+  return (
+    <div
+      style={{
+        display: "grid",
+        gridTemplateColumns: `repeat(${String(SLOT_COUNT)}, ${String(SLOT_SIZE)}px)`,
+        gap: `${String(SLOT_GAP)}px`,
+        alignItems: "center",
+        marginLeft: SLOT_GAP,
+        marginRight: SLOT_GAP + SCROLLBAR_GUTTER,
+      }}
+    >
+      <div className="flex items-center justify-center">{options}</div>
+      {controls}
+      <div className="flex items-center justify-center" data-testid="row-status">
+        {status}
+      </div>
+    </div>
   );
 }
