@@ -39,6 +39,7 @@ import type { SimpleKeypoint, SimpleRawValue, SimpleTrack } from "./types/data/s
 import type { TrackEvaluator } from "./functions/track-curve";
 import type { FeedbackProvider } from "./functions/feedback-provider";
 import type { MetaCurve } from "./types/data/meta-curve";
+import type { SimulationSpan } from "./types/data/simulation-span";
 import type { EmphasisTarget } from "./functions/emphasis";
 
 export { TransitionDirective };
@@ -278,6 +279,14 @@ export interface AnimationData {
    * violations come and go. The editor only reads it.
    */
   hostEntityViolations?: Partial<Record<string, Violation[]>>;
+  /**
+   * How far the host's simulation of the timeline's motion follows it: the
+   * stretches it simulates, each simulated or invalidated, on the timeline's
+   * clock. The top ruler draws them as a line along its foot, an invalidated
+   * stretch over a simulated one where they overlap; with none, it draws no
+   * line. The editor only reads it.
+   */
+  simulationSpans?: readonly SimulationSpan[];
   /**
    * The kinds of violation the host could not check, each with why: torque on
    * a robot whose GLB gives no masses, say. The toolbar's Types menu marks

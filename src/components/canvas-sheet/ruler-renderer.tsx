@@ -20,6 +20,7 @@ import { TrackText } from "./shared/track-text";
 import { HoverMarker } from "./overlays/hover-marker";
 import { PlayheadCart } from "./overlays/playhead-cart";
 import { BoundsCart } from "./overlays/bounds-cart";
+import { SimulationLine } from "./overlays/simulation-line";
 import { FrustumBackground } from "./frustum-background";
 
 interface RulerRendererProps {
@@ -241,6 +242,8 @@ export const RulerRenderer = memo(function RulerRenderer({
         z={-0.5}
         pointerEvents={{ ...playbackGestures, onContextMenu }}
       />
+
+      {side === "top" && <SimulationLine height={hudHeightWorld} theme={theme} />}
 
       <HoverMarker height={hudHeightWorld} theme={theme} />
       <PlayheadCart
