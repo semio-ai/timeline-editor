@@ -13,6 +13,7 @@ import {
   withBounce,
   withLooping,
 } from "../player/player";
+import { createPlayerStore } from "../player/player-store";
 
 describe("Player", () => {
   let player: Player;
@@ -269,5 +270,25 @@ describe("Player", () => {
       const loopingPlayer = withLooping(modifiedPlayer, false);
       expect(loopingPlayer.speed).toBe(3);
     });
+  });
+});
+
+describe("the player store", () => {
+  it("tells a playhead being dragged from one taken elsewhere at once", () => {
+    const store = createPlayerStore();
+    const seen: [stamp: number, scrubbing: boolean | undefined][] = [];
+    // What a host that follows the player reads as the playhead changes.
+    store.subscribe(
+      (state) => state.player.stamp,
+      (stamp) => seen.push([stamp, store.getState().scrubbing]),
+    );
+    store.getState().resetPlayer(100, { scrubbing: true });
+    store.getState().resetPlayer(200, { scrubbing: true });
+    store.getState().resetPlayer(900);
+    expect(seen).toEqual([
+      [100, true],
+      [200, true],
+      [900, false],
+    ]);
   });
 });

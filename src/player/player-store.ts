@@ -43,6 +43,11 @@ export interface PlayerData {
    * while nothing is waited for.
    */
   waitingFor?: string;
+  /**
+   * Whether the playhead was last put where it is by a drag, which sends it
+   * through every place on its way, rather than taken there at once.
+   */
+  scrubbing?: boolean;
 }
 
 /**
@@ -57,8 +62,11 @@ export interface PlayerActions {
   updateDirection: (direction: PlayerDirection) => void;
   /** Reverses the current playback direction */
   reverseDirection: () => void;
-  /** Resets the player to initial state or specified time */
-  resetPlayer: (time?: number) => void;
+  /**
+   * Resets the player to initial state or specified time. With `scrubbing`, as
+   * one move of a playhead being dragged.
+   */
+  resetPlayer: (time?: number, options?: { scrubbing?: boolean }) => void;
   /** Plays the animation */
   playPlayer: (speed?: number, direction?: PlayerDirection) => void;
   /** Pauses the animation */
@@ -127,8 +135,8 @@ export const PlayerSlice = (set: PlayerStoreSetter) => ({
     }));
   },
   // Set the time of the animation
-  resetPlayer: (time?: number) => {
-    set((state: PlayerData) => ({ player: reset(state.player, time) }));
+  resetPlayer: (time?: number, { scrubbing = false }: { scrubbing?: boolean } = {}) => {
+    set((state: PlayerData) => ({ player: reset(state.player, time), scrubbing }));
   },
   // Play the animation
   playPlayer: (speed?: number, direction?: PlayerDirection) => {
