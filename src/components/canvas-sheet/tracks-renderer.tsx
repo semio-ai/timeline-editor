@@ -20,6 +20,7 @@ import {
 import { DataRenderer } from "./data-renderer";
 import { SharedSplineBackground } from "./shared-spline-background";
 import { HoverMarker } from "./overlays/hover-marker";
+import { DevicePlayheadMarkers } from "./overlays/device-playhead-markers";
 import { PlayheadMarker } from "./overlays/playhead-marker";
 import { FrustumBackground } from "./frustum-background";
 import { BoundsOverlay } from "./overlays/bounds-overlay";
@@ -349,6 +350,7 @@ export const TracksRenderer = memo(function TracksRenderer({
 
         <TickBackground height={availableHeight} theme={theme} />
         <HoverMarker height={availableHeight} theme={theme} />
+        <DevicePlayheadMarkers height={availableHeight} />
         <PlayheadMarker height={availableHeight} theme={theme} />
         <BoundsOverlay height={availableHeight} theme={theme} />
         <BoxSelectOverlay origin="tracks" />
