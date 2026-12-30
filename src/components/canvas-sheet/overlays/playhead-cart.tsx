@@ -219,9 +219,9 @@ export const PlayheadCart = memo(function PlayheadCart({
     },
     onDrag: (position, altKey) => {
       if (altKey || altPressed) {
-        resetPlayer(position);
+        resetPlayer(position, { scrubbing: true });
       } else {
-        resetPlayer(closestFrame(position, framerate));
+        resetPlayer(closestFrame(position, framerate), { scrubbing: true });
       }
     },
     onDragEnd: () => {

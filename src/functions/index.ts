@@ -50,3 +50,4 @@ export * from "./recorder";
 export * from "./stored-animation-format";
 export * from "./migrate-animation-format";
 export * from "./handle-pointer-delta";
+export * from "./is-pausable";

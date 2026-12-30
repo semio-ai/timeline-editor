@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 import { Button, Icon } from "@semio/ui";
 import { useShallow } from "zustand/react/shallow";
 import { useAnimationStore } from "../hooks";
+import { isPausable } from "../functions/is-pausable";
 import { shownWaitingFor } from "../functions/shown-waiting-for";
 import { SemanticTime } from "../types";
 import { AnimationData } from "../store-types";
@@ -12,11 +13,11 @@ import { SkipButton } from "./skip-button";
 export function TimeControls(): ReactNode {
   const previews = useAnimationStore(useShallow((state: AnimationData) => state.previews));
   const nonHoverPreviews = previews.filter((p) => p.semanticTime !== SemanticTime.Hover);
-  const { playPlayer, pausePlayer, running, waitingFor } = usePlayer(
+  const { playPlayer, pausePlayer, pausable, waitingFor } = usePlayer(
     useShallow((state) => ({
       playPlayer: state.playPlayer,
       pausePlayer: state.pausePlayer,
-      running: state.player.running,
+      pausable: isPausable(state),
       waitingFor: shownWaitingFor(state),
     })),
   );
@@ -49,14 +50,14 @@ export function TimeControls(): ReactNode {
       <Button
         size="fit"
         onClick={() => {
-          if (running) {
+          if (pausable) {
             pausePlayer();
           } else {
             playPlayer();
           }
         }}
         leftIcon={
-          running ? (
+          pausable ? (
             <Icon name="playback-pause" size="none" className="size-[14px]" />
           ) : (
             <Icon name="playback-play" size="none" className="size-[14px]" />
