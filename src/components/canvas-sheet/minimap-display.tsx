@@ -19,6 +19,7 @@ import {
 } from "../../viewport-state";
 import { buildMinimapMenuItems } from "./context-menus";
 import { HoverMarker } from "./overlays/hover-marker";
+import { DevicePlayheadMarkers } from "./overlays/device-playhead-markers";
 import { PlayheadMarker } from "./overlays/playhead-marker";
 import { FrustumBackground } from "./frustum-background";
 import { BoundsOverlay } from "./overlays/bounds-overlay";
@@ -298,6 +299,7 @@ export const MinimapDisplay = memo(function MinimapDisplay({
 
       <TickBackground height={height} theme={theme} opacity={0.1} />
       <HoverMarker height={height} theme={theme} />
+      <DevicePlayheadMarkers height={height} />
       <PlayheadMarker height={height} theme={theme} />
       <BoundsOverlay height={height} theme={theme} />
 

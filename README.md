@@ -113,6 +113,30 @@ is ready says so with `updateWaitingFor("Waiting for the arm")`: the time contro
 show the text in place of the time while the player runs, until the host
 clears it with `updateWaitingFor(undefined)`.
 
+`useDevicePlayheadsStore` holds the playheads of devices that play the same
+animation at a time of their own. A sheet of the shared player draws each as a
+line in the device's colour, under its own playhead, and names it in a legend.
+The host decides which devices have one, and may replace them on every frame:
+
+```ts
+import { useDevicePlayheadsStore } from "@semio/timeline-editor";
+
+useDevicePlayheadsStore
+  .getState()
+  .updateDevicePlayheads([{ id: "arm", name: "UR5", color: "#f97316", stamp: 2350 }]);
+useDevicePlayheadsStore.getState().updateDevicePlayheads([]); // none
+```
+
+A host whose devices follow the player locks its runs with
+`updateRunLock("A robot is playing")`, for as long as devices follow it. From Play
+to Pause the store's edits, a change of speed, direction or bounds and a move of
+the playhead then do nothing, whether a control, a shortcut or the host calls
+them; the controls are disabled and give the text as their reason. Looping, bounce
+and Pause still work, and so do hiding, muting and locking a track. The host's own
+history is its own to lock: `runLockOf(usePlayerStore.getState())` is the reason
+while a run is locked, `undefined` otherwise, and `RunLockTooltip` shows it around a
+control of the host's.
+
 A host that moves a device with the playhead reads `scrubbing` as `player.stamp`
 changes: whether the playhead is being dragged, through every place on its way, or
 was taken to that one at once. `resetPlayer(time, { scrubbing: true })` sets it,

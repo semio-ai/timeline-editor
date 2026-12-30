@@ -292,6 +292,17 @@ describe("the player store", () => {
     ]);
   });
 
+  it("takes a playhead for dragged only when the drag moved it", () => {
+    const store = createPlayerStore();
+    store.getState().updateDuration(1000);
+    store.getState().resetPlayer(100);
+    store.getState().updateRunLock("A robot is playing");
+    store.getState().playPlayer();
+    store.getState().resetPlayer(500, { scrubbing: true });
+    expect(store.getState().player.stamp).toBe(100);
+    expect(store.getState().scrubbing).toBe(false);
+  });
+
   it("tells a play that takes a dragged playhead to the start from a drag", () => {
     const store = createPlayerStore();
     store.getState().updateDuration(1000);

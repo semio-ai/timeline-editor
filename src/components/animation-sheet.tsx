@@ -29,6 +29,7 @@ import {
   matchesSourceRowQuery,
   normalizeVisibleSourceRowIds,
 } from "../functions/filter-visible-source-row-ids";
+import { DevicePlayheadsLegend } from "./device-playheads-legend";
 import { EnsureTooltipHost } from "./ensure-tooltip-host";
 // Import existing components that we'll reuse for now
 import { TimelineControl } from "./timeline-control";
@@ -721,6 +722,9 @@ function InnerSheet({
                         />
                       )}
                     </div>
+
+                    {/* Over the main canvas and the minimap (rows 4-6, col 2), clipped to them. */}
+                    <DevicePlayheadsLegend />
 
                     {/* Time Controls - Row 5 */}
                     <div

@@ -7,6 +7,7 @@ export {
   AnimatableNumberField,
   TrackControl,
   RowNoticeContext,
+  RunLockTooltip,
   KeyStrip,
   MotionCubicBezierLine,
   MotionCubicBezierFill,
@@ -15,6 +16,7 @@ export {
   type AnimatableNumberFieldProps,
   type KeyStripProps,
   type RowNotice,
+  type RunLockTooltipProps,
   type MotionCubicBezierLineProps,
   type MotionCubicBezierFillProps,
 } from "./components";
@@ -60,5 +62,12 @@ export {
   PlayerSlice,
   type PlayerStore,
   type PlayerStoreSetter,
+  runLockOf,
   usePlayerStore,
 } from "./player/player-store";
+export {
+  type DevicePlayhead,
+  type DevicePlayheadsActions,
+  type DevicePlayheadsData,
+  useDevicePlayheadsStore,
+} from "./player/device-playheads-store";

@@ -44,6 +44,13 @@ export interface PlayerData {
    */
   waitingFor?: string;
   /**
+   * Why a play may not be changed while it runs, as its host words it: a host
+   * whose devices follow the player states it for as long as they do. While it is
+   * stated and the player runs, the animation, its history and the transport are
+   * locked (see {@link runLockOf}); looping, bounce and Pause are not.
+   */
+  runLock?: string;
+  /**
    * Whether the playhead was last put where it is by a drag, which sends it
    * through every place on its way, rather than taken there at once. A play
    * ends it.
@@ -58,33 +65,46 @@ export interface PlayerData {
 }
 
 /**
+ * The reason a player's run is locked: its {@link PlayerData.runLock} while it runs,
+ * from the press of Play to Pause; `undefined` when nothing is locked.
+ *
+ * Every action the lock covers reads it here, and so does every control that
+ * offers one, so a control is disabled exactly when its action would do nothing.
+ */
+export function runLockOf(state: PlayerData): string | undefined {
+  return state.player.running ? state.runLock : undefined;
+}
+
+/**
  * Actions available for controlling the player
  */
 export interface PlayerActions {
-  /** Updates the total duration of the animation */
+  /** Updates the total duration of the animation. Does nothing while the run is locked */
   updateDuration: (duration: number) => void;
-  /** Updates the playback speed */
+  /** Updates the playback speed. Does nothing while the run is locked */
   updateSpeed: (speed: number) => void;
-  /** Updates the playback direction */
+  /** Updates the playback direction. Does nothing while the run is locked */
   updateDirection: (direction: PlayerDirection) => void;
-  /** Reverses the current playback direction */
+  /** Reverses the current playback direction. Does nothing while the run is locked */
   reverseDirection: () => void;
   /**
    * Resets the player to initial state or specified time. With `scrubbing`, as
-   * one move of a playhead being dragged.
+   * one move of a playhead being dragged. Does nothing while the run is locked
    */
   resetPlayer: (time?: number, options?: { scrubbing?: boolean }) => void;
-  /** Plays the animation */
+  /** Plays the animation. Does nothing while the run is locked */
   playPlayer: (speed?: number, direction?: PlayerDirection) => void;
   /** Pauses the animation, or, once it is paused, stops what the host still moves to the playhead */
   pausePlayer: () => void;
   /** States what a play that has not started waits for, `undefined` once it does not */
   updateWaitingFor: (waitingFor: string | undefined) => void;
+  /** States why a run may not be changed, `undefined` once it may (see {@link runLockOf}) */
+  updateRunLock: (runLock: string | undefined) => void;
   /** States how to stop what the host moves to the playhead of a paused player, `undefined` once nothing moves */
   updateStopMotion: (stopMotion: (() => void) | undefined) => void;
-  /** Sets the player bounds */
+  /** Sets the player bounds. Does nothing while the run is locked */
   updatePlayerBounds: (start: number, end: number) => void;
-  /** Updates one bound of the player */
+  /** Updates one bound of the player. Does nothing while the run is locked */
   updatePlayerBound: (bound: "start" | "end", time?: number) => void;
   /** Update the player bounce setting */
   updateBounce: (bounce: boolean) => void;
@@ -102,6 +122,17 @@ export type PlayerStoreSetter = (
   replace?: false,
 ) => void;
 
+/** Changes the player, unless its run is locked. */
+function changeUnlocked(
+  set: PlayerStoreSetter,
+  change: (player: Player) => Player,
+  along: Pick<PlayerData, "scrubbing"> = {},
+): void {
+  set((state) =>
+    runLockOf(state) !== undefined ? state : { player: change(state.player), ...along },
+  );
+}
+
 export const PlayerSlice = (set: PlayerStoreSetter) => ({
   player: newPlayer(),
   // Set the duration of the player. Also rescales bounds if they were at
@@ -110,16 +141,17 @@ export const PlayerSlice = (set: PlayerStoreSetter) => ({
   // atomic conditional write. Viewport rescaling is handled separately by
   // the viewport-follow subscription.
   updateDuration: (duration: number) => {
-    set(
-      produce((state: PlayerData) => {
-        const oldDuration = state.player.duration;
-        state.player.duration = duration;
+    changeUnlocked(
+      set,
+      produce((player: Player) => {
+        const oldDuration = player.duration;
+        player.duration = duration;
         // Scale bounds proportionally if they matched the old duration
         if (oldDuration > 0 && duration > 0) {
-          const b = state.player.bounds;
+          const b = player.bounds;
           // Only rescale if bounds appear to be at the default [0, oldDuration]
           if (Math.abs(b[1] - oldDuration) < 1) {
-            state.player.bounds = [b[0], duration];
+            player.bounds = [b[0], duration];
           }
         }
       }),
@@ -127,32 +159,23 @@ export const PlayerSlice = (set: PlayerStoreSetter) => ({
   },
   // Set the speed of the animation playback
   updateSpeed: (speed: number) => {
-    set((state: PlayerData) => ({
-      player: withSpeed(state.player, speed),
-    }));
+    changeUnlocked(set, (player) => withSpeed(player, speed));
   },
   // Set the direction of the animation playback
   updateDirection: (direction: PlayerDirection) => {
-    set((state: PlayerData) => ({
-      player: withDirection(state.player, direction),
-    }));
+    changeUnlocked(set, (player) => withDirection(player, direction));
   },
   // Reverse the current direction of the animation playback
   reverseDirection: () => {
-    set((state: PlayerData) => ({
-      player: reversed(state.player),
-    }));
+    changeUnlocked(set, reversed);
   },
   // Set the time of the animation
   resetPlayer: (time?: number, { scrubbing = false }: { scrubbing?: boolean } = {}) => {
-    set((state: PlayerData) => ({ player: reset(state.player, time), scrubbing }));
+    changeUnlocked(set, (player) => reset(player, time), { scrubbing });
   },
   // Play the animation
   playPlayer: (speed?: number, direction?: PlayerDirection) => {
-    set((state: PlayerData) => ({
-      player: play(state.player, speed, direction),
-      scrubbing: false,
-    }));
+    changeUnlocked(set, (player) => play(player, speed, direction), { scrubbing: false });
   },
   // Pause the animation
   pausePlayer: () => {
@@ -167,36 +190,24 @@ export const PlayerSlice = (set: PlayerStoreSetter) => ({
   updateWaitingFor: (waitingFor: string | undefined) => {
     set({ waitingFor });
   },
+  // State why a run may not be changed
+  updateRunLock: (runLock: string | undefined) => {
+    set({ runLock });
+  },
   // State how to stop what the host moves to the playhead
   updateStopMotion: (stopMotion: (() => void) | undefined) => {
     set({ stopMotion });
   },
   // Set the player bounds
   updatePlayerBounds: (start: number, end: number) => {
-    set((state: PlayerData) => ({
-      player: withBounds(state.player, [start, end]),
-    }));
+    changeUnlocked(set, (player) => withBounds(player, [start, end]));
   },
+  // Set one bound; past the other, the two swap
   updatePlayerBound: (bound: "start" | "end", time?: number) => {
-    set((state: PlayerData) => {
-      const t = time ?? state.player.stamp;
-      if (bound === "start" && state.player.bounds[1] <= t) {
-        return {
-          player: withBounds(state.player, [state.player.bounds[1], t]),
-        };
-      } else if (bound === "end" && state.player.bounds[0] >= t) {
-        return {
-          player: withBounds(state.player, [t, state.player.bounds[0]]),
-        };
-      } else if (bound === "start") {
-        return {
-          player: withBounds(state.player, [t, state.player.bounds[1]]),
-        };
-      } else {
-        return {
-          player: withBounds(state.player, [state.player.bounds[0], t]),
-        };
-      }
+    changeUnlocked(set, (player) => {
+      const t = time ?? player.stamp;
+      const other = bound === "start" ? player.bounds[1] : player.bounds[0];
+      return withBounds(player, [Math.min(t, other), Math.max(t, other)]);
     });
   },
   updateBounce: (bounce: boolean) => {
