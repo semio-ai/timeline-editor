@@ -68,13 +68,20 @@ export const CanvasCamera = memo(function CanvasCamera({
       fixedRangeRef.current = getContentRange(playerStore.getState().player);
       updateCam();
     };
+    let release: ReturnType<typeof setTimeout> | undefined;
     const holdRange = () => {
+      clearTimeout(release);
       pointerHeld = true;
     };
+    // The release is a drag's last move too, and the drag measures it with this
+    // camera: rescaling before its handlers ran would move the bound again.
     const releaseRange = () => {
       if (!pointerHeld) return;
-      pointerHeld = false;
-      updateFixedRange();
+      clearTimeout(release);
+      release = setTimeout(() => {
+        pointerHeld = false;
+        updateFixedRange();
+      });
     };
 
     updateFixedRange();
@@ -85,11 +92,12 @@ export const CanvasCamera = memo(function CanvasCamera({
     const unsubDuration = playerStore.subscribe((s) => s.player.duration, updateFixedRange);
     const unsubBounds = playerStore.subscribe((s) => s.player.bounds, updateFixedRange);
     // A drag can end outside the canvas, and the canvas's own handlers stop
-    // propagation, so the release is caught on the window before they run.
+    // propagation, so the release is caught on the window, in the capture phase.
     canvas.addEventListener("pointerdown", holdRange, true);
     window.addEventListener("pointerup", releaseRange, true);
     window.addEventListener("pointercancel", releaseRange, true);
     return () => {
+      clearTimeout(release);
       unsubViewport();
       unsubDuration();
       unsubBounds();
