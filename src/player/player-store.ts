@@ -36,6 +36,13 @@ enableMapSet();
 export interface PlayerData {
   /** The player instance containing current state */
   player: Player;
+  /**
+   * What a play that has not started yet waits for, as its host words it: the
+   * player runs from the press of Play, and a host may hold it there until a
+   * device is ready. Shown in place of the time while the player runs; `undefined`
+   * while nothing is waited for.
+   */
+  waitingFor?: string;
 }
 
 /**
@@ -56,6 +63,8 @@ export interface PlayerActions {
   playPlayer: (speed?: number, direction?: PlayerDirection) => void;
   /** Pauses the animation */
   pausePlayer: () => void;
+  /** States what a play that has not started waits for, `undefined` once it does not */
+  updateWaitingFor: (waitingFor: string | undefined) => void;
   /** Sets the player bounds */
   updatePlayerBounds: (start: number, end: number) => void;
   /** Updates one bound of the player */
@@ -128,6 +137,10 @@ export const PlayerSlice = (set: PlayerStoreSetter) => ({
   // Pause the animation
   pausePlayer: () => {
     set((state: PlayerData) => ({ player: pause(state.player) }));
+  },
+  // State what the play that was pressed waits for
+  updateWaitingFor: (waitingFor: string | undefined) => {
+    set({ waitingFor });
   },
   // Set the player bounds
   updatePlayerBounds: (start: number, end: number) => {
