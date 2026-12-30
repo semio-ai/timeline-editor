@@ -186,6 +186,13 @@ handles in milliseconds and has no engine clip length.
 Playback and viewport are decoupled: pan / zoom / playhead-follow are driven by
 motion values independent of the player tick, so the timeline follows the
 playhead smoothly without re-rendering the React tree on every frame.
+During playback the view scrolls only until the playback bound ahead is in view,
+and holds still while both bounds are.
+
+Times before zero are ordinary: a playback bound, the playhead and a seek can all
+be negative. The timeline states them on the player store as they are and never
+clamps them, so a host that advances the playhead must loop to `bounds[0]` and
+seek to `stamp` even when they are negative.
 
 ## Canvas render loop
 
