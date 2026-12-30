@@ -118,6 +118,8 @@ export function TrackControlMenuContent({
   const isSingleTrack = trackIds.length === 1;
   const disabled = playing || allReadonly;
   const propertyDisabled = propertiesDisabled ?? playing;
+  // A host that says itself whether these are off has not turned them off for the run.
+  const propertyReason = propertiesDisabled === undefined ? runLock : undefined;
   const lockActionIcon = locked ? "unlock" : "lock";
 
   return (
@@ -196,7 +198,7 @@ export function TrackControlMenuContent({
       <NestedItem
         closeOnSelect={false}
         disabled={propertyDisabled}
-        description={runLock}
+        description={propertyReason}
         onClick={onToggleVisible}
         left={visible === true ? <Icon name="hide" /> : <Icon name="show" />}
       >
@@ -206,7 +208,7 @@ export function TrackControlMenuContent({
       <NestedItem
         closeOnSelect={false}
         disabled={propertiesDisabled ?? disabled}
-        description={runLock}
+        description={propertyReason}
         onClick={onToggleMuted}
         left={muted ? <Icon name="unmute" /> : <Icon name="mute" />}
       >
@@ -216,7 +218,7 @@ export function TrackControlMenuContent({
       <NestedItem
         closeOnSelect={false}
         disabled={propertyDisabled || readonly}
-        description={runLock}
+        description={propertyReason}
         onClick={onToggleLocked}
         left={
           // Document-readonly always reads as locked visually; user-toggle

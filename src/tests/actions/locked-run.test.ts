@@ -1,7 +1,7 @@
 import { expect, it, vi } from "vitest";
-import type { AnimationActions, AnimationStoreGetter } from "../store-types";
-import { createTestAnimationStore } from "../test-fixtures/animation-store-factory";
-import { editsHeldWhileLocked } from "./locked-run";
+import type { AnimationActions, AnimationStoreGetter } from "../../store-types";
+import { createTestAnimationStore } from "../../test-fixtures/animation-store-factory";
+import { editsHeldWhileLocked } from "../../actions/locked-run";
 
 /**
  * The store's actions that a locked run leaves alone. An action in neither list
