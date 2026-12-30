@@ -6,7 +6,7 @@ import {
   resolveKeyTargets,
   type KeyMenuContext,
 } from "../../../functions/key-edit-targets";
-import { setViewport, requestVerticalFit } from "../../../viewport-state";
+import { fitViewportToBounds, requestVerticalFit } from "../../../viewport-state";
 import { AnimationActionsSection, type PlayerMenuActions } from "./animation-actions";
 import { SelectionActionsSection } from "./selection-actions";
 import { EditActionsSection } from "./edit-actions";
@@ -142,8 +142,8 @@ export function buildMinimapMenuItems(
   animationStore: any,
 ): ReactNode {
   const handleFitToViewport = () => {
-    const s = getAnimationState(animationStore);
-    setViewport(0, Math.max(s.duration, 1000));
+    const { playerStore } = getAnimationState(animationStore);
+    fitViewportToBounds(playerStore.getState().player.bounds);
     requestVerticalFit();
   };
 
