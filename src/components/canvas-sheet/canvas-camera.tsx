@@ -3,7 +3,7 @@ import { useThree } from "@react-three/fiber";
 import { useMotionValueEvent } from "motion/react";
 import { isOrthographicCamera } from "@semio/utils";
 import { calculatePaddedFrustum } from "../../viewport-utils";
-import { viewportMotion } from "../../viewport-state";
+import { getContentRange, viewportMotion } from "../../viewport-state";
 import { useAnimationStore } from "../../hooks/use-animation-store";
 import { useMotionCanvas } from "./shared/motion-canvas-context";
 
@@ -15,8 +15,10 @@ import { useMotionCanvas } from "./shared/motion-canvas-context";
  *
  * - `mode="moving"`: X subscribes to `viewportMotion` (panned/zoomed window).
  *   Used by the top canvas (ruler + timeline).
- * - `mode="fixed"`: X is `[0, max(duration, 1000)]`. Used by the bottom
- *   canvas (minimap + bottom ruler).
+ * - `mode="fixed"`: X is `getContentRange`, whatever the viewport. Used by the
+ *   bottom canvas (minimap + bottom ruler). It keeps its range while a pointer
+ *   is held on the canvas: dragging a bound outward widens the range, and
+ *   rescaling under the drag would carry the handle away from the pointer.
  *
  * Y is pixel-locked: `camera.top = h/2`, `camera.bottom = -h/2`. The main
  * tracks canvas does NOT use this component — its Y is mode-aware (driven
@@ -30,10 +32,12 @@ export const CanvasCamera = memo(function CanvasCamera({
   mode: "moving" | "fixed";
 }) {
   const camera = useThree((s) => s.camera);
+  const canvas = useThree((s) => s.gl.domElement);
   const playerStore = useAnimationStore((state) => state.playerStore);
   const { size: motionSize } = useMotionCanvas();
   const modeRef = useRef(mode);
   modeRef.current = mode;
+  const fixedRangeRef = useRef(getContentRange(playerStore.getState().player));
 
   useEffect(() => {
     if (!isOrthographicCamera(camera)) return;
@@ -44,8 +48,7 @@ export const CanvasCamera = memo(function CanvasCamera({
       if (width <= 0) return;
       let dataVp: [number, number];
       if (modeRef.current === "fixed") {
-        const dur = playerStore.getState().player.duration;
-        dataVp = [0, Math.max(dur, 1000)];
+        dataVp = fixedRangeRef.current;
       } else {
         dataVp = viewportMotion.get();
       }
@@ -59,29 +62,48 @@ export const CanvasCamera = memo(function CanvasCamera({
       camera.updateProjectionMatrix();
     };
 
-    updateCam();
+    let pointerHeld = false;
+    const updateFixedRange = () => {
+      if (pointerHeld) return;
+      fixedRangeRef.current = getContentRange(playerStore.getState().player);
+      updateCam();
+    };
+    const holdRange = () => {
+      pointerHeld = true;
+    };
+    const releaseRange = () => {
+      if (!pointerHeld) return;
+      pointerHeld = false;
+      updateFixedRange();
+    };
+
+    updateFixedRange();
 
     const unsubViewport = viewportMotion.on("change", () => {
       if (modeRef.current === "moving") updateCam();
     });
-    const unsubDuration = playerStore.subscribe(
-      (s) => s.player.duration,
-      () => updateCam(),
-    );
+    const unsubDuration = playerStore.subscribe((s) => s.player.duration, updateFixedRange);
+    const unsubBounds = playerStore.subscribe((s) => s.player.bounds, updateFixedRange);
+    // A drag can end outside the canvas, and the canvas's own handlers stop
+    // propagation, so the release is caught on the window before they run.
+    canvas.addEventListener("pointerdown", holdRange, true);
+    window.addEventListener("pointerup", releaseRange, true);
+    window.addEventListener("pointercancel", releaseRange, true);
     return () => {
       unsubViewport();
       unsubDuration();
+      unsubBounds();
+      canvas.removeEventListener("pointerdown", holdRange, true);
+      window.removeEventListener("pointerup", releaseRange, true);
+      window.removeEventListener("pointercancel", releaseRange, true);
     };
-  }, [camera, motionSize, playerStore]);
+  }, [camera, canvas, motionSize, playerStore]);
 
   // Resize handlers — re-derive camera bounds when the canvas DOM element
   // changes size. Width drives X-frustum padding; height drives pixel-lock.
   useMotionValueEvent(motionSize.width, "change", (width) => {
     if (!isOrthographicCamera(camera) || width <= 0) return;
-    const dataVp =
-      modeRef.current === "fixed"
-        ? ([0, Math.max(playerStore.getState().player.duration, 1000)] as [number, number])
-        : viewportMotion.get();
+    const dataVp = modeRef.current === "fixed" ? fixedRangeRef.current : viewportMotion.get();
     const { left, right } = calculatePaddedFrustum(dataVp, width);
     camera.left = left;
     camera.right = right;

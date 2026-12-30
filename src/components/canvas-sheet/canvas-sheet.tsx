@@ -7,7 +7,7 @@ import { useCanvasFrameloop } from "@semio/utils";
 import { TrackRender } from "../../types";
 import { PanZoomControls } from "../controls/pan-zoom-controls";
 import { calculatePaddedFrustum } from "../../viewport-utils";
-import { viewportMotion } from "../../viewport-state";
+import { getContentRange, viewportMotion } from "../../viewport-state";
 import { AnimationData } from "../../store-types";
 import { useAnimationStore } from "../../hooks";
 import type { VisibleSourceRowIds } from "../../types";
@@ -31,7 +31,7 @@ import { TimelineRenderer } from "./timeline-renderer";
  *     Camera X follows viewport (managed by PanZoomControls); Y is mode-
  *     aware (managed by TracksRenderer).
  *   - {@link MinimapCanvas}: bottom region (minimap + bottom ruler). Camera
- *     X is fixed at `[0, max(duration, 1000)]`; Y is pixel-locked.
+ *     X shows the content and the playback bounds; Y is pixel-locked.
  *
  * Layout is owned by the grid in {@link AnimationSheet}; each canvas fills
  * its grid cell. Cross-canvas state coordination happens through the
@@ -312,8 +312,7 @@ export const MinimapCanvas = memo(function MinimapCanvas({
 }: MinimapCanvasProps) {
   const playerStore = useAnimationStore((state) => state.playerStore);
   const frameloop = useCanvasFrameloop();
-  const initialDuration = playerStore.getState().player.duration;
-  const initialFixed: [number, number] = [0, Math.max(initialDuration, 1000)];
+  const initialFixed = getContentRange(playerStore.getState().player);
   const { left, right } = calculatePaddedFrustum(initialFixed, ESTIMATED_CANVAS_WIDTH);
 
   return (
@@ -344,7 +343,7 @@ export const MinimapCanvas = memo(function MinimapCanvas({
         gl={GL_OPTIONS}
       >
         <ambientLight intensity={1} />
-        {/* manageCamera=false: bottom camera is fixed at [0, duration] —
+        {/* manageCamera=false: bottom camera shows the whole content —
             gestures only write viewportMotion, which shifts/zooms main. */}
         <PanZoomControls manageCamera={false} />
         <MotionCanvasProvider label="MinimapCamera">

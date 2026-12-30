@@ -37,6 +37,33 @@ export function setViewportBound(bound: "start" | "end", time: number): void {
   }
 }
 
+/** The narrowest range a fit shows, so bounds set on or near one stamp still give a usable view. */
+const MIN_FIT_WIDTH_MS = 100;
+
+/** Show exactly the playback bounds, so that playing between them never scrolls. */
+export function fitViewportToBounds(bounds: [number, number]): void {
+  const [start, end] = bounds;
+  const padding = Math.max(0, MIN_FIT_WIDTH_MS - (end - start)) / 2;
+  setViewport(start - padding, end + padding);
+}
+
+/**
+ * The whole animation, and the playback bounds where they reach outside it: a
+ * bound can sit before zero or past the last key.
+ */
+export function getContentRange(player: {
+  duration: number;
+  bounds: [number, number];
+}): [number, number] {
+  const { duration, bounds } = player;
+  return [Math.min(0, bounds[0]), Math.max(duration, 1000, bounds[1])];
+}
+
+/** Show the same range as the minimap, so its handles span the strip. */
+export function fitViewportToContent(player: { duration: number; bounds: [number, number] }): void {
+  setViewport(...getContentRange(player));
+}
+
 /** Recenter the viewport on a stamp without resizing it. */
 export function centerViewportOnStamp(stamp: number): void {
   viewportMotion.set(getFittedViewport(stamp, viewportMotion.get()));
