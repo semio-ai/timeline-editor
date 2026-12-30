@@ -17,6 +17,8 @@ import {
   createTestAnimationStore,
 } from "../../test-fixtures/animation-store-factory";
 import type { AnimationStore } from "../../store";
+import { PlayerDirection } from "../../player/player";
+import { corpusSteps, createCorpusStore } from "../derived/parity/edit-corpus";
 import { flushMicrotasks } from "../utils/flush-microtasks";
 
 /**
@@ -62,9 +64,7 @@ describe("selection actions playback gate", () => {
 
   describe("setEntityControlMode", () => {
     it("changes the entity↔instance pairing when the player is stopped", () => {
-      store
-        .getState()
-        .setEntityControlMode(entityId, "animation", INSTANCE_IDS.ALPHA_EXCLUSIVE);
+      store.getState().setEntityControlMode(entityId, "animation", INSTANCE_IDS.ALPHA_EXCLUSIVE);
 
       expect(store.getState().entityStates[entityId]?.activeInstanceId).toBe(
         INSTANCE_IDS.ALPHA_EXCLUSIVE,
@@ -75,9 +75,7 @@ describe("selection actions playback gate", () => {
       const before = store.getState().entityStates[entityId]?.activeInstanceId;
 
       withPlayerRunning(store, true, () => {
-        store
-          .getState()
-          .setEntityControlMode(entityId, "animation", INSTANCE_IDS.ALPHA_EXCLUSIVE);
+        store.getState().setEntityControlMode(entityId, "animation", INSTANCE_IDS.ALPHA_EXCLUSIVE);
       });
 
       expect(store.getState().entityStates[entityId]?.activeInstanceId).toBe(before);
@@ -125,5 +123,147 @@ describe("selection actions playback gate", () => {
       // user's design rule that entity switching is allowed mid-playback.
       expect(store.getState().activeEntityId).toBe(entityId);
     });
+  });
+});
+
+describe("guards paired edits", () => {
+  const REASON = "A robot is playing";
+  const player = (store: AnimationStore) => store.getState().playerStore.getState();
+  const content = (store: AnimationStore) => {
+    const { animations, tracks, duration } = store.getState();
+    return { animations, tracks, duration };
+  };
+  /** Runs one seeded sequence of every kind of edit, and says whether any step changed the content. */
+  const editsChange = (store: AnimationStore, seed: number): boolean => {
+    let changed = false;
+    for (const step of corpusSteps(seed, 40)) {
+      const before = content(store);
+      try {
+        step.run(store);
+      } catch {
+        // A refused step changes nothing, which is what is compared.
+      }
+      const after = content(store);
+      changed ||= before.animations !== after.animations || before.tracks !== after.tracks;
+    }
+    return changed;
+  };
+
+  it.each(["syncing", "playing"])("leaves the animation as it is while %s", (phase) => {
+    const store = createCorpusStore();
+    player(store).updateRunLock(REASON);
+    player(store).playPlayer();
+    if (phase === "syncing") player(store).updateWaitingFor("Waiting for the arm");
+    expect(editsChange(store, 1)).toBe(false);
+  });
+
+  it.each([
+    ["unlocked run", undefined, true],
+    ["paused player whose runs lock", REASON, false],
+  ])("makes the same edits on an %s", (_name, runLock, running) => {
+    const store = createCorpusStore();
+    player(store).updateRunLock(runLock);
+    if (running) player(store).playPlayer();
+    expect(editsChange(store, 1)).toBe(true);
+  });
+
+  it("leaves an edited source as it is, and says so", () => {
+    const store = createTestAnimationStore();
+    const [trackId] = Object.keys(store.getState().tracks);
+    const rename = () =>
+      store.getState().editSource({ kind: "track", trackId } as never, { name: "Renamed" });
+    player(store).updateRunLock(REASON);
+    player(store).playPlayer();
+    const before = store.getState().tracks;
+    expect(rename()).toBe(false);
+    expect(store.getState().tracks).toBe(before);
+    player(store).pausePlayer();
+    expect(rename()).toBe(true);
+    expect(store.getState().tracks[trackId].name).toBe("Renamed");
+  });
+
+  it("ends a drag that Play overtook without its change", () => {
+    const store = createTestAnimationStore();
+    const row = Object.values(store.getState().instancedTrackSources).find(
+      ({ isGroup, data }) => !isGroup && data.length === 1 && data[0].editable,
+    )!;
+    const [datum] = row.data;
+    const drag = () => {
+      store.getState().startValueDrag({
+        rowId: row.id,
+        trackId: datum.trackId,
+        namespaceId: datum.namespaceId,
+        instanceId: datum.instanceId,
+        worldStamp: 730,
+      });
+      store.getState().updateValueDrag({
+        currentValue: 42,
+        modifiers: { alt: false, shift: false, meta: false },
+      });
+    };
+    const before = JSON.stringify(store.getState().tracks);
+    drag();
+    player(store).updateRunLock(REASON);
+    player(store).playPlayer();
+    store.getState().commitValueDrag();
+    expect(store.getState().dragState).toBeFalsy();
+    expect(JSON.stringify(store.getState().tracks)).toBe(before);
+
+    player(store).pausePlayer();
+    drag();
+    store.getState().commitValueDrag();
+    expect(JSON.stringify(store.getState().tracks)).not.toBe(before);
+  });
+
+  it("leaves speed, direction, bounds and playhead; loop, bounce and Pause still work", () => {
+    const store = createTestAnimationStore();
+    player(store).updateRunLock(REASON);
+    player(store).playPlayer();
+    const before = player(store).player;
+
+    player(store).updateSpeed(2);
+    player(store).updateDirection(PlayerDirection.Reverse);
+    player(store).reverseDirection();
+    player(store).playPlayer(3, PlayerDirection.Reverse);
+    player(store).resetPlayer(400);
+    player(store).updatePlayerBounds(100, 200);
+    player(store).updatePlayerBound("start", 300);
+    store.getState().skipToStart();
+    store.getState().skipToEnd();
+    expect(player(store).player).toBe(before);
+
+    player(store).updateLooping(!before.looping);
+    player(store).updateBounce(!before.bounce);
+    expect(player(store).player).toEqual({
+      ...before,
+      looping: !before.looping,
+      bounce: !before.bounce,
+    });
+
+    player(store).pausePlayer();
+    player(store).updateSpeed(2);
+    player(store).resetPlayer(400);
+    expect(player(store).player).toMatchObject({ running: false, speed: 2, stamp: 400 });
+  });
+
+  it("takes a longer animation's duration once the run ends", async () => {
+    const store = createTestAnimationStore();
+    const longer = Object.fromEntries(
+      Object.entries(store.getState().animations).map(([id, animation]) => [
+        id,
+        { ...animation, defaultViewportExtent: 60_000 },
+      ]),
+    );
+    player(store).updateRunLock(REASON);
+    player(store).playPlayer();
+    const { duration, bounds } = player(store).player;
+    store.setState({ animations: longer });
+    expect(player(store).player).toMatchObject({ duration, bounds });
+    expect(store.getState().duration).toBe(duration);
+
+    player(store).pausePlayer();
+    await flushMicrotasks();
+    expect(player(store).player.duration).toBeGreaterThanOrEqual(60_000);
+    expect(store.getState().duration).toBe(player(store).player.duration);
   });
 });

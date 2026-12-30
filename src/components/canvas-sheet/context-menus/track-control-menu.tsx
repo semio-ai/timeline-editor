@@ -13,6 +13,11 @@ import { AnimationAction } from "../../../keybindings";
 export interface TrackControlMenuProps {
   /** Whether playback is running (disables most actions). */
   playing: boolean;
+  /**
+   * Why the run is locked, `undefined` while it is not: turns the edits off, and
+   * is the reason every entry off for playback gives.
+   */
+  runLock?: string;
   /** Whether all tracks in this row are read-only. */
   allReadonly: boolean;
   /** Track IDs for this row (may be multiple for group rows). */
@@ -78,6 +83,7 @@ export interface TrackControlMenuProps {
  */
 export function TrackControlMenuContent({
   playing,
+  runLock,
   allReadonly,
   trackIds,
   isGroup = false,
@@ -119,7 +125,8 @@ export function TrackControlMenuContent({
       {/* --- Edit --- */}
       <NestedLabel>Edit</NestedLabel>
       <NestedItem
-        disabled={!hasSelection}
+        disabled={runLock !== undefined || !hasSelection}
+        description={runLock}
         onClick={onCut}
         left={<Icon name="cut" />}
         right={<KeybindingHint action={AnimationAction.Cut} />}
@@ -135,7 +142,8 @@ export function TrackControlMenuContent({
         Copy
       </NestedItem>
       <NestedItem
-        disabled={!hasClipboard}
+        disabled={runLock !== undefined || !hasClipboard}
+        description={runLock}
         onClick={onPaste}
         left={<Icon name="paste" />}
         right={<KeybindingHint action={AnimationAction.Paste} />}
@@ -143,7 +151,8 @@ export function TrackControlMenuContent({
         Paste
       </NestedItem>
       <NestedItem
-        disabled={!hasSelection}
+        disabled={runLock !== undefined || !hasSelection}
+        description={runLock}
         onClick={onDelete}
         left={<Icon name="delete" />}
         right={<KeybindingHint action={AnimationAction.Delete} />}
@@ -187,6 +196,7 @@ export function TrackControlMenuContent({
       <NestedItem
         closeOnSelect={false}
         disabled={propertyDisabled}
+        description={runLock}
         onClick={onToggleVisible}
         left={visible === true ? <Icon name="hide" /> : <Icon name="show" />}
       >
@@ -196,6 +206,7 @@ export function TrackControlMenuContent({
       <NestedItem
         closeOnSelect={false}
         disabled={propertiesDisabled ?? disabled}
+        description={runLock}
         onClick={onToggleMuted}
         left={muted ? <Icon name="unmute" /> : <Icon name="mute" />}
       >
@@ -205,6 +216,7 @@ export function TrackControlMenuContent({
       <NestedItem
         closeOnSelect={false}
         disabled={propertyDisabled || readonly}
+        description={runLock}
         onClick={onToggleLocked}
         left={
           // Document-readonly always reads as locked visually; user-toggle
@@ -218,6 +230,7 @@ export function TrackControlMenuContent({
       </NestedItem>
       <NestedItem
         disabled={playing || allReadonly || !onRemoveTrack}
+        description={runLock}
         onClick={onRemoveTrack}
         left={<Icon name="delete" />}
       >
@@ -229,6 +242,7 @@ export function TrackControlMenuContent({
       <NestedLabel>Keys</NestedLabel>
       <NestedItem
         disabled={playing || allReadonly || keyState === "full"}
+        description={runLock}
         onClick={onAddKeyframe}
         left={<KeyIcon fillOpacity={0} center="plus" />}
       >
@@ -236,6 +250,7 @@ export function TrackControlMenuContent({
       </NestedItem>
       <NestedItem
         disabled={playing || allReadonly || keyState === "none"}
+        description={runLock}
         onClick={onRemoveKeyframe}
         left={<KeyIcon fillOpacity={0} center="minus" />}
       >
@@ -247,6 +262,7 @@ export function TrackControlMenuContent({
       <NestedLabel>Navigate</NestedLabel>
       <NestedItem
         disabled={playing || !prevEnabled}
+        description={runLock}
         onClick={onPrev}
         left={<Icon name="playback-skip-back" />}
       >
@@ -254,6 +270,7 @@ export function TrackControlMenuContent({
       </NestedItem>
       <NestedItem
         disabled={playing || !nextEnabled}
+        description={runLock}
         onClick={onNext}
         left={<Icon name="playback-skip-forward" />}
       >

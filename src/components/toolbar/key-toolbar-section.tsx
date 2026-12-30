@@ -22,12 +22,14 @@ import {
   type SelectedKeyContext,
 } from "../../functions/key-transition-ui-utils";
 import { useAnimationStore, useColors } from "../../hooks";
+import { useRunLock } from "../../hooks/use-player";
 import {
   TransitionDirective,
   type TransitionPatch,
   type TransitionPreference,
 } from "../../store-types";
 import { StandardTransitionType, TransitionPairing } from "../../types";
+import { RunLockTooltip } from "../run-lock-tooltip";
 import { ToolbarTooltipButton } from "./toolbar-tooltip-button";
 
 const MIXED_VALUE = "__mixed__";
@@ -147,6 +149,10 @@ export const KeyToolbarSection = memo(function KeyToolbarSection() {
   );
 
   const hasSelection = selectedKeyContexts.length > 0;
+  const runLock = useRunLock();
+  // Without a selection the section sets how new keys start, which edits no animation.
+  const editLock = hasSelection ? runLock : undefined;
+  const editLocked = editLock !== undefined;
   const trackColor = useColors(selectedTracks);
 
   const defaultTransitions = preferences.newKeyDefaults?.transitions ?? DEFAULT_NEW_KEY_TRANSITIONS;
@@ -310,222 +316,232 @@ export const KeyToolbarSection = memo(function KeyToolbarSection() {
 
   return (
     <div className="hidden items-center @[325px]:flex">
-      <div
-        className={clsx(
-          "variant-scope custom-color variant-responsive-persistent-outline toolbar-segments flex gap-0.5 rounded-sm p-0.5",
-          hasSelection ? "outline-2" : "outline-1",
-        )}
-        style={
-          {
-            "--custom-color": trackColor,
-          } as CSSProperties
-        }
-      >
-        <Dropdown
-          side="top"
-          trigger={
-            <div className="flex">
-              <div className={TRANSITION_TEXT_BUTTON_CLASS}>
-                <ToolbarTooltipButton
-                  tooltip={incomingTransitionTooltip}
-                  color={trackColor}
-                  visuals="inverted"
-                  size={Size.Sm}
-                  altText={incomingTransitionTooltip}
-                  leftIcon={
-                    <IconHandleIndicator
-                      className={clsx(
-                        TRANSITION_ICON_CLASS,
-                        "-scale-x-100",
-                        resolveHandleIndicatorClass(
-                          incomingHandleIndicator,
-                          incomingValue,
-                          incomingHasHandle,
-                        ),
-                      )}
-                      handle={incomingHandleIndicator}
-                      fillOpacity={resolveHandleIndicatorFillOpacity(
-                        incomingValue,
-                        incomingHasHandle,
-                      )}
-                    />
-                  }
-                  className={clsx(
-                    "bg-neutral-500/10 hover:bg-neutral-500/25",
-                    "min-w-36 rounded-l-xs",
-                  )}
-                >
-                  {getTransitionSettingText(incomingValue)}
-                </ToolbarTooltipButton>
-              </div>
-              <div className={TRANSITION_ICON_ONLY_BUTTON_CLASS}>
-                <ToolbarTooltipButton
-                  tooltip={incomingTransitionTooltip}
-                  color={trackColor}
-                  visuals="inverted"
-                  size={Size.Sm}
-                  altText={incomingTransitionTooltip}
-                  leftIcon={
-                    <IconHandleIndicator
-                      className={clsx(
-                        TRANSITION_ICON_CLASS,
-                        "-scale-x-100",
-                        resolveHandleIndicatorClass(
-                          incomingHandleIndicator,
-                          incomingValue,
-                          incomingHasHandle,
-                        ),
-                      )}
-                      handle={incomingHandleIndicator}
-                      fillOpacity={resolveHandleIndicatorFillOpacity(
-                        incomingValue,
-                        incomingHasHandle,
-                      )}
-                    />
-                  }
-                  className={clsx("bg-neutral-500/10 hover:bg-neutral-500/25", "rounded-l-xs")}
-                />
-              </div>
-            </div>
+      <RunLockTooltip runLock={editLock}>
+        <div
+          className={clsx(
+            "variant-scope custom-color variant-responsive-persistent-outline toolbar-segments flex gap-0.5 rounded-sm p-0.5",
+            hasSelection ? "outline-2" : "outline-1",
+          )}
+          style={
+            {
+              "--custom-color": trackColor,
+            } as CSSProperties
           }
         >
-          <NestedLabel>
-            {hasSelection ? "Incoming Transition" : "Default Incoming Transition"}
-          </NestedLabel>
-          <NestedRadio
-            value={incomingValue}
-            onChange={handleIncomingChange}
-            options={buildTransitionOptions(incomingValue === MIXED_VALUE)}
-          />
-        </Dropdown>
-        <Dropdown
-          side="top"
-          trigger={
-            <ToolbarTooltipButton
-              tooltip={pairingTooltip}
-              color={trackColor}
-              visuals="inverted"
-              size={Size.Sm}
-              altText={pairingTooltip}
-              leftIcon={getPairingStateIcon(pairingValue)}
-              className="rounded-none bg-neutral-500/10 hover:bg-neutral-500/25"
-            />
-          }
-        >
-          <NestedLabel>{hasSelection ? "Handle Pairing" : "Default Handle Pairing"}</NestedLabel>
-          <NestedRadio
-            value={pairingValue}
-            onChange={handlePairingChange}
-            options={buildPairingOptions(pairingValue === MIXED_VALUE)}
-          />
-
-          <NestedSeparator />
-          {/* Transition Type is nested behind a submenu since the easing list
-              is long (10 options) and would dominate the dropdown otherwise.
-              The trigger label stays short ("Transition Type") and the left
-              icon carries the current value — duplicating the value as text
-              made the trigger wrap awkwardly on long names ("Auto Clamped",
-              "Explicit Handles"). The flanking incoming/outgoing toolbar
-              buttons already show the per-side type with text, so the value
-              is still visible at a glance. */}
-          <NestedMenu
-            label={hasSelection ? "Transition Type" : "Default Transition Type"}
-            left={getTransitionTypeIcon(transitionTypeValue)}
+          <Dropdown
+            side="top"
+            disabled={editLocked}
+            trigger={
+              <div className="flex">
+                <div className={TRANSITION_TEXT_BUTTON_CLASS}>
+                  <ToolbarTooltipButton
+                    disabled={editLocked}
+                    tooltip={incomingTransitionTooltip}
+                    color={trackColor}
+                    visuals="inverted"
+                    size={Size.Sm}
+                    altText={incomingTransitionTooltip}
+                    leftIcon={
+                      <IconHandleIndicator
+                        className={clsx(
+                          TRANSITION_ICON_CLASS,
+                          "-scale-x-100",
+                          resolveHandleIndicatorClass(
+                            incomingHandleIndicator,
+                            incomingValue,
+                            incomingHasHandle,
+                          ),
+                        )}
+                        handle={incomingHandleIndicator}
+                        fillOpacity={resolveHandleIndicatorFillOpacity(
+                          incomingValue,
+                          incomingHasHandle,
+                        )}
+                      />
+                    }
+                    className={clsx(
+                      "bg-neutral-500/10 hover:bg-neutral-500/25",
+                      "min-w-36 rounded-l-xs",
+                    )}
+                  >
+                    {getTransitionSettingText(incomingValue)}
+                  </ToolbarTooltipButton>
+                </div>
+                <div className={TRANSITION_ICON_ONLY_BUTTON_CLASS}>
+                  <ToolbarTooltipButton
+                    disabled={editLocked}
+                    tooltip={incomingTransitionTooltip}
+                    color={trackColor}
+                    visuals="inverted"
+                    size={Size.Sm}
+                    altText={incomingTransitionTooltip}
+                    leftIcon={
+                      <IconHandleIndicator
+                        className={clsx(
+                          TRANSITION_ICON_CLASS,
+                          "-scale-x-100",
+                          resolveHandleIndicatorClass(
+                            incomingHandleIndicator,
+                            incomingValue,
+                            incomingHasHandle,
+                          ),
+                        )}
+                        handle={incomingHandleIndicator}
+                        fillOpacity={resolveHandleIndicatorFillOpacity(
+                          incomingValue,
+                          incomingHasHandle,
+                        )}
+                      />
+                    }
+                    className={clsx("bg-neutral-500/10 hover:bg-neutral-500/25", "rounded-l-xs")}
+                  />
+                </div>
+              </div>
+            }
           >
+            <NestedLabel>
+              {hasSelection ? "Incoming Transition" : "Default Incoming Transition"}
+            </NestedLabel>
             <NestedRadio
-              value={transitionTypeValue}
-              onChange={handleTransitionTypeChange}
-              options={buildTransitionOptions(transitionTypeValue === MIXED_VALUE)}
+              value={incomingValue}
+              onChange={handleIncomingChange}
+              options={buildTransitionOptions(incomingValue === MIXED_VALUE)}
             />
-          </NestedMenu>
-          {/* Actions section. Disabled at the submenu level when nothing is
-              selected — everything inside operates on the current selection. */}
-          <NestedMenu
-            label="Actions"
-            left={<Icon name="transition-snap" />}
-            disabled={!hasSelection}
+          </Dropdown>
+          <Dropdown
+            side="top"
+            disabled={editLocked}
+            trigger={
+              <ToolbarTooltipButton
+                disabled={editLocked}
+                tooltip={pairingTooltip}
+                color={trackColor}
+                visuals="inverted"
+                size={Size.Sm}
+                altText={pairingTooltip}
+                leftIcon={getPairingStateIcon(pairingValue)}
+                className="rounded-none bg-neutral-500/10 hover:bg-neutral-500/25"
+              />
+            }
           >
-            <NestedItem
-              onClick={handleFlattenHandles}
-              left={<Icon name="align-keys" />}
+            <NestedLabel>{hasSelection ? "Handle Pairing" : "Default Handle Pairing"}</NestedLabel>
+            <NestedRadio
+              value={pairingValue}
+              onChange={handlePairingChange}
+              options={buildPairingOptions(pairingValue === MIXED_VALUE)}
+            />
+
+            <NestedSeparator />
+            {/* Transition Type is nested behind a submenu since the easing list
+                is long (10 options) and would dominate the dropdown otherwise.
+                The trigger label stays short ("Transition Type") and the left
+                icon carries the current value — duplicating the value as text
+                made the trigger wrap awkwardly on long names ("Auto Clamped",
+                "Explicit Handles"). The flanking incoming/outgoing toolbar
+                buttons already show the per-side type with text, so the value
+                is still visible at a glance. */}
+            <NestedMenu
+              label={hasSelection ? "Transition Type" : "Default Transition Type"}
+              left={getTransitionTypeIcon(transitionTypeValue)}
             >
-              Flatten Handles
-            </NestedItem>
-          </NestedMenu>
-        </Dropdown>
-        <Dropdown
-          side="top"
-          trigger={
-            <div className="flex">
-              <div className={TRANSITION_TEXT_BUTTON_CLASS}>
-                <ToolbarTooltipButton
-                  tooltip={outgoingTransitionTooltip}
-                  color={trackColor}
-                  visuals="inverted"
-                  size={Size.Sm}
-                  altText={outgoingTransitionTooltip}
-                  rightIcon={
-                    <IconHandleIndicator
-                      className={clsx(
-                        TRANSITION_ICON_CLASS,
-                        resolveHandleIndicatorClass(
-                          outgoingHandleIndicator,
+              <NestedRadio
+                value={transitionTypeValue}
+                onChange={handleTransitionTypeChange}
+                options={buildTransitionOptions(transitionTypeValue === MIXED_VALUE)}
+              />
+            </NestedMenu>
+            {/* Actions section. Disabled at the submenu level when nothing is
+                selected — everything inside operates on the current selection. */}
+            <NestedMenu
+              label="Actions"
+              left={<Icon name="transition-snap" />}
+              disabled={!hasSelection}
+            >
+              <NestedItem
+                onClick={handleFlattenHandles}
+                left={<Icon name="align-keys" />}
+              >
+                Flatten Handles
+              </NestedItem>
+            </NestedMenu>
+          </Dropdown>
+          <Dropdown
+            side="top"
+            disabled={editLocked}
+            trigger={
+              <div className="flex">
+                <div className={TRANSITION_TEXT_BUTTON_CLASS}>
+                  <ToolbarTooltipButton
+                    disabled={editLocked}
+                    tooltip={outgoingTransitionTooltip}
+                    color={trackColor}
+                    visuals="inverted"
+                    size={Size.Sm}
+                    altText={outgoingTransitionTooltip}
+                    rightIcon={
+                      <IconHandleIndicator
+                        className={clsx(
+                          TRANSITION_ICON_CLASS,
+                          resolveHandleIndicatorClass(
+                            outgoingHandleIndicator,
+                            outgoingValue,
+                            outgoingHasHandle,
+                          ),
+                        )}
+                        handle={outgoingHandleIndicator}
+                        fillOpacity={resolveHandleIndicatorFillOpacity(
                           outgoingValue,
                           outgoingHasHandle,
-                        ),
-                      )}
-                      handle={outgoingHandleIndicator}
-                      fillOpacity={resolveHandleIndicatorFillOpacity(
-                        outgoingValue,
-                        outgoingHasHandle,
-                      )}
-                    />
-                  }
-                  className="min-w-36 rounded-r-xs bg-neutral-500/10 hover:bg-neutral-500/25"
-                >
-                  {getTransitionSettingText(outgoingValue)}
-                </ToolbarTooltipButton>
-              </div>
-              <div className={TRANSITION_ICON_ONLY_BUTTON_CLASS}>
-                <ToolbarTooltipButton
-                  tooltip={outgoingTransitionTooltip}
-                  color={trackColor}
-                  visuals="inverted"
-                  size={Size.Sm}
-                  altText={outgoingTransitionTooltip}
-                  rightIcon={
-                    <IconHandleIndicator
-                      className={clsx(
-                        TRANSITION_ICON_CLASS,
-                        resolveHandleIndicatorClass(
-                          outgoingHandleIndicator,
+                        )}
+                      />
+                    }
+                    className="min-w-36 rounded-r-xs bg-neutral-500/10 hover:bg-neutral-500/25"
+                  >
+                    {getTransitionSettingText(outgoingValue)}
+                  </ToolbarTooltipButton>
+                </div>
+                <div className={TRANSITION_ICON_ONLY_BUTTON_CLASS}>
+                  <ToolbarTooltipButton
+                    disabled={editLocked}
+                    tooltip={outgoingTransitionTooltip}
+                    color={trackColor}
+                    visuals="inverted"
+                    size={Size.Sm}
+                    altText={outgoingTransitionTooltip}
+                    rightIcon={
+                      <IconHandleIndicator
+                        className={clsx(
+                          TRANSITION_ICON_CLASS,
+                          resolveHandleIndicatorClass(
+                            outgoingHandleIndicator,
+                            outgoingValue,
+                            outgoingHasHandle,
+                          ),
+                        )}
+                        handle={outgoingHandleIndicator}
+                        fillOpacity={resolveHandleIndicatorFillOpacity(
                           outgoingValue,
                           outgoingHasHandle,
-                        ),
-                      )}
-                      handle={outgoingHandleIndicator}
-                      fillOpacity={resolveHandleIndicatorFillOpacity(
-                        outgoingValue,
-                        outgoingHasHandle,
-                      )}
-                    />
-                  }
-                  className="rounded-r-xs bg-neutral-500/10 hover:bg-neutral-500/25"
-                />
+                        )}
+                      />
+                    }
+                    className="rounded-r-xs bg-neutral-500/10 hover:bg-neutral-500/25"
+                  />
+                </div>
               </div>
-            </div>
-          }
-        >
-          <NestedLabel>
-            {hasSelection ? "Outgoing Transition" : "Default Outgoing Transition"}
-          </NestedLabel>
-          <NestedRadio
-            value={outgoingValue}
-            onChange={handleOutgoingChange}
-            options={buildTransitionOptions(outgoingValue === MIXED_VALUE)}
-          />
-        </Dropdown>
-      </div>
+            }
+          >
+            <NestedLabel>
+              {hasSelection ? "Outgoing Transition" : "Default Outgoing Transition"}
+            </NestedLabel>
+            <NestedRadio
+              value={outgoingValue}
+              onChange={handleOutgoingChange}
+              options={buildTransitionOptions(outgoingValue === MIXED_VALUE)}
+            />
+          </Dropdown>
+        </div>
+      </RunLockTooltip>
     </div>
   );
 });

@@ -12,11 +12,14 @@ import { AnimationAction } from "../../../keybindings";
 export function KeyEditActionsSection({
   addEnabled,
   removeEnabled,
+  runLock,
   onAddKey,
   onRemoveKey,
 }: {
   addEnabled: boolean;
   removeEnabled: boolean;
+  /** Why the run is locked, which turns these off; `undefined` while it is not. */
+  runLock: string | undefined;
   onAddKey: () => void;
   onRemoveKey: () => void;
 }): ReactNode {
@@ -24,7 +27,8 @@ export function KeyEditActionsSection({
     <>
       <NestedLabel>Keys</NestedLabel>
       <NestedItem
-        disabled={!addEnabled}
+        disabled={runLock !== undefined || !addEnabled}
+        description={runLock}
         onClick={onAddKey}
         left={<KeyIcon fillOpacity={0} center="plus" />}
         right={<KeybindingHint action={AnimationAction.AddKey} />}
@@ -32,7 +36,8 @@ export function KeyEditActionsSection({
         Add Key
       </NestedItem>
       <NestedItem
-        disabled={!removeEnabled}
+        disabled={runLock !== undefined || !removeEnabled}
+        description={runLock}
         onClick={onRemoveKey}
         left={<KeyIcon fillOpacity={0} center="minus" />}
       >

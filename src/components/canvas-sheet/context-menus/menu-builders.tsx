@@ -6,6 +6,7 @@ import {
   resolveKeyTargets,
   type KeyMenuContext,
 } from "../../../functions/key-edit-targets";
+import { runLockOf } from "../../../player/player-store";
 import { setViewport, requestVerticalFit } from "../../../viewport-state";
 import { AnimationActionsSection, type PlayerMenuActions } from "./animation-actions";
 import { SelectionActionsSection } from "./selection-actions";
@@ -26,12 +27,16 @@ function getAnimationState(store: any): AnimationStore {
   return store.getState();
 }
 
-/** The "Animation" section's commands, on the store's player as it is when each is chosen. */
+/**
+ * The "Animation" section's commands, on the store's player as it is when each is
+ * chosen, and the lock on its run as it is when the menu opens.
+ */
 function playerMenuActions(animationStore: any): PlayerMenuActions {
   const player = () => getAnimationState(animationStore).playerStore.getState();
   return {
     onMovePlayhead: (worldStamp) => player().resetPlayer(worldStamp),
     onMoveBound: (bound, worldStamp) => player().updatePlayerBound(bound, worldStamp),
+    runLock: runLockOf(player()),
   };
 }
 
@@ -47,10 +52,12 @@ export function buildTrackMenuItems(
   const state = getAnimationState(animationStore);
   const hasSelection = state.selectionState.keypoints.size > 0;
   const hasClipboard = state.clipboard !== null;
+  const playerActions = playerMenuActions(animationStore);
 
   const handleCopy = () => getAnimationState(animationStore).copySelection();
   const handleCut = () => getAnimationState(animationStore).cutSelection();
-  const handlePaste = (worldStamp: number) => getAnimationState(animationStore).pasteAtStamp(worldStamp);
+  const handlePaste = (worldStamp: number) =>
+    getAnimationState(animationStore).pasteAtStamp(worldStamp);
   const handleDelete = () => getAnimationState(animationStore).deleteSelection();
   const handleSelectAll = () => getAnimationState(animationStore).selectAll();
   const handleSelectAllInTrack = trackKeys
@@ -94,6 +101,7 @@ export function buildTrackMenuItems(
         ctx={ctx}
         hasSelection={hasSelection}
         hasClipboard={hasClipboard}
+        runLock={playerActions.runLock}
         onCut={handleCut}
         onCopy={handleCopy}
         onPaste={handlePaste}
@@ -111,11 +119,12 @@ export function buildTrackMenuItems(
       <KeyEditActionsSection
         addEnabled={addEnabled}
         removeEnabled={removeEnabled}
+        runLock={playerActions.runLock}
         onAddKey={handleAddKey}
         onRemoveKey={handleRemoveKey}
       />
       <NestedSeparator />
-      <AnimationActionsSection ctx={ctx} {...playerMenuActions(animationStore)} />
+      <AnimationActionsSection ctx={ctx} {...playerActions} />
     </>
   );
 }
@@ -183,8 +192,7 @@ export function buildKeyMenuItems(
   const selectionTrackKeys = [...state.selectionState.keypoints.entries()]
     .filter(([, ids]) => ids.size > 0)
     .map(([trackKey]) => trackKey);
-  const effectiveTrackKeys =
-    selectionTrackKeys.length > 0 ? selectionTrackKeys : trackKeys;
+  const effectiveTrackKeys = selectionTrackKeys.length > 0 ? selectionTrackKeys : trackKeys;
   const selectAllInTrackLabel =
     (effectiveTrackKeys?.length ?? 0) > 1 ? "Select All in Tracks" : "Select All in Track";
 
@@ -195,7 +203,8 @@ export function buildKeyMenuItems(
   const handleDeselectAll = () => getAnimationState(animationStore).clearSelection();
   const handleCopy = () => getAnimationState(animationStore).copySelection();
   const handleCut = () => getAnimationState(animationStore).cutSelection();
-  const handlePaste = (worldStamp: number) => getAnimationState(animationStore).pasteAtStamp(worldStamp);
+  const handlePaste = (worldStamp: number) =>
+    getAnimationState(animationStore).pasteAtStamp(worldStamp);
   const handleDelete = () => getAnimationState(animationStore).deleteSelection();
   const handleFlattenHandles = () => getAnimationState(animationStore).flattenSelectedKeyHandles();
 

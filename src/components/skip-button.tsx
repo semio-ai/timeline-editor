@@ -1,9 +1,11 @@
-import { MouseEventHandler, type ReactNode, useCallback } from "react";
+import { MouseEventHandler, type ReactNode, useCallback, useEffect } from "react";
 import { Button, Icon, type IconValue } from "@semio/ui";
 import { useShallow } from "zustand/react/shallow";
 import type { AnimationActions, AnimationData } from "../store-types";
 import { SemanticTime } from "../types";
 import { useAnimationStore } from "../hooks";
+import { useRunLock } from "../hooks/use-player";
+import { RunLockTooltip } from "./run-lock-tooltip";
 
 export interface SkipButtonProps {
   semanticTime: SemanticTime;
@@ -29,11 +31,14 @@ export function SkipButton({
     ]),
   );
 
-  const directionalDisabled =
-    (semanticTime === SemanticTime.Forward || semanticTime === SemanticTime.Backward) && !sourceRow;
+  const runLock = useRunLock();
+  const disabled =
+    runLock !== undefined ||
+    ((semanticTime === SemanticTime.Forward || semanticTime === SemanticTime.Backward) &&
+      !sourceRow);
 
   const skip = useCallback(() => {
-    if (directionalDisabled) return;
+    if (disabled) return;
     if (semanticTime === SemanticTime.Forward) {
       if (!sourceRow) return;
       skipToNextKeyframe(sourceRow, true);
@@ -46,7 +51,7 @@ export function SkipButton({
       skipToEnd();
     }
   }, [
-    directionalDisabled,
+    disabled,
     sourceRow,
     semanticTime,
     skipToNextKeyframe,
@@ -59,24 +64,35 @@ export function SkipButton({
     useShallow((state: AnimationActions) => [state.addPreview, state.removePreview]),
   );
 
+  const unpreview = useCallback(
+    () => removePreview((p) => p.semanticTime === semanticTime),
+    [removePreview, semanticTime],
+  );
+  // A button turned off under the pointer may not hear it leave.
+  useEffect(() => {
+    if (disabled) unpreview();
+  }, [disabled, unpreview]);
+
   return (
-    <Button
-      visuals="inverted"
-      size="fit"
-      disabled={directionalDisabled}
-      onClick={directionalDisabled ? undefined : () => skip?.()}
-      onMouseEnter={(e) => {
-        if (directionalDisabled) return;
-        onMouseEnter?.(e);
-        addPreview({ stamp: 0, semanticTime });
-      }}
-      onMouseLeave={(e) => {
-        if (directionalDisabled) return;
-        onMouseLeave?.(e);
-        removePreview((p) => p.semanticTime === semanticTime);
-      }}
-      leftIcon={ICONS[semanticTime]}
-    />
+    <RunLockTooltip runLock={runLock}>
+      <Button
+        visuals="inverted"
+        size="fit"
+        disabled={disabled}
+        onClick={disabled ? undefined : skip}
+        onMouseEnter={(e) => {
+          if (disabled) return;
+          onMouseEnter?.(e);
+          addPreview({ stamp: 0, semanticTime });
+        }}
+        onMouseLeave={(e) => {
+          unpreview();
+          if (disabled) return;
+          onMouseLeave?.(e);
+        }}
+        leftIcon={ICONS[semanticTime]}
+      />
+    </RunLockTooltip>
   );
 }
 
