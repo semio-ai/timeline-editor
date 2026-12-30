@@ -7,6 +7,8 @@ export interface PlayerMenuActions {
   onMovePlayhead: (worldStamp: number) => void;
   /** Moves the player's start or end bound to a world stamp. */
   onMoveBound: (bound: "start" | "end", worldStamp: number) => void;
+  /** Why the run is locked, which turns these off; `undefined` while it is not. */
+  runLock: string | undefined;
 }
 
 /**
@@ -22,22 +24,30 @@ export function AnimationActionsSection({
   ctx,
   onMovePlayhead,
   onMoveBound,
+  runLock,
 }: { ctx: CanvasContextMenuContext } & PlayerMenuActions): ReactNode {
   const stamp = ctx.worldPosition[0];
+  const lock = { disabled: runLock !== undefined, description: runLock };
 
   return (
     <>
       <NestedLabel>Animation</NestedLabel>
-      <NestedItem onClick={() => onMovePlayhead(stamp)} left={<Icon name="move-playhead" />}>
+      <NestedItem
+        {...lock}
+        onClick={() => onMovePlayhead(stamp)}
+        left={<Icon name="move-playhead" />}
+      >
         Move Playhead
       </NestedItem>
       <NestedItem
+        {...lock}
         onClick={() => onMoveBound("start", stamp)}
         left={<Icon name="move-player-start-bounds" />}
       >
         Move Left Bounds
       </NestedItem>
       <NestedItem
+        {...lock}
         onClick={() => onMoveBound("end", stamp)}
         left={<Icon name="move-player-end-bounds" />}
       >

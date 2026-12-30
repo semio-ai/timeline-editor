@@ -13,7 +13,7 @@ vi.mock("../../hooks/use-animation-store", () => ({
 }));
 vi.mock("../../hooks/use-player", async () => {
   const { usePlayerStore } = await import("../../player/player-store");
-  return { usePlayer: usePlayerStore };
+  return { usePlayer: usePlayerStore, useRunLock: () => undefined };
 });
 vi.mock("../../hooks/use-active-animation-id", () => ({ useActiveAnimationId: () => null }));
 vi.mock("../../hooks/use-key-control-state", () => ({ useKeyControlState: () => ({ keyState: "none" }) }));

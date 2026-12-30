@@ -1,5 +1,5 @@
 import { useStore } from "zustand";
-import type { PlayerActions, PlayerData } from "../player/player-store";
+import { runLockOf, type PlayerActions, type PlayerData } from "../player/player-store";
 import { useAnimationStore } from "./use-animation-store";
 
 /**
@@ -15,4 +15,12 @@ export function usePlayer<T>(selector: (state: PlayerData & PlayerActions) => T)
     useAnimationStore((state) => state.playerStore),
     selector,
   );
+}
+
+/**
+ * Why the player's run is locked, `undefined` when nothing is (`runLockOf`): for a
+ * control that must be off, and say why, exactly while its action does nothing.
+ */
+export function useRunLock(): string | undefined {
+  return usePlayer(runLockOf);
 }

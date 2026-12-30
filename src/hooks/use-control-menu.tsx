@@ -12,7 +12,7 @@ import type { TrackPropertiesStripProps } from "../components/controls/track-pro
 import { useActiveAnimationId } from "./use-active-animation-id";
 import { useAnimationStore } from "./use-animation-store";
 import { useKeyControlState } from "./use-key-control-state";
-import { usePlayer } from "./use-player";
+import { usePlayer, useRunLock } from "./use-player";
 
 export interface UseControlMenuParams {
   /** Host policy shared by the row strip and context menu. */
@@ -100,6 +100,7 @@ export function useControlMenu({
   // would re-render 40Hz, cascading into all the radix menu plumbing
   // wrapped around it.
   const playing = usePlayer(useShallow((state) => state.player.running));
+  const runLock = useRunLock();
   const playerStore = useAnimationStore((state) => state.playerStore);
 
   const { selectedKeypoints, hasClipboard } = useAnimationStore(
@@ -275,6 +276,7 @@ export function useControlMenu({
       <KeybindingProvider value={keybindingMap}>
         <TrackControlMenuContent
           playing={playing}
+          runLock={runLock}
           allReadonly={allReadonly}
           trackIds={trackIds}
           isGroup={isGroup}
@@ -313,6 +315,7 @@ export function useControlMenu({
       propertyControls,
       keybindingMap,
       playing,
+      runLock,
       allReadonly,
       trackIds,
       isGroup,

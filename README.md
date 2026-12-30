@@ -108,6 +108,21 @@ usePlayerStore.getState().pausePlayer();
 usePlayerStore.getState().resetPlayer(2500); // jump to t = 2500ms
 ```
 
+The player runs from the press of Play. A host that holds a play until something
+is ready says so with `updateWaitingFor("Waiting for the arm")`: the time controls
+show the text in place of the time while the player runs, until the host
+clears it with `updateWaitingFor(undefined)`.
+
+A host whose devices follow the player locks its runs with
+`updateRunLock("A robot is playing")`, for as long as devices follow it. From Play
+to Pause the store's edits, a change of speed, direction or bounds and a move of
+the playhead then do nothing, whether a control, a shortcut or the host calls
+them; the controls are disabled and give the text as their reason. Looping, bounce
+and Pause still work, and so do hiding, muting and locking a track. The host's own
+history is its own to lock: `runLockOf(usePlayerStore.getState())` is the reason
+while a run is locked, `undefined` otherwise, and `RunLockTooltip` shows it around a
+control of the host's.
+
 ## Animation content
 
 Studio reads formats 1, 2 and 3 and writes format 2 through

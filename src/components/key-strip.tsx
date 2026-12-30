@@ -1,8 +1,10 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { KeyIcon } from "../icons/glyphs";
 import { useKeyControlState } from "../hooks";
+import { useRunLock } from "../hooks/use-player";
 import { SourceRow } from "../types";
 import { ControlStrip } from "./controls";
+import { RunLockTooltip } from "./run-lock-tooltip";
 
 export interface KeyStripProps {
   color?: string;
@@ -43,40 +45,80 @@ export function KeyStrip({
     trackIds,
   } = useKeyControlState(source);
 
-  const [hovered, setHovered] = useState(false);
+  const runLock = useRunLock();
 
+  const off = disabled || runLock !== undefined;
+
+  const [pointed, setPointed] = useState<"prev" | "center" | "next">();
+  // A button turned off under the pointer does not hear it leave.
+  useEffect(() => {
+    if (pointed === "prev" && (off || !prevEnabled)) onPrevPreviewLeave();
+    else if (pointed === "next" && (off || !nextEnabled)) onNextPreviewLeave();
+    else if (pointed !== "center" || !(off || authoringDisabled)) return;
+    setPointed(undefined);
+  }, [
+    pointed,
+    off,
+    authoringDisabled,
+    prevEnabled,
+    nextEnabled,
+    onPrevPreviewLeave,
+    onNextPreviewLeave,
+  ]);
+
+  const hovered = pointed === "center";
   const center = getCenter(hovered, keyState);
   const fillOpacity = getFillOpacity(hovered, keyState);
   const keyDashed = keyState === "none" ? dashed : false;
 
   return (
-    <ControlStrip
-      color={color}
-      disabled={disabled}
-      authoringDisabled={authoringDisabled}
-      prevEnabled={prevEnabled}
-      nextEnabled={nextEnabled}
-      onPrev={onPrev}
-      onNext={onNext}
-      onPrevEnter={onPrevPreviewEnter}
-      onPrevLeave={onPrevPreviewLeave}
-      onNextEnter={onNextPreviewEnter}
-      onNextLeave={onNextPreviewLeave}
-      onCenter={onHexClick}
-      onCenterEnter={() => setHovered(true)}
-      onCenterLeave={() => setHovered(false)}
-      centerDeemphasize={trackIds.length === 0}
-      centerContent={
-        <KeyIcon
-          size="none"
-          className="size-[16px]"
-          fillOpacity={fillOpacity}
-          dashed={keyDashed}
-          center={center}
-        />
-      }
-      centerAltText={keyState !== "full" ? "Add Key" : "Remove Key"}
-    />
+    // The box takes the row's three slots, and its buttons one each. There is one
+    // on every row, so the reason is left to the pointer.
+    <RunLockTooltip
+      runLock={runLock}
+      focusable={false}
+      className="col-span-3 grid! grid-cols-subgrid"
+    >
+      <ControlStrip
+        color={color}
+        disabled={off}
+        authoringDisabled={authoringDisabled}
+        prevEnabled={prevEnabled}
+        nextEnabled={nextEnabled}
+        onPrev={onPrev}
+        onNext={onNext}
+        onPrevEnter={() => {
+          setPointed("prev");
+          onPrevPreviewEnter();
+        }}
+        onPrevLeave={() => {
+          setPointed(undefined);
+          onPrevPreviewLeave();
+        }}
+        onNextEnter={() => {
+          setPointed("next");
+          onNextPreviewEnter();
+        }}
+        onNextLeave={() => {
+          setPointed(undefined);
+          onNextPreviewLeave();
+        }}
+        onCenter={onHexClick}
+        onCenterEnter={() => setPointed("center")}
+        onCenterLeave={() => setPointed(undefined)}
+        centerDeemphasize={trackIds.length === 0}
+        centerContent={
+          <KeyIcon
+            size="none"
+            className="size-[16px]"
+            fillOpacity={fillOpacity}
+            dashed={keyDashed}
+            center={center}
+          />
+        }
+        centerAltText={keyState !== "full" ? "Add Key" : "Remove Key"}
+      />
+    </RunLockTooltip>
   );
 }
 

@@ -6,7 +6,8 @@ import { useAnimationStore } from "../hooks";
 import type { AnimationActions } from "../store-types";
 import { SemanticTime } from "../types";
 import { adjacentKeyTime } from "../functions";
-import { usePlayer } from "../hooks/use-player";
+import { usePlayer, useRunLock } from "../hooks/use-player";
+import { RunLockTooltip } from "./run-lock-tooltip";
 
 export interface TimeDisplayProps {
   semanticTime?: SemanticTime;
@@ -51,42 +52,53 @@ export function InnerTimeDisplay({
     })),
   );
 
+  const runLock = useRunLock();
+  const locked = runLock !== undefined;
+
   switch (semanticTime) {
     case SemanticTime.BoundsStart:
       return (
-        <TimeInput
-          value={bounds[0]}
-          onChange={(v) => {
-            const vals = [v, bounds[1]].sort((a, b) => a - b);
-            updatePlayerBounds(vals[0], vals[1]);
-          }}
-          label="Bounds Start"
-          min={0}
-          size={Size.Sm}
-          max={duration}
-          display={timeDisplay}
-          framerate={framerate}
-          variant={Variant.Success}
-          className="w-full"
-        />
+        <RunLockTooltip runLock={runLock} className="w-full">
+          <TimeInput
+            value={bounds[0]}
+            onChange={(v) => {
+              const vals = [v, bounds[1]].sort((a, b) => a - b);
+              updatePlayerBounds(vals[0], vals[1]);
+            }}
+            label="Bounds Start"
+            min={0}
+            disabled={locked}
+            readOnly={locked}
+            size={Size.Sm}
+            max={duration}
+            display={timeDisplay}
+            framerate={framerate}
+            variant={Variant.Success}
+            className="w-full"
+          />
+        </RunLockTooltip>
       );
     case SemanticTime.BoundsEnd:
       return (
-        <TimeInput
-          value={bounds[1]}
-          onChange={(v) => {
-            const vals = [bounds[0], v].sort((a, b) => a - b);
-            updatePlayerBounds(vals[0], vals[1]);
-          }}
-          label="Bounds End"
-          min={0}
-          size={Size.Sm}
-          max={duration}
-          display={timeDisplay}
-          framerate={framerate}
-          variant={Variant.Error}
-          className="w-full"
-        />
+        <RunLockTooltip runLock={runLock} className="w-full">
+          <TimeInput
+            value={bounds[1]}
+            onChange={(v) => {
+              const vals = [bounds[0], v].sort((a, b) => a - b);
+              updatePlayerBounds(vals[0], vals[1]);
+            }}
+            label="Bounds End"
+            min={0}
+            disabled={locked}
+            readOnly={locked}
+            size={Size.Sm}
+            max={duration}
+            display={timeDisplay}
+            framerate={framerate}
+            variant={Variant.Error}
+            className="w-full"
+          />
+        </RunLockTooltip>
       );
     case SemanticTime.Backward:
       return (
@@ -141,18 +153,22 @@ export function InnerTimeDisplay({
     case SemanticTime.Current:
     default:
       return (
-        <TimeInput
-          value={stamp}
-          onChange={(v) => resetPlayer(v)}
-          label="Current Time"
-          min={0}
-          size={Size.Sm}
-          max={duration}
-          display={timeDisplay}
-          framerate={framerate}
-          variant={Variant.Default}
-          className="w-full"
-        />
+        <RunLockTooltip runLock={runLock} className="w-full">
+          <TimeInput
+            value={stamp}
+            onChange={(v) => resetPlayer(v)}
+            label="Current Time"
+            min={0}
+            disabled={locked}
+            readOnly={locked}
+            size={Size.Sm}
+            max={duration}
+            display={timeDisplay}
+            framerate={framerate}
+            variant={Variant.Default}
+            className="w-full"
+          />
+        </RunLockTooltip>
       );
   }
 }

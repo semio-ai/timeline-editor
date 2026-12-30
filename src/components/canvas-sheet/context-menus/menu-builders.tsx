@@ -1,4 +1,5 @@
 import { ReactNode } from "react";
+import { useStore } from "zustand";
 import { NestedSeparator, type CanvasContextMenuContext, TimeDisplay } from "@semio/ui";
 import type { AnimationData, AnimationActions } from "../../../store-types";
 import {
@@ -6,6 +7,7 @@ import {
   resolveKeyTargets,
   type KeyMenuContext,
 } from "../../../functions/key-edit-targets";
+import { runLockOf, type PlayerStore } from "../../../player/player-store";
 import { setViewport, requestVerticalFit } from "../../../viewport-state";
 import { AnimationActionsSection, type PlayerMenuActions } from "./animation-actions";
 import { SelectionActionsSection } from "./selection-actions";
@@ -27,12 +29,27 @@ function getAnimationState(store: any): AnimationStore {
 }
 
 /** The "Animation" section's commands, on the store's player as it is when each is chosen. */
-function playerMenuActions(animationStore: any): PlayerMenuActions {
+function playerMenuActions(animationStore: any): Omit<PlayerMenuActions, "runLock"> {
   const player = () => getAnimationState(animationStore).playerStore.getState();
   return {
     onMovePlayhead: (worldStamp) => player().resetPlayer(worldStamp),
     onMoveBound: (bound, worldStamp) => player().updatePlayerBound(bound, worldStamp),
   };
+}
+
+/**
+ * Menu items that follow the lock on the player's run for as long as the menu is
+ * open. The player is passed in because this renders outside the providers.
+ */
+function WithRunLock({
+  animationStore,
+  children,
+}: {
+  animationStore: any;
+  children: (runLock: string | undefined) => ReactNode;
+}): ReactNode {
+  const playerStore: PlayerStore = getAnimationState(animationStore).playerStore;
+  return children(useStore(playerStore, runLockOf));
 }
 
 /** Context menu items for the tracks area and timeline. */
@@ -47,10 +64,12 @@ export function buildTrackMenuItems(
   const state = getAnimationState(animationStore);
   const hasSelection = state.selectionState.keypoints.size > 0;
   const hasClipboard = state.clipboard !== null;
+  const playerActions = playerMenuActions(animationStore);
 
   const handleCopy = () => getAnimationState(animationStore).copySelection();
   const handleCut = () => getAnimationState(animationStore).cutSelection();
-  const handlePaste = (worldStamp: number) => getAnimationState(animationStore).pasteAtStamp(worldStamp);
+  const handlePaste = (worldStamp: number) =>
+    getAnimationState(animationStore).pasteAtStamp(worldStamp);
   const handleDelete = () => getAnimationState(animationStore).deleteSelection();
   const handleSelectAll = () => getAnimationState(animationStore).selectAll();
   const handleSelectAllInTrack = trackKeys
@@ -89,34 +108,40 @@ export function buildTrackMenuItems(
   };
 
   return (
-    <>
-      <EditActionsSection
-        ctx={ctx}
-        hasSelection={hasSelection}
-        hasClipboard={hasClipboard}
-        onCut={handleCut}
-        onCopy={handleCopy}
-        onPaste={handlePaste}
-        onDelete={handleDelete}
-      />
-      <NestedSeparator />
-      <SelectionActionsSection
-        hasSelection={hasSelection}
-        hasTrackContext={!!trackKeys}
-        onSelectAll={handleSelectAll}
-        onSelectAllInTrack={handleSelectAllInTrack}
-        onDeselectAll={handleDeselectAll}
-      />
-      <NestedSeparator />
-      <KeyEditActionsSection
-        addEnabled={addEnabled}
-        removeEnabled={removeEnabled}
-        onAddKey={handleAddKey}
-        onRemoveKey={handleRemoveKey}
-      />
-      <NestedSeparator />
-      <AnimationActionsSection ctx={ctx} {...playerMenuActions(animationStore)} />
-    </>
+    <WithRunLock animationStore={animationStore}>
+      {(runLock) => (
+        <>
+          <EditActionsSection
+            ctx={ctx}
+            hasSelection={hasSelection}
+            hasClipboard={hasClipboard}
+            runLock={runLock}
+            onCut={handleCut}
+            onCopy={handleCopy}
+            onPaste={handlePaste}
+            onDelete={handleDelete}
+          />
+          <NestedSeparator />
+          <SelectionActionsSection
+            hasSelection={hasSelection}
+            hasTrackContext={!!trackKeys}
+            onSelectAll={handleSelectAll}
+            onSelectAllInTrack={handleSelectAllInTrack}
+            onDeselectAll={handleDeselectAll}
+          />
+          <NestedSeparator />
+          <KeyEditActionsSection
+            addEnabled={addEnabled}
+            removeEnabled={removeEnabled}
+            runLock={runLock}
+            onAddKey={handleAddKey}
+            onRemoveKey={handleRemoveKey}
+          />
+          <NestedSeparator />
+          <AnimationActionsSection ctx={ctx} {...playerActions} runLock={runLock} />
+        </>
+      )}
+    </WithRunLock>
   );
 }
 
@@ -129,7 +154,15 @@ export function buildRulerMenuItems(
 ): ReactNode {
   return (
     <>
-      <AnimationActionsSection ctx={ctx} {...playerMenuActions(animationStore)} />
+      <WithRunLock animationStore={animationStore}>
+        {(runLock) => (
+          <AnimationActionsSection
+            ctx={ctx}
+            {...playerMenuActions(animationStore)}
+            runLock={runLock}
+          />
+        )}
+      </WithRunLock>
       <NestedSeparator />
       <AxisSettingsSection timeDisplay={timeDisplay} setTimeDisplay={setTimeDisplay} />
     </>
@@ -149,7 +182,15 @@ export function buildMinimapMenuItems(
 
   return (
     <>
-      <AnimationActionsSection ctx={ctx} {...playerMenuActions(animationStore)} />
+      <WithRunLock animationStore={animationStore}>
+        {(runLock) => (
+          <AnimationActionsSection
+            ctx={ctx}
+            {...playerMenuActions(animationStore)}
+            runLock={runLock}
+          />
+        )}
+      </WithRunLock>
       <NestedSeparator />
       <ZoomActionsSection onFitToViewport={handleFitToViewport} />
     </>
@@ -183,8 +224,7 @@ export function buildKeyMenuItems(
   const selectionTrackKeys = [...state.selectionState.keypoints.entries()]
     .filter(([, ids]) => ids.size > 0)
     .map(([trackKey]) => trackKey);
-  const effectiveTrackKeys =
-    selectionTrackKeys.length > 0 ? selectionTrackKeys : trackKeys;
+  const effectiveTrackKeys = selectionTrackKeys.length > 0 ? selectionTrackKeys : trackKeys;
   const selectAllInTrackLabel =
     (effectiveTrackKeys?.length ?? 0) > 1 ? "Select All in Tracks" : "Select All in Track";
 
@@ -195,25 +235,30 @@ export function buildKeyMenuItems(
   const handleDeselectAll = () => getAnimationState(animationStore).clearSelection();
   const handleCopy = () => getAnimationState(animationStore).copySelection();
   const handleCut = () => getAnimationState(animationStore).cutSelection();
-  const handlePaste = (worldStamp: number) => getAnimationState(animationStore).pasteAtStamp(worldStamp);
+  const handlePaste = (worldStamp: number) =>
+    getAnimationState(animationStore).pasteAtStamp(worldStamp);
   const handleDelete = () => getAnimationState(animationStore).deleteSelection();
   const handleFlattenHandles = () => getAnimationState(animationStore).flattenSelectedKeyHandles();
 
   return (
-    <KeyContextMenu
-      ctx={ctx}
-      hasClipboard={hasClipboard}
-      hasSelection={hasSelection}
-      onSelectAll={handleSelectAll}
-      onSelectAllInTrack={handleSelectAllInTrack}
-      selectAllInTrackLabel={selectAllInTrackLabel}
-      onDeselectAll={handleDeselectAll}
-      onCut={handleCut}
-      onCopy={handleCopy}
-      onPaste={handlePaste}
-      onDelete={handleDelete}
-      onFlattenHandles={handleFlattenHandles}
-      playerActions={playerMenuActions(animationStore)}
-    />
+    <WithRunLock animationStore={animationStore}>
+      {(runLock) => (
+        <KeyContextMenu
+          ctx={ctx}
+          hasClipboard={hasClipboard}
+          hasSelection={hasSelection}
+          onSelectAll={handleSelectAll}
+          onSelectAllInTrack={handleSelectAllInTrack}
+          selectAllInTrackLabel={selectAllInTrackLabel}
+          onDeselectAll={handleDeselectAll}
+          onCut={handleCut}
+          onCopy={handleCopy}
+          onPaste={handlePaste}
+          onDelete={handleDelete}
+          onFlattenHandles={handleFlattenHandles}
+          playerActions={{ ...playerMenuActions(animationStore), runLock }}
+        />
+      )}
+    </WithRunLock>
   );
 }

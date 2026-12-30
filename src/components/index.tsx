@@ -4,6 +4,7 @@ export * from "./animatable-number-field";
 export * from "./animatable-control-list";
 export * from "./track-control";
 export * from "./controls";
+export * from "./run-lock-tooltip";
 export * from "./skip-button";
 export * from "./time-display";
 export * from "./key-strip";
