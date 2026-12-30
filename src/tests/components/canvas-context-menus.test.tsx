@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { Component, type MouseEvent, type ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import {
   TimeDisplay,
   TooltipHost,
@@ -143,5 +143,23 @@ describe("canvas context menus rendered outside the animation provider", () => {
     expect(reason?.textContent).toBe("A robot is playing");
     fireEvent.click(movePlayhead);
     expect(store.getState().playerStore.getState().player).toBe(before);
+  });
+
+  it.each(MENUS)("the $name menu follows the lock while it is open", async (menu) => {
+    const { store } = renderOutsideProvider(menu);
+    const player = store.getState().playerStore.getState();
+    player.updateRunLock("A robot is playing");
+    fireEvent.contextMenu(screen.getByTestId("canvas"), { clientX: 40, clientY: 40 });
+    await screen.findByText("Move Playhead");
+    const isOff = () =>
+      screen
+        .getByText("Move Playhead")
+        .closest('[role="menuitem"]')!
+        .getAttribute("aria-disabled") === "true";
+    expect(isOff()).toBe(false);
+    act(() => player.playPlayer());
+    expect(isOff()).toBe(true);
+    act(() => player.pausePlayer());
+    expect(isOff()).toBe(false);
   });
 });

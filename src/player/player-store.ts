@@ -67,7 +67,7 @@ export function runLockOf(state: PlayerData): string | undefined {
  * Actions available for controlling the player
  */
 export interface PlayerActions {
-  /** Updates the total duration of the animation */
+  /** Updates the total duration of the animation. Does nothing while the run is locked */
   updateDuration: (duration: number) => void;
   /** Updates the playback speed. Does nothing while the run is locked */
   updateSpeed: (speed: number) => void;
@@ -107,7 +107,7 @@ export type PlayerStoreSetter = (
 
 /** Changes the player, unless its run is locked. */
 function changeUnlocked(set: PlayerStoreSetter, change: (player: Player) => Player): void {
-  set((state) => (runLockOf(state) ? state : { player: change(state.player) }));
+  set((state) => (runLockOf(state) !== undefined ? state : { player: change(state.player) }));
 }
 
 export const PlayerSlice = (set: PlayerStoreSetter) => ({
@@ -118,16 +118,17 @@ export const PlayerSlice = (set: PlayerStoreSetter) => ({
   // atomic conditional write. Viewport rescaling is handled separately by
   // the viewport-follow subscription.
   updateDuration: (duration: number) => {
-    set(
-      produce((state: PlayerData) => {
-        const oldDuration = state.player.duration;
-        state.player.duration = duration;
+    changeUnlocked(
+      set,
+      produce((player: Player) => {
+        const oldDuration = player.duration;
+        player.duration = duration;
         // Scale bounds proportionally if they matched the old duration
         if (oldDuration > 0 && duration > 0) {
-          const b = state.player.bounds;
+          const b = player.bounds;
           // Only rescale if bounds appear to be at the default [0, oldDuration]
           if (Math.abs(b[1] - oldDuration) < 1) {
-            state.player.bounds = [b[0], duration];
+            player.bounds = [b[0], duration];
           }
         }
       }),

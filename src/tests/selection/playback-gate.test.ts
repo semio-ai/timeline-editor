@@ -215,6 +215,53 @@ describe("guards paired edits", () => {
     expect(JSON.stringify(store.getState().tracks)).not.toBe(before);
   });
 
+  it.each([
+    ["Play is pressed", (store: AnimationStore) => player(store).playPlayer()],
+    ["a device follows mid-run", (store: AnimationStore) => player(store).updateRunLock(REASON)],
+  ])("ends a drag whose release is never heard, when %s", (_name, lock) => {
+    const store = createTestAnimationStore();
+    const cleanup = store.getState().initAnimationSubscriptions();
+    const row = Object.values(store.getState().instancedTrackSources).find(
+      ({ isGroup, data }) => !isGroup && data.length === 1 && data[0].editable,
+    )!;
+    const [datum] = row.data;
+    const move = () =>
+      store.getState().updateValueDrag({
+        currentValue: 42,
+        modifiers: { alt: false, shift: false, meta: false },
+      });
+    const before = JSON.stringify(store.getState().tracks);
+    if (_name === "Play is pressed") player(store).updateRunLock(REASON);
+    else player(store).playPlayer();
+    store.getState().startValueDrag({
+      rowId: row.id,
+      trackId: datum.trackId,
+      namespaceId: datum.namespaceId,
+      instanceId: datum.instanceId,
+      worldStamp: 730,
+    });
+    move();
+    expect(store.getState().dragState).toBeTruthy();
+    lock(store);
+    expect(store.getState().dragState).toBeFalsy();
+
+    // The pointer, still down, moves and is released once the run has ended.
+    player(store).pausePlayer();
+    move();
+    store.getState().commitValueDrag();
+    expect(JSON.stringify(store.getState().tracks)).toBe(before);
+    cleanup();
+  });
+
+  it("is locked by a reason without words", () => {
+    const store = createTestAnimationStore();
+    player(store).updateRunLock("");
+    player(store).playPlayer();
+    const before = player(store).player;
+    player(store).updateSpeed(2);
+    expect(player(store).player).toBe(before);
+  });
+
   it("leaves speed, direction, bounds and playhead; loop, bounce and Pause still work", () => {
     const store = createTestAnimationStore();
     player(store).updateRunLock(REASON);
@@ -228,6 +275,7 @@ describe("guards paired edits", () => {
     player(store).resetPlayer(400);
     player(store).updatePlayerBounds(100, 200);
     player(store).updatePlayerBound("start", 300);
+    player(store).updateDuration(9000);
     store.getState().skipToStart();
     store.getState().skipToEnd();
     expect(player(store).player).toBe(before);

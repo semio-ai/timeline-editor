@@ -113,6 +113,7 @@ import {
   getNonEditableTrackIds,
 } from "./functions";
 import {
+  endDragOnLock,
   updateOverallDuration,
   updateInstancedTrackSources,
   updateViewFilteredSourceRows,
@@ -574,6 +575,7 @@ export const AnimationSlice = (
         ...[
           viewportFollow,
           updateOverallDuration,
+          endDragOnLock,
           updateInstancedTrackSources,
           updateGlobalSources,
           updateSourceRowIds,

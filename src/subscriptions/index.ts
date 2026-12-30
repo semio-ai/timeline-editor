@@ -1,5 +1,6 @@
 export { updateInstancedTrackSources } from "./update-instanced-track-sources";
 
+export { endDragOnLock } from "./end-drag-on-lock";
 export { updateOverallDuration } from "./update-overall-duration";
 export { viewportFollow } from "./viewport-follow";
 

@@ -43,8 +43,9 @@ type Edits = Pick<
  * The store's edits, doing nothing while the run of its player is locked
  * (`runLockOf`), whoever calls them: a control, a shortcut, a menu or the host.
  *
- * A drag the lock overtakes ends without its change: its commit cancels it, so
- * the animation stays as it was when the run began.
+ * A drag the lock overtakes ends without its change, so the animation stays as it
+ * was when the run began: `endDragOnLock` cancels it, and so does its commit where
+ * the store's subscriptions are not running.
  *
  * What loads an animation (`addAnimation`, `setAnimations`, `setTracks`) is not
  * an edit and is not held. Nor are the marks a person puts on tracks: hiding,
