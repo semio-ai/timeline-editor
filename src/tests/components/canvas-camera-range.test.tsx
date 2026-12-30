@@ -136,6 +136,21 @@ it("keeps its range when its effect runs again under a held pointer", async () =
   await vi.waitFor(() => expectRange(-300, 5000));
 });
 
+it("keeps its range when another pointer is released", async () => {
+  fireEvent.pointerDown(canvas, { pointerId: 1 });
+  fireEvent.pointerDown(document.body, { pointerId: 2 });
+  setBounds(-300, 5000);
+  fireEvent.pointerUp(document.body, { pointerId: 2 });
+  await new Promise((resolve) => setTimeout(resolve, 5));
+  expectRange(0, 5000);
+  fireEvent.pointerDown(canvas, { pointerId: 3 });
+  fireEvent.pointerUp(document.body, { pointerId: 1 });
+  await new Promise((resolve) => setTimeout(resolve, 5));
+  expectRange(0, 5000);
+  fireEvent.pointerUp(document.body, { pointerId: 3 });
+  await vi.waitFor(() => expectRange(-300, 5000));
+});
+
 it("leaves a bound dragged past the end where it was let go", async () => {
   const handle = screen.getByTestId("end");
   const at = (clientX: number, buttons = 1) => ({ pointerId: 1, buttons, clientX, clientY: 0 });
