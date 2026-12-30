@@ -115,7 +115,8 @@ clears it with `updateWaitingFor(undefined)`.
 
 A host that moves a device with the playhead reads `scrubbing` as `player.stamp`
 changes: whether the playhead is being dragged, through every place on its way, or
-was taken to that one at once. `resetPlayer(time, { scrubbing: true })` sets it.
+was taken to that one at once. `resetPlayer(time, { scrubbing: true })` sets it,
+and the next `resetPlayer` or play clears it.
 While the device is on its way, `updateStopMotion(stop)` has the time controls offer
 a pause, which calls `stop`; `updateStopMotion(undefined)` has them offer a play
 again.

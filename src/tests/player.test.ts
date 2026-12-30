@@ -291,4 +291,17 @@ describe("the player store", () => {
       [900, false],
     ]);
   });
+
+  it("tells a play that takes a dragged playhead to the start from a drag", () => {
+    const store = createPlayerStore();
+    store.getState().updateDuration(1000);
+    store.getState().resetPlayer(1000, { scrubbing: true });
+    const seen: [stamp: number, scrubbing: boolean | undefined][] = [];
+    store.subscribe(
+      (state) => state.player.stamp,
+      (stamp) => seen.push([stamp, store.getState().scrubbing]),
+    );
+    store.getState().playPlayer();
+    expect(seen).toEqual([[0, false]]);
+  });
 });
