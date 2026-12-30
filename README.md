@@ -113,6 +113,14 @@ is ready says so with `updateWaitingFor("Waiting for the arm")`: the time contro
 show the text in place of the time while the player runs, until the host
 clears it with `updateWaitingFor(undefined)`.
 
+A host that moves a device with the playhead reads `scrubbing` as `player.stamp`
+changes: whether the playhead is being dragged, through every place on its way, or
+was taken to that one at once. `resetPlayer(time, { scrubbing: true })` sets it,
+and the next `resetPlayer` or play clears it.
+While the device is on its way, `updateStopMotion(stop)` has the time controls offer
+a pause, which calls `stop`; `updateStopMotion(undefined)` has them offer a play
+again.
+
 ## Animation content
 
 Studio reads formats 1, 2 and 3 and writes format 2 through
