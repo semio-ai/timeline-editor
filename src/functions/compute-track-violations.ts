@@ -77,6 +77,7 @@ export function computeTrackViolations(
     [ViolationType.Rate]: undefined,
   };
   const defaultValue = animatableValue.default;
+  const velocityLimit = velocityLimitOf(animatableValue.constraints);
 
   const times = Float64Array.from({ length: steps + 1 }, (_, i) => i * intervalSize);
   const batchCurve = interpolator as Partial<TrackCurve>;
@@ -90,7 +91,6 @@ export function computeTrackViolations(
     const stampEnd = times[i + 1];
     const valueEnd: RawValue = values?.[i + 1] ?? interpolator(stampEnd) ?? defaultValue;
     for (const [violationType, violationChecker] of violationCheckerEntries) {
-      const velocityLimit = (animatableValue.constraints as NumberConstraints)?.velocity;
       const violates =
         violationType === ViolationType.Velocity && velocities && velocityLimit !== undefined
           ? exceedsMax(
@@ -153,6 +153,17 @@ function exceedsMax(value: number, max: number): boolean {
 }
 function belowMin(value: number, min: number): boolean {
   return value < min - BOUNDARY_EPSILON * (1 + Math.abs(min));
+}
+
+/**
+ * The speed an animatable may change at, in its own units per second, or
+ * `undefined` when it states none. A limit that is not a positive number states
+ * none: a robot description without a joint's velocity limit is stored as 0, and
+ * reading it as a limit would flag every motion of that joint.
+ */
+function velocityLimitOf(constraints: Constraints): number | undefined {
+  const limit = (constraints as NumberConstraints)?.velocity;
+  return typeof limit === "number" && limit > 0 ? limit : undefined;
 }
 
 function valueHasUpperBoundError(value: RawValue, constraints: Constraints): boolean {
@@ -243,7 +254,7 @@ function valueHasVelocityError(
   constraints: Constraints,
   timeDelta: number,
 ): boolean {
-  const limit = (constraints as NumberConstraints).velocity;
+  const limit = velocityLimitOf(constraints);
   if (limit === undefined) return false;
   const valueDelta = rawValueNorm(rawValueDiff(currentValue, nextValue));
   const velocity = Math.abs(valueDelta / timeDelta);
