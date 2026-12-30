@@ -1,24 +1,50 @@
 import { shallow } from "zustand/shallow";
 import type { PlayerData } from "../player/player-store";
-import { viewportMotion, getFittedViewport } from "../viewport-state";
-import type {
-  AnimationApi,
-  AnimationStoreGetter,
-  AnimationStoreSetter,
-} from "../store-types";
+import { viewportMotion } from "../viewport-state";
+import type { AnimationApi, AnimationStoreGetter, AnimationStoreSetter } from "../store-types";
 
-/** Stamp must be within this many ms of viewport center to trigger a snap. */
+/** The viewport snaps, rather than eases, to a target within this many ms. */
 const SNAP_THRESHOLD_MS = 10;
 
+/** Share of the remaining distance the viewport covers per tick while easing. */
+const EASE_FACTOR = 0.4;
+
 /**
- * Follow-playhead policy. Subscribes to player stamp/running and writes the
- * viewport MotionValue:
+ * The left edge the viewport should have to follow `stamp`, at its present width.
  *
- * - If the stamp is within SNAP_THRESHOLD_MS of viewport center (either
- *   before or after this tick), recenter the viewport on the new stamp.
- *   This fires every tick during continuous playback once aligned.
- * - Otherwise, while running, LERP the viewport center toward stamp at
- *   40% per tick. Recovers smoothly after a manual pan during play.
+ * The viewport heads toward centering the stamp, but stops once the playback
+ * bound on that side is in view: past it there is nothing left to play, so
+ * scrolling further would only move content the person can already see. With
+ * both bounds in view it does not move at all.
+ *
+ * A stamp can start outside the bounds and play toward them, so the bounds are
+ * widened to include it; otherwise holding at a bound could leave it off screen.
+ */
+function followTargetLeft(
+  stamp: number,
+  viewport: [number, number],
+  bounds: [number, number],
+): number {
+  const [left, right] = viewport;
+  const width = right - left;
+  const centered = stamp - width / 2;
+  if (centered < left) {
+    const start = Math.min(bounds[0], stamp);
+    return Math.max(centered, Math.min(left, start));
+  }
+  const end = Math.max(bounds[1], stamp);
+  return Math.min(centered, Math.max(left, end - width));
+}
+
+/**
+ * Follow-playhead policy. Subscribes to player stamp/running and, while
+ * running, moves the viewport MotionValue toward `followTargetLeft`:
+ *
+ * - If the viewport was already where the previous stamp wanted it, or is
+ *   within SNAP_THRESHOLD_MS of the new target, it goes straight there. This
+ *   keeps the playhead steady during continuous playback, and makes a loop's
+ *   wrap a single jump.
+ * - Otherwise it eases there, which recovers smoothly from a manual pan.
  *
  * Also handles the duration-rescale heuristic from the old player store:
  * if the viewport's right edge sat exactly at the old duration, rescale
@@ -46,21 +72,18 @@ export function viewportFollow(
       if (!running) return;
 
       const viewport = viewportMotion.get();
-      const center = (viewport[0] + viewport[1]) / 2;
+      const [left, right] = viewport;
+      const { bounds } = player.getState().player;
+      const target = followTargetLeft(stamp, viewport, bounds);
+      // Every write notifies the cameras and the toolbar, so a held viewport
+      // must not be written again.
+      if (target === left) return;
 
-      const oldNearCenter = Math.abs(oldStamp - center) < SNAP_THRESHOLD_MS;
-      const newNearCenter = Math.abs(stamp - center) < SNAP_THRESHOLD_MS;
-
-      if (oldNearCenter || newNearCenter) {
-        viewportMotion.set(getFittedViewport(stamp, viewport));
-        return;
-      }
-
-      // Drift smoothing: viewport center moves 40% of the way toward stamp
-      // each tick. Recovers from manual pan during play.
-      const w = viewport[1] - viewport[0];
-      const newCenter = center * 0.6 + stamp * 0.4;
-      viewportMotion.set([newCenter - w / 2, newCenter + w / 2]);
+      const wasOnTarget =
+        Math.abs(followTargetLeft(oldStamp, viewport, bounds) - left) < SNAP_THRESHOLD_MS;
+      const nearTarget = Math.abs(target - left) < SNAP_THRESHOLD_MS;
+      const newLeft = wasOnTarget || nearTarget ? target : left + (target - left) * EASE_FACTOR;
+      viewportMotion.set([newLeft, newLeft + (right - left)]);
     },
     { equalityFn: shallow },
   );

@@ -12,7 +12,12 @@ import {
 } from "@semio/ui";
 import { useShallow } from "zustand/shallow";
 import { useAnimationStore } from "../../hooks";
-import { setViewport, useViewport, requestVerticalFit } from "../../viewport-state";
+import {
+  fitViewportToContent,
+  requestVerticalFit,
+  setViewport,
+  useViewport,
+} from "../../viewport-state";
 import type { AnimationData, AnimationActions } from "../../store-types";
 import { usePlayer } from "../../hooks/use-player";
 import { SettingsPopover } from "./settings-popover";
@@ -52,6 +57,7 @@ const TIME_DISPLAY_SHORT: Record<string, string> = {
 export const ViewportToolbarSection = memo(function ViewportToolbarSection() {
   const viewport = useViewport();
   const duration = usePlayer(useShallow((state) => state.player.duration));
+  const bounds = usePlayer(useShallow((state) => state.player.bounds));
   const timeDisplay = useAnimationStore(
     useShallow((state: AnimationData) => state.timeDisplay),
   );
@@ -90,13 +96,12 @@ export const ViewportToolbarSection = memo(function ViewportToolbarSection() {
   );
 
   const handleFitToContent = useCallback(() => {
-    // Match the fixed camera's viewport: [0, duration].
     // The camera frustum padding is applied by calculatePaddedFrustum,
     // keeping the fit consistent with the global HUD views.
-    setViewport(0, Math.max(duration, 1000));
+    fitViewportToContent({ duration, bounds });
     // Reset vertical positioning (spline → camera Y; non-spline → scroll).
     requestVerticalFit();
-  }, [duration]);
+  }, [duration, bounds]);
 
   return (
     <div className="variant-scope variant-responsive-persistent-outline toolbar-segments hidden gap-0.5 rounded-sm p-0.5 @[600px]:flex">
