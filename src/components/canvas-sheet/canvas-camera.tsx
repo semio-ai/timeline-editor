@@ -38,6 +38,8 @@ export const CanvasCamera = memo(function CanvasCamera({
   const modeRef = useRef(mode);
   modeRef.current = mode;
   const fixedRangeRef = useRef(getContentRange(playerStore.getState().player));
+  // Kept outside the effect, which React can replay while a pointer is held.
+  const pointerHeldRef = useRef(false);
 
   useEffect(() => {
     if (!isOrthographicCamera(camera)) return;
@@ -62,24 +64,26 @@ export const CanvasCamera = memo(function CanvasCamera({
       camera.updateProjectionMatrix();
     };
 
-    let pointerHeld = false;
     const updateFixedRange = () => {
-      if (pointerHeld) return;
-      fixedRangeRef.current = getContentRange(playerStore.getState().player);
+      if (!pointerHeldRef.current) {
+        fixedRangeRef.current = getContentRange(playerStore.getState().player);
+      }
       updateCam();
     };
     let release: ReturnType<typeof setTimeout> | undefined;
     const holdRange = () => {
       clearTimeout(release);
-      pointerHeld = true;
+      release = undefined;
+      pointerHeldRef.current = true;
     };
     // The release is a drag's last move too, and the drag measures it with this
     // camera: rescaling before its handlers ran would move the bound again.
     const releaseRange = () => {
-      if (!pointerHeld) return;
+      if (!pointerHeldRef.current) return;
       clearTimeout(release);
       release = setTimeout(() => {
-        pointerHeld = false;
+        release = undefined;
+        pointerHeldRef.current = false;
         updateFixedRange();
       });
     };
@@ -97,6 +101,8 @@ export const CanvasCamera = memo(function CanvasCamera({
     window.addEventListener("pointerup", releaseRange, true);
     window.addEventListener("pointercancel", releaseRange, true);
     return () => {
+      // A release still waiting is over: the next run of the effect catches up.
+      if (release !== undefined) pointerHeldRef.current = false;
       clearTimeout(release);
       unsubViewport();
       unsubDuration();

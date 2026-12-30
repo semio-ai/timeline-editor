@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { MotionValue } from "motion/react";
 import { createPortal } from "react-dom";
 import * as THREE from "three";
@@ -37,10 +37,21 @@ vi.mock("@react-three/fiber", async (importOriginal) => ({
   useThree: (select = (state: unknown) => state) => select(three.state),
 }));
 
-const size = vi.hoisted(() => ({ current: {} as Record<string, unknown> }));
-vi.mock("../../components/canvas-sheet/shared/motion-canvas-context", () => ({
-  useMotionCanvas: () => ({ size: size.current }),
+const size = vi.hoisted(() => ({
+  current: {} as Record<string, unknown>,
+  /** Gives the mounted camera a new size object, which runs its effect again. */
+  replace: (_next: Record<string, unknown>) => {},
 }));
+vi.mock("../../components/canvas-sheet/shared/motion-canvas-context", async () => {
+  const { useState } = await import("react");
+  return {
+    useMotionCanvas: () => {
+      const [current, replace] = useState(size.current);
+      size.replace = replace;
+      return { size: current };
+    },
+  };
+});
 
 let camera: THREE.OrthographicCamera;
 let canvas: HTMLCanvasElement;
@@ -111,6 +122,15 @@ it("keeps its range while a pointer is held on it, and catches up after the rele
   setBounds(-300, 5000);
   expectRange(0, 5000);
   (size.current.width as MotionValue<number>).set(WIDTH);
+  expectRange(0, 5000);
+  fireEvent.pointerUp(document.body);
+  await vi.waitFor(() => expectRange(-300, 5000));
+});
+
+it("keeps its range when its effect runs again under a held pointer", async () => {
+  fireEvent.pointerDown(canvas);
+  act(() => size.replace({ ...size.current }));
+  setBounds(-300, 5000);
   expectRange(0, 5000);
   fireEvent.pointerUp(document.body);
   await vi.waitFor(() => expectRange(-300, 5000));
