@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { KeyIcon } from "../icons/glyphs";
 import { useKeyControlState } from "../hooks";
 import { useRunLock } from "../hooks/use-player";
@@ -47,8 +47,26 @@ export function KeyStrip({
 
   const runLock = useRunLock();
 
-  const [hovered, setHovered] = useState(false);
+  const off = disabled || runLock !== undefined;
 
+  const [pointed, setPointed] = useState<"prev" | "center" | "next">();
+  // A button turned off under the pointer does not hear it leave.
+  useEffect(() => {
+    if (pointed === "prev" && (off || !prevEnabled)) onPrevPreviewLeave();
+    else if (pointed === "next" && (off || !nextEnabled)) onNextPreviewLeave();
+    else if (pointed !== "center" || !(off || authoringDisabled)) return;
+    setPointed(undefined);
+  }, [
+    pointed,
+    off,
+    authoringDisabled,
+    prevEnabled,
+    nextEnabled,
+    onPrevPreviewLeave,
+    onNextPreviewLeave,
+  ]);
+
+  const hovered = pointed === "center";
   const center = getCenter(hovered, keyState);
   const fillOpacity = getFillOpacity(hovered, keyState);
   const keyDashed = keyState === "none" ? dashed : false;
@@ -63,19 +81,31 @@ export function KeyStrip({
     >
       <ControlStrip
         color={color}
-        disabled={disabled || runLock !== undefined}
+        disabled={off}
         authoringDisabled={authoringDisabled}
         prevEnabled={prevEnabled}
         nextEnabled={nextEnabled}
         onPrev={onPrev}
         onNext={onNext}
-        onPrevEnter={onPrevPreviewEnter}
-        onPrevLeave={onPrevPreviewLeave}
-        onNextEnter={onNextPreviewEnter}
-        onNextLeave={onNextPreviewLeave}
+        onPrevEnter={() => {
+          setPointed("prev");
+          onPrevPreviewEnter();
+        }}
+        onPrevLeave={() => {
+          setPointed(undefined);
+          onPrevPreviewLeave();
+        }}
+        onNextEnter={() => {
+          setPointed("next");
+          onNextPreviewEnter();
+        }}
+        onNextLeave={() => {
+          setPointed(undefined);
+          onNextPreviewLeave();
+        }}
         onCenter={onHexClick}
-        onCenterEnter={() => setHovered(true)}
-        onCenterLeave={() => setHovered(false)}
+        onCenterEnter={() => setPointed("center")}
+        onCenterLeave={() => setPointed(undefined)}
         centerDeemphasize={trackIds.length === 0}
         centerContent={
           <KeyIcon
