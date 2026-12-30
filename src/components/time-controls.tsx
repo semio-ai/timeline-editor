@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 import { Button, Icon } from "@semio/ui";
 import { useShallow } from "zustand/react/shallow";
 import { useAnimationStore } from "../hooks";
+import { shownWaitingFor } from "../functions/shown-waiting-for";
 import { SemanticTime } from "../types";
 import { AnimationData } from "../store-types";
 import { usePlayer } from "../hooks/use-player";
@@ -16,7 +17,7 @@ export function TimeControls(): ReactNode {
       playPlayer: state.playPlayer,
       pausePlayer: state.pausePlayer,
       running: state.player.running,
-      waitingFor: state.player.running ? state.waitingFor : undefined,
+      waitingFor: shownWaitingFor(state),
     })),
   );
 
