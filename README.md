@@ -108,6 +108,11 @@ usePlayerStore.getState().pausePlayer();
 usePlayerStore.getState().resetPlayer(2500); // jump to t = 2500ms
 ```
 
+The player runs from the press of Play. A host that holds a play until something
+is ready says so with `updateWaitingFor("Waiting for the arm")`: the time controls
+show the text in place of the time while the player runs, until the host
+clears it with `updateWaitingFor(undefined)`.
+
 ## Animation content
 
 Studio reads formats 1, 2 and 3 and writes format 2 through
