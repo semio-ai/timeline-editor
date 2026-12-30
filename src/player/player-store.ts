@@ -52,7 +52,8 @@ export interface PlayerData {
   runLock?: string;
   /**
    * Whether the playhead was last put where it is by a drag, which sends it
-   * through every place on its way, rather than taken there at once.
+   * through every place on its way, rather than taken there at once. A play
+   * ends it.
    */
   scrubbing?: boolean;
   /**
@@ -174,7 +175,7 @@ export const PlayerSlice = (set: PlayerStoreSetter) => ({
   },
   // Play the animation
   playPlayer: (speed?: number, direction?: PlayerDirection) => {
-    changeUnlocked(set, (player) => play(player, speed, direction));
+    changeUnlocked(set, (player) => play(player, speed, direction), { scrubbing: false });
   },
   // Pause the animation
   pausePlayer: () => {
