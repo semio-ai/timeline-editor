@@ -1,11 +1,13 @@
 // @vitest-environment jsdom
 import { useContext, useEffect, type MouseEvent, type ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { TooltipHost, TooltipProvider, useCanvasContextMenu, useTooltipStore } from "@semio/ui";
 import { AnimationContext } from "../../context";
 import { LocalGlobalTransformContext } from "../../hooks/use-local-global-transforms";
 import { createMinimalAnimationStore } from "../../test-fixtures";
+import { useDevicePlayheadsStore } from "../../player/device-playheads-store";
+import { usePlayerStore } from "../../player/player-store";
 import { AnimationSheetCore } from "../../components/animation-sheet";
 
 /**
@@ -82,10 +84,10 @@ afterEach(() => {
   useTooltipStore.setState({ anchors: new Map(), visibility: new Map(), triggers: new Map() });
 });
 
-function renderSheet(outerHost: boolean) {
+function renderSheet(outerHost: boolean, store = createMinimalAnimationStore()) {
   const sheet = (
     <TooltipProvider>
-      <AnimationContext.Provider value={createMinimalAnimationStore()}>
+      <AnimationContext.Provider value={store}>
         <AnimationSheetCore />
       </AnimationContext.Provider>
     </TooltipProvider>
@@ -115,5 +117,18 @@ describe("AnimationSheet's overlay host", () => {
   it("renders one menu per right-click under an app-level host", async () => {
     renderSheet(true);
     expect(await rightClickTracks()).toBe(1);
+  });
+});
+
+describe("AnimationSheet's device playheads", () => {
+  it("names the devices the host gives a playhead", () => {
+    const { updateDevicePlayheads } = useDevicePlayheadsStore.getState();
+    updateDevicePlayheads([{ id: "arm", name: "UR5", color: "#ff0000", stamp: 100 }]);
+    const store = createMinimalAnimationStore();
+    store.setState({ playerStore: usePlayerStore });
+    renderSheet(false, store);
+    expect(screen.getByTestId("robot-playhead").textContent).toBe("UR5");
+    act(() => updateDevicePlayheads([]));
+    expect(screen.queryByTestId("robot-playhead")).toBeNull();
   });
 });

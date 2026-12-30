@@ -23,6 +23,8 @@ export enum Z {
   PlayheadCart = 96,
   // Ruler text is placed above the inactive bounds cart, but below the playhead cart.
   RulerText = 95,
+  // Device playheads are below the playhead, which covers them where the times meet.
+  DevicePlayhead = 94.5,
   // Inactive bounds cart is below the playhead cart and ruler text, but above most other elements.
   InactiveBoundsCart = 94,
   // In-bounds overlay is above the minimap and out-of-bounds-overlay.

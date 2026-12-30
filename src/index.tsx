@@ -62,3 +62,9 @@ export {
   type PlayerStoreSetter,
   usePlayerStore,
 } from "./player/player-store";
+export {
+  type DevicePlayhead,
+  type DevicePlayheadsActions,
+  type DevicePlayheadsData,
+  useDevicePlayheadsStore,
+} from "./player/device-playheads-store";
