@@ -48,6 +48,12 @@ export interface PlayerData {
    * through every place on its way, rather than taken there at once.
    */
   scrubbing?: boolean;
+  /**
+   * Stops what the host moves to the playhead of a paused player, while it moves:
+   * the time controls then offer a pause, which calls this. `undefined` while
+   * nothing moves.
+   */
+  stopMotion?: () => void;
 }
 
 /**
@@ -69,10 +75,12 @@ export interface PlayerActions {
   resetPlayer: (time?: number, options?: { scrubbing?: boolean }) => void;
   /** Plays the animation */
   playPlayer: (speed?: number, direction?: PlayerDirection) => void;
-  /** Pauses the animation */
+  /** Pauses the animation, or, once it is paused, stops what the host still moves to the playhead */
   pausePlayer: () => void;
   /** States what a play that has not started waits for, `undefined` once it does not */
   updateWaitingFor: (waitingFor: string | undefined) => void;
+  /** States how to stop what the host moves to the playhead of a paused player, `undefined` once nothing moves */
+  updateStopMotion: (stopMotion: (() => void) | undefined) => void;
   /** Sets the player bounds */
   updatePlayerBounds: (start: number, end: number) => void;
   /** Updates one bound of the player */
@@ -144,11 +152,20 @@ export const PlayerSlice = (set: PlayerStoreSetter) => ({
   },
   // Pause the animation
   pausePlayer: () => {
-    set((state: PlayerData) => ({ player: pause(state.player) }));
+    let stopMotion: (() => void) | undefined;
+    set((state: PlayerData) => {
+      stopMotion = state.player.running ? undefined : state.stopMotion;
+      return { player: pause(state.player) };
+    });
+    stopMotion?.();
   },
   // State what the play that was pressed waits for
   updateWaitingFor: (waitingFor: string | undefined) => {
     set({ waitingFor });
+  },
+  // State how to stop what the host moves to the playhead
+  updateStopMotion: (stopMotion: (() => void) | undefined) => {
+    set({ stopMotion });
   },
   // Set the player bounds
   updatePlayerBounds: (start: number, end: number) => {
