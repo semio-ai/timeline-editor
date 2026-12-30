@@ -136,6 +136,16 @@ it("keeps its range when its effect runs again under a held pointer", async () =
   await vi.waitFor(() => expectRange(-300, 5000));
 });
 
+it("catches up when its effect runs again just after the release", () => {
+  fireEvent.pointerDown(canvas);
+  setBounds(-300, 5000);
+  fireEvent.pointerUp(document.body);
+  act(() => size.replace({ ...size.current }));
+  expectRange(-300, 5000);
+  setBounds(0, 7000);
+  expectRange(0, 7000);
+});
+
 it("keeps its range when another pointer is released", async () => {
   fireEvent.pointerDown(canvas, { pointerId: 1 });
   fireEvent.pointerDown(document.body, { pointerId: 2 });
