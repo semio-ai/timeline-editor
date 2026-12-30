@@ -113,6 +113,20 @@ is ready says so with `updateWaitingFor("Waiting for the arm")`: the time contro
 show the text in place of the time while the player runs, until the host
 clears it with `updateWaitingFor(undefined)`.
 
+`useDevicePlayheadsStore` holds the playheads of devices that play the same
+animation at a time of their own. A sheet of the shared player draws each as a
+line in the device's colour, under its own playhead, and names it in a legend.
+The host decides which devices have one, and may replace them on every frame:
+
+```ts
+import { useDevicePlayheadsStore } from "@semio/timeline-editor";
+
+useDevicePlayheadsStore
+  .getState()
+  .updateDevicePlayheads([{ id: "arm", name: "UR5", color: "#f97316", stamp: 2350 }]);
+useDevicePlayheadsStore.getState().updateDevicePlayheads([]); // none
+```
+
 ## Animation content
 
 Studio reads formats 1, 2 and 3 and writes format 2 through

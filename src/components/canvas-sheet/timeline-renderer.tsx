@@ -7,6 +7,7 @@ import { Z } from "../../constants";
 import { AnimationContext } from "../../context";
 import { DataRenderer } from "./data-renderer";
 import { HoverMarker } from "./overlays/hover-marker";
+import { DevicePlayheadMarkers } from "./overlays/device-playhead-markers";
 import { PlayheadMarker } from "./overlays/playhead-marker";
 import { FrustumBackground } from "./frustum-background";
 import { BoxSelectOverlay } from "./overlays/box-select-overlay";
@@ -52,6 +53,7 @@ export const TimelineRenderer = memo(function TimelineRenderer({
       </mesh>
       <TickBackground height={36} theme={theme} />
       <HoverMarker height={36} theme={theme} />
+      <DevicePlayheadMarkers height={36} />
       <PlayheadMarker height={36} theme={theme} />
       <BoundsOverlay height={36} theme={theme} />
       <BoxSelectOverlay origin="timeline" fixedHeight={36} />
