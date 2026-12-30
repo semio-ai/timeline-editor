@@ -49,10 +49,13 @@ export function KeyContextMenu({
   /** Commands for the menu's "Animation" section. */
   playerActions: PlayerMenuActions;
 }): ReactNode {
+  const { runLock } = playerActions;
   return (
     <>
       <NestedLabel>Edit</NestedLabel>
       <NestedItem
+        disabled={runLock !== undefined}
+        description={runLock}
         onClick={onCut}
         left={<Icon name="cut" />}
         right={<KeybindingHint action={AnimationAction.Cut} />}
@@ -67,7 +70,8 @@ export function KeyContextMenu({
         Copy
       </NestedItem>
       <NestedItem
-        disabled={!hasClipboard}
+        disabled={runLock !== undefined || !hasClipboard}
+        description={runLock}
         onClick={() => onPaste(ctx.worldPosition[0])}
         left={<Icon name="paste" />}
         right={<KeybindingHint action={AnimationAction.Paste} />}
@@ -75,6 +79,8 @@ export function KeyContextMenu({
         Paste
       </NestedItem>
       <NestedItem
+        disabled={runLock !== undefined}
+        description={runLock}
         onClick={onDelete}
         left={<Icon name="delete" />}
         right={<KeybindingHint action={AnimationAction.Delete} />}
@@ -84,7 +90,8 @@ export function KeyContextMenu({
       <NestedSeparator />
       <NestedLabel>Transitions</NestedLabel>
       <NestedItem
-        disabled={!hasSelection}
+        disabled={runLock !== undefined || !hasSelection}
+        description={runLock}
         onClick={onFlattenHandles}
         left={<Icon name="align-keys" />}
       >

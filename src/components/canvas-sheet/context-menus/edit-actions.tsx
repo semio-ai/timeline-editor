@@ -19,6 +19,7 @@ export function EditActionsSection({
   ctx,
   hasSelection,
   hasClipboard,
+  runLock,
   onCut,
   onCopy,
   onPaste,
@@ -27,6 +28,8 @@ export function EditActionsSection({
   ctx: CanvasContextMenuContext;
   hasSelection: boolean;
   hasClipboard: boolean;
+  /** Why the run is locked, which turns these off; `undefined` while it is not. */
+  runLock: string | undefined;
   onCut: () => void;
   onCopy: () => void;
   onPaste: (worldStamp: number) => void;
@@ -36,7 +39,8 @@ export function EditActionsSection({
     <>
       <NestedLabel>Edit</NestedLabel>
       <NestedItem
-        disabled={!hasSelection}
+        disabled={runLock !== undefined || !hasSelection}
+        description={runLock}
         onClick={onCut}
         left={<Icon name="cut" />}
         right={<KeybindingHint action={AnimationAction.Cut} />}
@@ -52,7 +56,8 @@ export function EditActionsSection({
         Copy
       </NestedItem>
       <NestedItem
-        disabled={!hasClipboard}
+        disabled={runLock !== undefined || !hasClipboard}
+        description={runLock}
         onClick={() => onPaste(ctx.worldPosition[0])}
         left={<Icon name="paste" />}
         right={<KeybindingHint action={AnimationAction.Paste} />}
@@ -60,7 +65,8 @@ export function EditActionsSection({
         Paste
       </NestedItem>
       <NestedItem
-        disabled={!hasSelection}
+        disabled={runLock !== undefined || !hasSelection}
+        description={runLock}
         onClick={onDelete}
         left={<Icon name="delete" />}
         right={<KeybindingHint action={AnimationAction.Delete} />}

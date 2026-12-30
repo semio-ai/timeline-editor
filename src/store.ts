@@ -92,6 +92,7 @@ import {
   updatePreview as updatePreviewAction,
   updateHoverpointPreview as updateHoverpointPreviewAction,
 } from "./actions";
+import { editsHeldWhileLocked } from "./actions/locked-run";
 import { clickMarkerAction, clearSelectionAction } from "./actions/click-marker";
 import {
   startDrag,
@@ -112,6 +113,7 @@ import {
   getNonEditableTrackIds,
 } from "./functions";
 import {
+  endDragOnLock,
   updateOverallDuration,
   updateInstancedTrackSources,
   updateViewFilteredSourceRows,
@@ -133,7 +135,7 @@ export const AnimationSlice = (
   api: AnimationApi,
 ) => {
   const internal = createInternalListeners(api);
-  return {
+  const slice = {
     ...createDefaultState(),
     updateSource: (groupId: string, expanded?: boolean) => {
       set(
@@ -573,6 +575,7 @@ export const AnimationSlice = (
         ...[
           viewportFollow,
           updateOverallDuration,
+          endDragOnLock,
           updateInstancedTrackSources,
           updateGlobalSources,
           updateSourceRowIds,
@@ -797,6 +800,7 @@ export const AnimationSlice = (
       );
     },
   };
+  return { ...slice, ...editsHeldWhileLocked(slice, get) };
 };
 
 export const useDefaultAnimationStore = create<AnimationData & AnimationActions>()(
