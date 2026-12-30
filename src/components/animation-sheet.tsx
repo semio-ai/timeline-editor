@@ -723,7 +723,7 @@ function InnerSheet({
                       )}
                     </div>
 
-                    {/* Over the main canvas (row 4, col 2), in its top right corner. */}
+                    {/* Over the main canvas and the minimap (rows 4-6, col 2), clipped to them. */}
                     <DevicePlayheadsLegend />
 
                     {/* Time Controls - Row 5 */}

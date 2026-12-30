@@ -32,6 +32,7 @@ This README is the source of truth for package architecture and current behavior
 - `AnimationSheet` composes controls + canvas and is the primary consumer-facing editor surface.
 - `canvas-sheet/` owns marker/segment/handle rendering and gesture-driven interactions.
 - All three canvases subscribe to `useCanvasFrameloop()` from `@semio/utils` outside their R3F roots. The default is `always`; a host choosing `demand` owns scheduling global invalidations for continuous behavior. See the [shared API](https://github.com/semio-ai/semio-utils/blob/main/README.md#canvas-render-loop).
+- `useDevicePlayheadsStore` (`src/player/device-playheads-store.ts`) holds the playheads of other devices, which the host sets. `DevicePlayheadMarkers` draws them in all three canvases at `Z.DevicePlayhead`, just under the player's playhead, and `DevicePlayheadsLegend` names them. Their stamps are times of the shared player, so `useDevicePlayheads` returns none for a sheet with a player of its own. A line follows its stamp through a store subscription, without a render.
 - Storybook stories live in [`stories/`](../stories/). Run `npm run storybook` from the package root for port 6008, or `npm run build-storybook` for a static site. In Studio, `npx turbo run storybook --filter=@semio/timeline-editor` from Studio's root builds workspace dependencies first.
 
 ## Wheel and pinch input

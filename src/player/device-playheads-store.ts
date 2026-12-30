@@ -29,7 +29,8 @@ export interface DevicePlayheadsActions {
   /**
    * Replaces the device playheads. A host calls it as often as it learns the
    * devices' times, each frame included: playheads equal to the ones shown
-   * notify nobody, and a change of stamps alone re-renders no component.
+   * notify nobody, and a change of stamps alone re-renders no component. The
+   * store keeps copies, so a host may change its own objects and pass them again.
    */
   updateDevicePlayheads: (playheads: readonly DevicePlayhead[]) => void;
 }
@@ -46,6 +47,10 @@ export const useDevicePlayheadsStore = create<DevicePlayheadsData & DevicePlayhe
   subscribeWithSelector((set) => ({
     playheads: [],
     updateDevicePlayheads: (playheads) =>
-      set((state) => (samePlayheads(state.playheads, playheads) ? state : { playheads })),
+      set((state) =>
+        samePlayheads(state.playheads, playheads)
+          ? state
+          : { playheads: playheads.map((playhead) => ({ ...playhead })) },
+      ),
   })),
 );

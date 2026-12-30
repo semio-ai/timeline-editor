@@ -67,7 +67,7 @@ const DevicePlayheadMarker = memo(function DevicePlayheadMarker({
 /** A vertical line in each device's colour, at the device's time (`useDevicePlayheadsStore`). */
 export const DevicePlayheadMarkers = memo(function DevicePlayheadMarkers({
   height = 36,
-  width = 2,
+  width = 1.5,
 }: DevicePlayheadMarkersProps) {
   return useDevicePlayheads().map(({ id, color }) => (
     <DevicePlayheadMarker key={id} id={id} color={color} height={height} width={width} />

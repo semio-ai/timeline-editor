@@ -120,6 +120,14 @@ it("notifies nobody of playheads equal to the ones shown", () => {
   unsubscribe();
 });
 
+it("follows a host that changes its own object and passes it again", () => {
+  const arm = { ...ARM };
+  show(arm);
+  arm.stamp += 40;
+  show(arm);
+  expect(useDevicePlayheadsStore.getState().playheads[0].stamp).toBe(ARM.stamp + 40);
+});
+
 it("draws none in a sheet whose player is not the shared one", () => {
   const own = createStore(() => usePlayerStore.getState()) as unknown as PlayerStore;
   show(ARM);
